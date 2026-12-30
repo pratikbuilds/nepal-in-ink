@@ -1,0 +1,62 @@
+/// Outfits, so that every room can be filled quickly. `n` decides everything that is not asked for: skin, hair, height.
+namespace city
+
+fn skins(n: u32) -> u32 { let list: [u32; 7] = [PEACH, FAIR, HONEY, BRONZE, PEACH, EBONY, HONEY]; list[(n % 7).to_u64()] }
+fn hairs(n: u32) -> u32 {
+    // The darker the skin, the darker the hair.
+    let s = skins(n)
+    if s == EBONY || s == BRONZE { return RAVEN }
+    let list: [u32; 6] = [CHESTNUT, AUBURN, RAVEN, BLOND, CHESTNUT, UMBER]
+    list[(n / 2 % 6).to_u64()]
+}
+
+/// A gentleman in a long coat, waistcoat, breeches and stockings.
+pub fn gentleman(n: u32, coat: u32, vest: u32, legs: u32) -> (Body, Wear) {
+    let d = dice(n * 7 + 1)
+    let styles: Vec<Hair> = [.Tail, .Short, .Curls, .Swept]
+    let beards: Vec<Beard> = [.No, .Lip, .No, .Chin, .Full]
+    (Body { tall: d.span(1.72, 1.86), girth: d.span(0.95, 1.18) }, Wear { garb: .Coat, main: coat, vest, under: WHITE, legs, hose: if n % 3 == 2 { 0 } else { WHITE }, long: 2.8, band: 0, gilt: true, skin: skins(n), hair: if n % 4 == 0 { SILVER } else { hairs(n) }, style: styles[(n % 4).to_u64()], beard: beards[(n % 5).to_u64()], collar: if n % 2 == 0 { 1 } else { 0 } })
+}
+/// A lady in a full gown.
+pub fn lady(n: u32, gown: u32, band: u32) -> (Body, Wear) {
+    let d = dice(n * 11 + 3)
+    let styles: Vec<Hair> = [.Bun, .Swept, .Long, .Curls]
+    (Body { woman: true, tall: d.span(1.60, 1.73) }, Wear { main: gown, band, skin: skins(n), hair: hairs(n), style: styles[(n % 4).to_u64()], arms: if n % 2 == 0 { 3 } else { 0 }, collar: if n % 3 == 1 { 3 } else { 0 } })
+}
+/// A working woman: skirt, bodice, white blouse, apron.
+pub fn maid(n: u32, skirt: u32, vest: u32, apron: u32) -> (Body, Wear) {
+    let d = dice(n * 13 + 5)
+    let styles: Vec<Hair> = [.Braid, .Bun, .Tail, .Bob]
+    (Body { woman: true, tall: d.span(1.58, 1.70), girth: d.span(1.0, 1.12) }, Wear { main: skirt, vest, under: WHITE, band: vest, apron, long: 4.7, arms: 1, skin: skins(n), hair: hairs(n), style: styles[(n % 4).to_u64()] })
+}
+/// A working man: shirt, waistcoat, trousers, cap.
+pub fn workman(n: u32, vest: u32, legs: u32, cap: u32) -> (Body, Wear) {
+    let d = dice(n * 17 + 7)
+    let beards: Vec<Beard> = [.Full, .Lip, .No, .Chin]
+    (Body { tall: d.span(1.70, 1.82), girth: d.span(1.0, 1.25) }, Wear { garb: .Shirt, under: if n % 2 == 0 { WHITE } else { IVORY }, vest, legs, boots: n % 3 == 0, hat: .Cap, hat_dye: cap, band: cap, beard: beards[(n % 4).to_u64()], skin: skins(n + 2), hair: hairs(n + 2), arms: 1 })
+}
+/// Somebody learned, in a long robe with wide sleeves.
+pub fn scholar(n: u32, robe: u32, under: u32) -> (Body, Wear) {
+    let woman = n % 3 == 1
+    (Body { woman, tall: if woman { 1.68 } else { 1.78 } }, Wear { garb: .Robe, main: robe, under, band: 0, gilt: true, skin: skins(n), hair: if n % 2 == 0 { SILVER } else { hairs(n) }, style: if woman { .Bun } else if n % 4 == 0 { .Bald } else { .Short }, beard: if woman { .No } else if n % 2 == 0 { .Long_ } else { .Full }, arms: 2 })
+}
+pub fn girl(n: u32, dress: u32, band: u32) -> (Body, Wear) {
+    let d = dice(n * 19 + 9)
+    let styles: Vec<Hair> = [.Braid, .Tail, .Bob, .Long]
+    (Body { woman: true, tall: d.span(1.14, 1.32), grown: 0.40 }, Wear { main: dress, band, skin: skins(n), hair: hairs(n), style: styles[(n % 4).to_u64()], long: 3.6, hose: WHITE, shoes: band, arms: 3 })
+}
+pub fn boy(n: u32, shirt: u32, legs: u32) -> (Body, Wear) {
+    let d = dice(n * 23 + 11)
+    (Body { tall: d.span(1.16, 1.36), grown: 0.43 }, Wear { garb: .Shirt, under: shirt, legs, hose: CREAM, hat: if n % 2 == 0 { .Cap } else { .No }, hat_dye: legs, hair: hairs(n), band: 0, skin: skins(n) })
+}
+
+pub fn Stage.dress(mut s: Stage, p: (Body, Wear)) -> u32 needs { std.tasks.Tasks } { s.who(p.0, p.1) }
+/// The same, wearing something else as well.
+pub fn hatted(p: (Body, Wear), hat: Hat, hat_dye: u32, band: u32) -> (Body, Wear) { (p.0, Wear { hat, hat_dye, band, ..p.1 }) }
+pub fn cloaked(p: (Body, Wear), cloak: u32) -> (Body, Wear) { (p.0, Wear { cloak, ..p.1 }) }
+
+/// Things to do, said shortly.
+pub fn doing(act: Act) -> Doing { Doing { act } }
+pub fn holding(act: Act, hold: Prop, dye: u32) -> Doing { Doing { act, hold, dye } }
+/// Which way to face at (x, z) to look at (tx, tz).
+pub fn facing(x: f32, z: f32, tx: f32, tz: f32) -> f32 { std.f32.atan2(tx - x, tz - z) }

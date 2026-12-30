@@ -1,0 +1,348 @@
+/// Draws everybody in a room, works out where the room hides them, and folds it all up for the page.
+///
+/// The file, before it is squeezed: counts of cels, actors and veil blocks across and down (u16 each); a note of 32 bytes for
+/// every cel; one of 8 for every actor; the tracks, 10 bytes a beat; the veil; then paints, cover and strokes of all cels.
+namespace city
+
+/// Meters nearer to the eye than a figure that something must be to hide it.
+const CLEAR: f32 = 0.12
+/// How much nearer things get up a standing figure, and further up level ground, for every meter up the sheet.
+pub const RISE: f32 = 0.64942
+pub const GROUND: f32 = 1.53990
+
+const BLOCK: u64 = 32
+
+fn put16i(mut b: Vec<u8>, v: f32) { put16(mut b, (std.f32.floor(v + 0.5) + 65536.0).to_u64() & 65535) }
+
+pub struct Sheaf { pub bytes: Vec<u8>, pub cels: u64, pub beats: u64, pub blocks: u64 }
+
+/// Everybody and everything that moves in a room.
+pub fn crew(name: str, room: Room) -> Stage needs { std.tasks.Tasks } {
+    let s = stage_of(name)
+    for i in 0..room.moves.len() { let m = room.moves[i]; s.part(i.to_u32(), m.at, m.frames.to_u64(), m.hold.to_u64(), m.ppm) }
+    s.join(room.kit)
+    s
+}
+
+/// The parts that only throw a shadow in the still drawing: everybody and everything that stays in its place, as it is at first.
+pub fn ghosts_of(room: str, stage: Stage) -> Vec<Tri> needs { std.tasks.Tasks } {
+    let k = Kit.new(3)
+    for a in stage.actors { if a.fixed { k.fine = a.ppm / 180.0; build_shot(stage, room, a.shots[0], mut k) } }
+    k.tris
+}
+
+/// Puts everybody into the room itself as they are at one beat, for pictures that stand still.
+pub fn people_in(name: str, mut room: Room, beat: u64, ppm: f32) needs { std.tasks.Tasks } {
+    let stage = crew(name, room)
+    room.kit.fine = ppm / 180.0
+    for a in stage.actors {
+        let b = a.track[beat % a.track.len()]
+        let s = a.shots[b.cel.to_u64()]
+        build_shot(stage, name, if s.part > 0 { s } else { Shot { at: b.at, doing: s.doing, ..s } }, mut room.kit)
+    }
+}
+
+pub fn fold_cast(name: str, move room: Room, stage: Stage) -> Sheaf needs { std.tasks.Tasks } {
+    let fr = room.frame(90.0)
+    let sc = Scene.new(room.kit.tris, room.looks, room.paints, room.day)
+    let floor = Kit.new(1)
+    floor.look = PLASTER
+    floor.flat([v3(-9.0, 0.0, 9.0), v3(9.0, 0.0, 9.0), v3(9.0, 0.0, -9.0), v3(-9.0, 0.0, -9.0)])
+    let open = Scene.new(floor.tris, room.looks, room.paints, Daylight { lamps: [], ..room.day })
+    // Every shot of every actor is one job.
+    let jobs: Vec<(u32, u32)> = []
+    let cels_of: Vec<Vec<u32>> = []
+    let shared: Vec<Shot> = []
+    let where_: Vec<u32> = []
+    for a in 0..stage.actors.len() {
+        let mine: Vec<u32> = []
+        for s in 0..stage.actors[a].shots.len() {
+            if stage.actors[a].airy {
+                // Birds of a feather are drawn only once.
+                let had = shared.len().to_u32()
+                let at = plan(mut shared, stage.actors[a].shots[s])
+                if at < had { mine.push(where_[at.to_u64()]); continue }
+                where_.push(jobs.len().to_u32())
+            }
+            mine.push(jobs.len().to_u32())
+            jobs.push((a.to_u32(), s.to_u32()))
+        }
+        cels_of.push(mine)
+    }
+    let hand = room.hand
+    let tint = room.tint
+    let done = std.tasks.par_map_dynamic(jobs, 1, { j =>
+        let a = stage.actors[j.0.to_u64()]
+        let s = a.shots[j.1.to_u64()]
+        let k = Kit.new(17)
+        k.fine = a.ppm / 180.0
+        build_shot(stage, name, s, mut k)
+        let under: Option<Cel> = if a.fixed || a.airy { .None } else { .Some(draw_shade(open, k, V3 {}, 90.0, hand)) }
+        (if a.fixed { draw_cel(sc, k, s.at, a.ppm, true, hand, tint, 12) } else { draw_cel(open, k, V3 {}, a.ppm, false, hand, tint, 12) }, under)
+    })
+    // Which dots of the room matter for hiding, and how far away the room is there.
+    let need = Vec.filled<u8>(fr.w * fr.h, 0)
+    let corner = v2(fr.cx, fr.cy)
+    for i in 0..stage.actors.len() {
+        let a = stage.actors[i]
+        if a.fixed || a.mote { continue }
+        for b in a.track {
+            let q = done[cels_of[i][b.cel.to_u64()].to_u64()]
+            let o = v2(b.at.dot(RIGHT) * 90.0, -b.at.dot(UP) * 90.0).add(corner)
+            touch(q.0, o, fr, mut need, 1)
+            if q.1 is .Some(s) { touch(s, o, fr, mut need, 2) }
+        }
+    }
+    let veil = Vec.filled<u16>(fr.w * fr.h, 65535)
+    std.tasks.par_for_chunks_mut(mut veil, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            if need[at] == 0 { continue }
+            let o = fr.world(f(i % fr.w) + 0.5, f(b * 8 + i / fr.w) + 0.5)
+            let hit = sc.all.meet(o, EYE, 0.0, 400.0)
+            let deep = if hit.t < 0.0 { 32767 } else { umin((hit.t * 50.0).to_u64(), 32767) }
+            let dim: u64 = 0
+            if need[at] & 2 == 2 && hit.t >= 0.0 {
+                let t = sc.tris[hit.tri.to_u64()]
+                let n = t.b.sub(t.a).cross(t.c.sub(t.a)).norm()
+                if n.dot(EYE) > 0.0 { n = n.mul(-1.0) }
+                if n.dot(sc.day.sun) <= 0.0 || sc.all.blocked(o.go(EYE, hit.t).go(n, 0.01), sc.day.sun, 0.0, 200.0) { dim = 1 }
+            }
+            run[i] = (deep * 2 + dim).to_u16()
+        }
+    })
+    // Whatever hides somebody keeps its outline, so it counts for a dot more all round.
+    let far = veil.clone()
+    std.tasks.par_for_chunks_mut(mut veil, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            if need[at] == 0 { continue }
+            let x = at % fr.w
+            let y = at / fr.w
+            let best = far[at] >> 1
+            for q in y - umin(y, 1)..umin(y + 2, fr.h) { for r in x - umin(x, 1)..umin(x + 2, fr.w) { if far[q * fr.w + r] >> 1 < best { best = far[q * fr.w + r] >> 1 } } }
+            run[i] = (best << 1) | (far[at] & 1)
+        }
+    })
+    let across = fr.w / BLOCK + 1
+    let down = fr.h / BLOCK + 1
+    let used = Vec.filled<bool>(across * down, false)
+    // Tracks, with a note for each beat of whether the figure or its shadow is hidden in part or whole.
+    let tracks: Vec<u8> = []
+    let notes: Vec<u8> = []
+    let beats: u64 = 0
+    // Which cels are ever seen, and which shadows. The others are left blank.
+    let seen = Vec.filled<bool>(done.len(), false)
+    let shaded = Vec.filled<bool>(done.len(), false)
+    for i in 0..stage.actors.len() {
+        let a = stage.actors[i]
+        put32(mut notes, tracks.len())
+        // The top bit marks the tiny ones.
+        put32(mut notes, a.track.len() + if a.mote { 2147483648 } else { 0 })
+        let dims: Vec<f32> = []
+        if !a.fixed && !a.mote { for b in a.track { dims.push(missing(sc, b.at, if a.airy { 0.1 } else { 1.0 })) } }
+        for bi in 0..a.track.len() {
+            let b = a.track[bi]
+            beats += 1
+            let q = done[cels_of[i][b.cel.to_u64()].to_u64()]
+            let o = v2(b.at.dot(RIGHT) * 90.0, -b.at.dot(UP) * 90.0).add(corner)
+            let deep = depth_of(b.at)
+            let flags: u64 = 0
+            if a.mote {
+                // One look at its middle decides.
+                let hit = sc.all.meet(fr.world(o.x, o.y), EYE, 0.0, 400.0)
+                if hit.t >= 0.0 && hit.t < deep - 0.05 { flags = 2 }
+            } else if !a.fixed {
+                flags = hidden(q.0, o, deep, fr, veil, false, across, mut used)
+                if q.1 is .Some(s) { flags += hidden(s, o, deep, fr, veil, true, across, mut used) * 4 }
+                // Evened out over three beats, in seven steps.
+                let m = a.track.len()
+                flags += ((dims[(bi + m - 1) % m] + dims[bi] * 2.0 + dims[(bi + 1) % m]) * 0.25 * 7.0 + 0.5).to_u64() * 16
+            }
+            let cel = cels_of[i][b.cel.to_u64()].to_u64()
+            if flags & 3 != 2 { seen[cel] = true }
+            if (flags >> 2) & 3 != 2 { shaded[cel] = true }
+            put16(mut tracks, cel)
+            put16(mut tracks, (max(o.x, 0.0) * 8.0 + 0.5).to_u64())
+            put16(mut tracks, (max(o.y, 0.0) * 8.0 + 0.5).to_u64())
+            put16(mut tracks, ((deep - a.near) * 100.0).to_u64())
+            put16(mut tracks, flags)
+        }
+    }
+    // The veil, only where it ever hides something.
+    let index: Vec<u8> = []
+    let cloth: Vec<u8> = []
+    let blocks: u64 = 0
+    for i in 0..across * down {
+        if !used[i] { put16(mut index, 65535); continue }
+        put16(mut index, blocks)
+        blocks += 1
+        // Each dot is kept as the step from the one before.
+        let last: u64 = 65535
+        for q in 0..BLOCK * BLOCK {
+            let x = i % across * BLOCK + q % BLOCK
+            let y = i / across * BLOCK + q / BLOCK
+            let v = if x < fr.w && y < fr.h { veil[y * fr.w + x].to_u64() } else { 65535 }
+            put16(mut cloth, (v + 65536 - last) & 65535)
+            last = v
+        }
+    }
+    // The cels.
+    let heads: Vec<u8> = []
+    let body: Vec<u8> = []
+    let n = done.len()
+    let extra: u64 = 0
+    for i in 0..n { if done[i].1 is .Some(_) { extra += 1; note(mut heads, mut body, done[i].0, n + extra, 0, seen[i]) } else { note(mut heads, mut body, done[i].0, 0, 0, seen[i]) } }
+    for i in 0..n { if done[i].1 is .Some(s) { note(mut heads, mut body, s, 0, 1, shaded[i]) } }
+    let out: Vec<u8> = []
+    put16(mut out, n + extra)
+    put16(mut out, stage.actors.len())
+    put16(mut out, across)
+    put16(mut out, down)
+    put32(mut out, tracks.len())
+    put32(mut out, cloth.len())
+    for part in [heads, notes, tracks, index, cloth, body] { for q in part { out.push(q) } }
+    Sheaf { bytes: out, cels: n, beats, blocks }
+}
+
+/// A cel that is never seen keeps its place, but nothing is written for it.
+fn note(mut heads: Vec<u8>, mut body: Vec<u8>, c: Cel, shade: u64, kind: u64, kept: bool) {
+    put16(mut heads, if kept { c.w } else { 0 })
+    put16(mut heads, if kept { c.h } else { 0 })
+    put16i(mut heads, c.ox)
+    put16i(mut heads, c.oy)
+    put16(mut heads, c.ppm.to_u64())
+    put16(mut heads, c.cell + kind * 256)
+    put16(mut heads, if kept { c.cw } else { 0 })
+    put16(mut heads, if kept { c.ch } else { 0 })
+    put16(mut heads, if kept { c.paints.len() / 3 } else { 0 })
+    put16(mut heads, shade)
+    put32(mut heads, body.len())
+    if !kept { put32(mut heads, 0); put32(mut heads, 0); return }
+    put32(mut heads, c.cover.len())
+    put32(mut heads, c.lines.len())
+    for q in c.paints { body.push(q) }
+    for q in c.cover { body.push(q) }
+    for q in c.lines { body.push(q) }
+}
+
+/// How much of the sun somebody standing at `p` misses, 0 to 1.
+fn missing(sc: Scene, p: V3, s: f32) -> f32 {
+    let n: f32 = 0.0
+    for y in [0.25f32, 0.70, 1.15, 1.60] { for x in [-0.12f32, 0.12] { if sc.all.blocked(p.add(v3(x, y * s, -x)), sc.day.sun, 0.03, 200.0) { n += 0.125 } } }
+    n
+}
+
+/// Marks the dots of the room that a cel lies over.
+fn touch(c: Cel, o: V2, fr: Frame, mut need: Vec<u8>, bit: u8) {
+    let each = f(c.cell) * 90.0 / c.ppm
+    let x0 = o.x + c.ox * 90.0 / c.ppm
+    let y0 = o.y + c.oy * 90.0 / c.ppm
+    let k = (each + 1.0).to_u64() + 1
+    for i in 0..c.there.len() {
+        if !c.there[i] { continue }
+        let x = x0 + f(i % c.cw) * each
+        let y = y0 + f(i / c.cw) * each
+        if x < 1.0 || y < 1.0 { continue }
+        let ax = x.to_u64() - 1
+        let ay = y.to_u64() - 1
+        for r in ay..umin(ay + k + 1, fr.h) { for q in ax..umin(ax + k + 1, fr.w) { need[r * fr.w + q] = need[r * fr.w + q] | bit } }
+    }
+}
+
+/// Whether a dot of the room lies in front of a figure whose foot is `deep` away, `s` meters below the dot on the sheet.
+@inline
+pub fn before(veil: u32, deep: f32, s: f32, shade: bool) -> bool {
+    let wall = (veil >> 1).to_f32() * 0.02
+    if shade { return veil & 1 == 1 || wall < deep + GROUND * s - CLEAR }
+    wall < (if s > 0.0 { deep - RISE * s } else { deep + GROUND * s }) - CLEAR
+}
+
+/// 0 if nothing hides a cel, 1 if something hides part of it, 2 if all. Notes which blocks of the veil it takes to know.
+fn hidden(c: Cel, o: V2, deep: f32, fr: Frame, veil: Vec<u16>, shade: bool, across: u64, mut used: Vec<bool>) -> u64 {
+    let each = f(c.cell) * 90.0 / c.ppm
+    let x0 = o.x + c.ox * 90.0 / c.ppm
+    let y0 = o.y + c.oy * 90.0 / c.ppm
+    let all: u64 = 0
+    let gone: u64 = 0
+    let marks: Vec<u64> = []
+    for i in 0..c.there.len() {
+        if !c.there[i] { continue }
+        let x = x0 + (f(i % c.cw) + 0.5) * each
+        let y = y0 + (f(i / c.cw) + 0.5) * each
+        if x < 0.0 || y < 0.0 || x >= f(fr.w) || y >= f(fr.h) { continue }
+        all += 1
+        let ix = x.to_u64()
+        let iy = y.to_u64()
+        if before(veil[iy * fr.w + ix].to_u32(), deep, (o.y - y) / 90.0, shade) {
+            gone += 1
+            marks.push(iy / BLOCK * across + ix / BLOCK)
+        }
+    }
+    // A stray dot or two is not worth the trouble.
+    if gone * 400 < all { return 0 }
+    if gone * 100 > all * 99 { return 2 }
+    for m in marks {
+        used[m] = true
+        // Its neighbors too, for the edges.
+        for q in [m - umin(m, 1), m + 1, m - umin(m, across), m + across] { if q < used.len() { used[q] = true } }
+    }
+    1
+}
+
+/// A test sheet of what one actor does: every drawing in turn, on the floor's color.
+pub fn film_strip(name: str, move room: Room, stage: Stage, who: u64, zoom: f32, from: u64, count: u64) -> (Vec<u8>, u64, u64) needs { std.tasks.Tasks } {
+    let sc = Scene.new(room.kit.tris, room.looks, room.paints, room.day)
+    let floor = Kit.new(1)
+    floor.look = PLASTER
+    floor.flat([v3(-9.0, 0.0, 9.0), v3(9.0, 0.0, 9.0), v3(9.0, 0.0, -9.0), v3(-9.0, 0.0, -9.0)])
+    let open = Scene.new(floor.tris, room.looks, room.paints, Daylight { lamps: [], ..room.day })
+    let a = stage.actors[who]
+    let hand = room.hand
+    let tint = room.tint
+    let some = [a.shots[i] for i in from..umin(from + count, a.shots.len())]
+    let cels = std.tasks.par_map_dynamic(some, 1, { s =>
+        let k = Kit.new(17)
+        k.fine = a.ppm / 180.0
+        build_shot(stage, name, s, mut k)
+        let made: Vec<Cel> = []
+        if a.fixed { made.push(draw_cel(sc, k, s.at, a.ppm, true, hand, tint, 12)) } else { if !a.airy { made.push(draw_shade(open, k, V3 {}, 90.0, hand)) }; made.push(draw_cel(open, k, V3 {}, a.ppm, false, hand, tint, 12)) }
+        made
+    })
+    let cw: u64 = 0
+    let ch: u64 = 0
+    let left: f32 = 0.0
+    let top: f32 = 0.0
+    for c in cels { for q in c {
+        left = max(left, -q.ox / q.ppm)
+        top = max(top, -q.oy / q.ppm)
+    } }
+    let right: f32 = 0.0
+    let low: f32 = 0.0
+    for c in cels { for q in c { right = max(right, (q.ox + f(q.w)) / q.ppm); low = max(low, (q.oy + f(q.h)) / q.ppm) } }
+    let scale_ = 180.0 * zoom
+    cw = ((left + right) * scale_).to_u64() + 8
+    ch = ((top + low) * scale_).to_u64() + 8
+    let across = umax(1, 2400 / cw)
+    let w = across * cw
+    let h = (cels.len() + across - 1) / across * ch
+    let out = Vec.filled<u8>(w * h * 4, 255)
+    for i in 0..w * h { out[i * 4] = 226; out[i * 4 + 1] = 214; out[i * 4 + 2] = 192 }
+    for i in 0..cels.len() { for q in cels[i] {
+        let z = scale_ / q.ppm
+        let qw = (f(q.w) * z).to_u64()
+        let qh = (f(q.h) * z).to_u64()
+        let pic = Vec.filled<u8>(qw * qh * 4, 0)
+        paint_cel(mut pic, Spread { row: qw, x: 0, y: 0, w: qw, h: qh }, z, q.paints, q.cover, Coat { cw: q.cw, ch: q.ch, cell: q.cell, kind: if q.paints.len() == 0 { 1 } else { 0 } }, q.lines)
+        let x0 = i % across * cw + ((left + q.ox / q.ppm) * scale_).to_u64()
+        let y0 = i / across * ch + ((top + q.oy / q.ppm) * scale_).to_u64()
+        for y in 0..qh { for x in 0..qw {
+            let s = (y * qw + x) * 4
+            let t = ((y0 + y) * w + x0 + x) * 4
+            if x0 + x >= w || y0 + y >= h { continue }
+            let al = pic[s + 3].to_u32()
+            for c in 0..3 { out[t + c] = ((pic[s + c].to_u32() * al + out[t + c].to_u32() * (255 - al)) / 255).to_u8() }
+        } }
+    } }
+    (out, w, h)
+}

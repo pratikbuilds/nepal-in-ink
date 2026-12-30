@@ -1,0 +1,7 @@
+.tools/
+.site/
+.wrangler/
+.blood/
+.DS_Store
+LICENSE.txt
+pictures/*.png

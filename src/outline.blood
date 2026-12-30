@@ -1,0 +1,359 @@
+/// Outlines: finds where one thing ends and another begins, walks those borders, straightens
+/// the walk into strokes, and draws them with a hand that presses harder in the shade.
+namespace city
+
+/// What lies between two neighboring dots: 0 nothing, 1 a seam between stones,
+/// 2 a corner of the shape, 3 the edge of something standing in front.
+fn border(a: Spot, b: Spot, pa: V3, pb: V3) -> u8 {
+    if a.deep < 0.0 && b.deep < 0.0 { return 0 }
+    if a.deep < 0.0 || b.deep < 0.0 { return 3 }
+    let gap = pb.sub(pa)
+    let off = min(abs(gap.dot(a.flat)), abs(gap.dot(b.flat)))
+    if off > 0.09 { return 3 }
+    if a.part != b.part {
+        if a.flat.dot(b.flat) < 0.94 || a.look != b.look { return 2 }
+        if off > 0.03 { return 2 }
+    }
+    // Lead between two colors of glass.
+    if a.look == PANE && b.look == PANE { return if a.part != b.part { 1 } else { 0 } }
+    // A sharp fold in a carved shape.
+    if a.part == b.part && a.round && b.round && a.flat.dot(b.flat) < 0.80 { return 2 }
+    if a.piece != b.piece && a.part == b.part { return 1 }
+    if a.dye != b.dye && a.part == b.part { return 1 }
+    if a.piece != b.piece && a.flat.dot(b.flat) > 0.99 { return 1 }
+    0
+}
+
+struct Borders { right: Vec<u8>, down: Vec<u8> }
+
+fn borders(spots: [Spot], fr: Frame) -> Borders needs { std.tasks.Tasks } {
+    let both = Vec.filled<(u8, u8)>(spots.len(), (0, 0))
+    std.tasks.par_for_chunks_mut(mut both, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            let x = at % fr.w
+            let y = at / fr.w
+            let s = spots[at]
+            let p = fr.world(f(x) + 0.5, f(y) + 0.5).go(EYE, s.deep)
+            let r: u8 = 0
+            let d: u8 = 0
+            if x + 1 < fr.w {
+                let q = spots[at + 1]
+                r = border(s, q, p, fr.world(f(x) + 1.5, f(y) + 0.5).go(EYE, q.deep))
+            }
+            if y + 1 < fr.h {
+                let q = spots[at + fr.w]
+                d = border(s, q, p, fr.world(f(x) + 0.5, f(y) + 1.5).go(EYE, q.deep))
+            }
+            run[i] = (r, d)
+        }
+    })
+    let right = Vec.with_capacity<u8>(both.len())
+    let down = Vec.with_capacity<u8>(both.len())
+    for q in both { right.push(q.0); down.push(q.1) }
+    Borders { right, down }
+}
+
+/// A border walked from one fork to the next.
+struct Chain { pts: Vec<V2>, kind: Vec<u8>, a: u64, b: u64 }
+
+/// Steps out of corner (x, y): 0 up, 1 down, 2 left, 3 right. Returns the kind of border there.
+@inline
+fn Borders.at(b: Borders, w: u64, h: u64, x: u64, y: u64, way: u64) -> u8 {
+    match way {
+        0 => if y > 0 && x > 0 && x < w { b.right[(y - 1) * w + x - 1] } else { 0 }
+        1 => if y < h && x > 0 && x < w { b.right[y * w + x - 1] } else { 0 }
+        2 => if x > 0 && y > 0 && y < h { b.down[(y - 1) * w + x - 1] } else { 0 }
+        _ => if x < w && y > 0 && y < h { b.down[(y - 1) * w + x] } else { 0 }
+    }
+}
+
+fn walk_borders(b: Borders, w: u64, h: u64) -> Vec<Chain> {
+    // Marks each step once: bit 1 the step to the right of a corner, bit 2 the step down.
+    let seen = Vec.filled<u8>((w + 1) * (h + 1), 0)
+    let out: Vec<Chain> = []
+    let row = w + 1
+    for pass in 0..2 {
+        for y in 1..h {
+            for x in 1..w {
+                let forks: u64 = 0
+                for q in 0..4 { if b.at(w, h, x, y, q) != 0 { forks += 1 } }
+                if forks == 0 { continue }
+                // First from the forks and loose ends, then whatever closed rings remain.
+                if pass == 0 && forks == 2 { continue }
+                for q in 0..4 {
+                    let kind = b.at(w, h, x, y, q)
+                    if kind == 0 { continue }
+                    let c = Chain { pts: [v2(f(x), f(y))], kind: [kind], a: y * row + x, b: 0 }
+                    let cx = x
+                    let cy = y
+                    let way = q
+                    loop {
+                        let mx = if way == 2 { cx - 1 } else { cx }
+                        let my = if way == 0 { cy - 1 } else { cy }
+                        let bit: u8 = if way >= 2 { 1 } else { 2 }
+                        if seen[my * row + mx] & bit != 0 { break }
+                        seen[my * row + mx] = seen[my * row + mx] | bit
+                        let kk = b.at(w, h, cx, cy, way)
+                        if way == 0 { cy -= 1 } else if way == 1 { cy += 1 } else if way == 2 { cx -= 1 } else { cx += 1 }
+                        c.pts.push(v2(f(cx), f(cy)))
+                        c.kind.push(kk)
+                        let n: u64 = 0
+                        let next: u64 = 9
+                        let from: u64 = if way == 0 { 1 } else if way == 1 { 0 } else if way == 2 { 3 } else { 2 }
+                        for r in 0..4 {
+                            if b.at(w, h, cx, cy, r) != 0 { n += 1; if r != from { next = r } }
+                        }
+                        if n != 2 { break }
+                        way = next
+                    }
+                    if c.pts.len() > 1 { c.b = cy * row + cx; out.push(c) }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn tail_way(c: Chain, end: u64) -> V2 {
+    let n = c.pts.len()
+    let r = umin(n - 1, 14)
+    if end == 0 { c.pts[r].sub(c.pts[0]).norm() } else { c.pts[n - 1 - r].sub(c.pts[n - 1]).norm() }
+}
+
+/// Joins walks that run straight through a fork, so a long edge is one long stroke.
+fn join_chains(chains: Vec<Chain>) -> Vec<Chain> {
+    // Ends sorted by the corner they meet at.
+    let ends: Vec<(u64, u64)> = []
+    for i in 0..chains.len() { ends.push((chains[i].a, i * 2)); ends.push((chains[i].b, i * 2 + 1)) }
+    ends.sort_by { p, q => p.0.cmp(q.0) }
+    let mate = Vec.filled<u64>(chains.len() * 2, 0xffffffffffff)
+    let i: u64 = 0
+    while i < ends.len() {
+        let j = i
+        while j < ends.len() && ends[j].0 == ends[i].0 { j += 1 }
+        loop {
+            let best: f32 = -0.9
+            let pa: u64 = 0
+            let pb: u64 = 0
+            for p in i..j {
+                let ea = ends[p].1
+                if mate[ea] != 0xffffffffffff { continue }
+                for q in p + 1..j {
+                    let eb = ends[q].1
+                    if mate[eb] != 0xffffffffffff || ea / 2 == eb / 2 { continue }
+                    let c = tail_way(chains[ea / 2], ea % 2).dot(tail_way(chains[eb / 2], eb % 2))
+                    let ka = chains[ea / 2].kind[chains[ea / 2].kind.len() / 2]
+                    let kb = chains[eb / 2].kind[chains[eb / 2].kind.len() / 2]
+                    if (ka == 1) != (kb == 1) { continue }
+                    if c < best { best = c; pa = ea; pb = eb }
+                }
+            }
+            if best > -0.9 || pa == pb { break }
+            mate[pa] = pb
+            mate[pb] = pa
+        }
+        i = j
+    }
+    let used = Vec.filled<bool>(chains.len(), false)
+    let out: Vec<Chain> = []
+    for pass in 0..2 {
+        for s in 0..chains.len() {
+            if used[s] { continue }
+            let open0 = mate[s * 2] == 0xffffffffffff
+            let open1 = mate[s * 2 + 1] == 0xffffffffffff
+            if pass == 0 && !open0 && !open1 { continue }
+            // Enter each piece by the end that has no partner.
+            let enter = if open0 || pass == 1 { s * 2 } else { s * 2 + 1 }
+            let c = Chain { pts: [], kind: [], a: 0, b: 0 }
+            loop {
+                let id = enter / 2
+                if used[id] { break }
+                used[id] = true
+                let n = chains[id].pts.len()
+                for q in 0..n {
+                    let r = if enter % 2 == 0 { q } else { n - 1 - q }
+                    if q == 0 && c.pts.len() > 0 { continue }
+                    c.pts.push(chains[id].pts[r])
+                    c.kind.push(chains[id].kind[r])
+                }
+                let leave = enter ^ 1
+                if mate[leave] == 0xffffffffffff { break }
+                enter = mate[leave]
+            }
+            out.push(c)
+        }
+    }
+    out
+}
+
+/// Rubs the pixel steps out of a walk. The two ends stay put.
+fn rub(p: Vec<V2>, times: u64) -> Vec<V2> {
+    let a = p.clone()
+    let n = a.len()
+    if n < 3 { return a }
+    for t in 0..times {
+        let prev = a[0]
+        for i in 1..n - 1 {
+            let here = a[i]
+            a[i] = v2((prev.x + here.x * 2.0 + a[i + 1].x) * 0.25, (prev.y + here.y * 2.0 + a[i + 1].y) * 0.25)
+            prev = here
+        }
+    }
+    a
+}
+
+/// A finished edge: a smooth path between two corners, with the kind of border at each point.
+pub struct Edge { pub pts: Vec<V2>, pub kind: Vec<u8> }
+
+/// Every edge in the picture, cut at its corners.
+pub fn edges(spots: [Spot], fr: Frame) -> Vec<Edge> needs { std.tasks.Tasks } {
+    let b = borders(spots, fr)
+    let long = join_chains(walk_borders(b, fr.w, fr.h))
+    let out: Vec<Edge> = []
+    for c in long {
+        let n = c.pts.len()
+        if n < 5 { continue }
+        let soft = rub(c.pts, 6)
+        // Corners: where the way in and the way out differ most.
+        let cuts: Vec<u64> = [0]
+        let reach: u64 = 7
+        let i = reach
+        while i + reach < n {
+            let turn = soft[i].sub(soft[i - reach]).norm().dot(soft[i + reach].sub(soft[i]).norm())
+            if turn < 0.80 {
+                let best = turn
+                let at = i
+                let j = i + 1
+                while j + reach < n && j < i + reach {
+                    let q = soft[j].sub(soft[j - reach]).norm().dot(soft[j + reach].sub(soft[j]).norm())
+                    if q < best { best = q; at = j }
+                    j += 1
+                }
+                cuts.push(at)
+                i = at + reach
+            } else { i += 1 }
+        }
+        cuts.push(n - 1)
+        for q in 0..cuts.len() - 1 {
+            let lo = cuts[q]
+            let hi = cuts[q + 1]
+            if hi < lo + 3 { continue }
+            let raw: Vec<V2> = []
+            let kind: Vec<u8> = []
+            for r in lo..hi + 1 { raw.push(if r == lo || r == hi { soft[r] } else { c.pts[r] }); kind.push(c.kind[r]) }
+            let a = raw[0]
+            let z = raw[raw.len() - 1]
+            let run = z.sub(a)
+            let l = run.len()
+            let off: f32 = 0.0
+            if l > 1.0 { for r in raw { off = max(off, abs((r.x - a.x) * run.y - (r.y - a.y) * run.x) / l) } } else { off = 100.0 }
+            if off < 1.15 {
+                let m = raw.len()
+                for r in 0..m { raw[r] = a.lerp(z, f(r) / f(m - 1)) }
+                out.push(Edge { pts: raw, kind })
+            } else {
+                out.push(Edge { pts: rub(raw, 14), kind })
+            }
+        }
+    }
+    out
+}
+
+/// Draws the edges in ink. Lit edges are thin and break off; shaded ones are heavy.
+pub fn outline(list: Vec<Edge>, spots: [Spot], tone: [f32], looks: [Look], fr: Frame) -> Drawing {
+    let out = Drawing.new()
+    let d = dice(4242)
+    let dabs: Vec<Dab> = []
+    for e in list {
+        let n = e.pts.len()
+        let l = f(n)
+        let seed = d.seed()
+        let press = d.span(0.8, 1.2)
+        let a = e.pts[0]
+        let z = e.pts[n - 1]
+        let straight = z.sub(a).len() > l * 0.62
+        let kinds: [u64; 4] = [0; 4]
+        for q in e.kind { kinds[q.to_u64()] = kinds[q.to_u64()] + 1 }
+        let main: u64 = if kinds[3] * 2 > n { 3 } else if kinds[1] * 2 > n { 1 } else { 2 }
+        if main == 1 && l < 7.0 { continue }
+        let twice = main == 3 && l > 60.0 && d.roll() < 0.55
+        let passes: u64 = if twice { 2 } else { 1 }
+        for pass in 0..passes {
+            let shift_ = if pass == 0 { d.sway(0.35) } else { d.sway(2.2) }
+            let from = if pass == 0 { 0.0 } else { d.span(0.0, 0.35) * l }
+            let to = if pass == 0 { l } else { d.span(0.6, 1.0) * l }
+            dabs.clear()
+            let i: f32 = from
+            let ink: u32 = 0
+            let strange: u64 = 0
+            while i <= to {
+                let at = umin(i.to_u64(), n - 1)
+                let q = e.pts[at]
+                let before = e.pts[if at > 3 { at - 3 } else { 0 }]
+                let after = e.pts[umin(at + 3, n - 1)]
+                let way = after.sub(before).norm()
+                let x = umin(max(q.x, 0.0).to_u64(), fr.w - 1)
+                let y = umin(max(q.y, 0.0).to_u64(), fr.h - 1)
+                let dark: f32 = 0.0
+                for r in 0..4 {
+                    let sx = umin(max(q.x + if r & 1 == 0 { -4.0 } else { 4.0 }, 0.0).to_u64(), fr.w - 1)
+                    let sy = umin(max(q.y + if r & 2 == 0 { -4.0 } else { 4.0 }, 0.0).to_u64(), fr.h - 1)
+                    dark += tone[sy * fr.w + sx] * 0.25
+                }
+                let _ = x + y
+                let k = e.kind[at]
+                // The nearer side owns the line: it sets the ink and the weight.
+                let near = spots[spot_at(spots, fr, q.x - way.y * 2.5, q.y + way.x * 2.5)]
+                for r in 0..3 {
+                    let off: f32 = if r == 0 { -2.5 } else if r == 1 { 1.0 } else { -1.0 }
+                    let c = spots[spot_at(spots, fr, q.x - way.y * off, q.y + way.x * off)]
+                    if c.deep >= 0.0 && (near.deep < 0.0 || c.deep < near.deep) { near = c }
+                }
+                let lk = looks[near.look.to_u64()]
+                let own: u32 = if k == 1 || !lk.lined { ink_of(lk, near.dye) } else { lk.edge }
+                if dabs.len() == 0 { ink = own }
+                // A line that leaves a flower and runs on along a wall changes its ink there.
+                strange = if own == ink { 0 } else { strange + 1 }
+                if strange == 2 {
+                    let joint = dabs[dabs.len() - 1]
+                    close(mut out, mut dabs, 0.0, mut d, ink)
+                    dabs.push(joint)
+                    ink = own
+                    strange = 0
+                }
+                let base: f32 = if k == 1 && lk.clear { 1.7 } else if k == 3 { 2.6 + dark * 2.0 } else if k == 2 { 1.6 + dark * 1.7 } else { 0.6 + dark * 2.2 }
+                let shake = 1.0 + noise2(i * 0.025, 0.5, seed) * 0.5
+                let wide = base * press * shake * lk.line * mix(0.72, 1.0, (near.fine - 0.56) * 2.3) * if pass == 0 { 1.0 } else { 0.55 }
+                let sway_ = noise2(i * 0.012, 9.5, seed) * min(l * 0.012, 1.6) + noise2(i * 0.05, 4.5, seed) * 0.35 + shift_
+                let spot = v2(q.x - way.y * sway_, q.y + way.x * sway_)
+                let gate = noise2(i * 0.02, 7.5, seed)
+                let lost = near.deep < 0.0 || (k != 3 && dark < 0.22 && gate > 0.12 && !lk.clear) || (lk.line < 0.5 && dark < 0.35 && gate > -0.10)
+                if lost || wide < 0.45 {
+                    close(mut out, mut dabs, 0.0, mut d, ink)
+                } else { dabs.push(Dab { x: spot.x, y: spot.y, w: wide }) }
+                if i >= to { break }
+                i = min(i + 7.0, to)
+            }
+            let over = if straight && main != 1 && l > 34.0 { d.span(0.0, 7.0) } else { 0.0 }
+            close(mut out, mut dabs, over, mut d, ink)
+        }
+    }
+    out
+}
+
+fn close(mut out: Drawing, mut dabs: Vec<Dab>, over: f32, mut d: Dice, ink: u32) {
+    let n = dabs.len()
+    if n >= 2 {
+        let a = dabs[0]
+        let b = dabs[1]
+        let y = dabs[n - 2]
+        let z = dabs[n - 1]
+        let e = v2(a.x - b.x, a.y - b.y).norm()
+        let g = v2(z.x - y.x, z.y - y.y).norm()
+        dabs[0] = Dab { x: a.x + e.x * over * 0.6, y: a.y + e.y * over * 0.6, w: a.w * 0.7 }
+        dabs[n - 1] = Dab { x: z.x + g.x * over, y: z.y + g.y * over, w: z.w * 0.45 }
+        out.stroke(dabs, ink, d.span(0.88, 1.0), 0.1)
+    }
+    dabs.clear()
+}

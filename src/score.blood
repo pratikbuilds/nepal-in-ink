@@ -1,0 +1,478 @@
+/// The music for the film, written for this city: a cello and a harp in 3/4, a bar every two and a half seconds.
+/// It is played with recorded single notes.
+///
+///     score FOLDER OUT.wav [PART]
+///
+/// FOLDER holds "Cello Section/susvib" and "Harp" of the sample library VSCO 2 Community Edition, which is in the public
+/// domain. PART plays only one of lead, low, inner and harp.
+namespace city.score
+
+const RATE: f32 = 48000.0
+/// How many seconds it lasts, with its last echo.
+const LONG: f32 = 64.0
+const BEAT: f32 = 0.83333333
+const BAR: f32 = 2.5
+
+// ---- The score. A note, then how many beats it lasts; `+` joins a rolled chord; `-` is a rest; `~` slides up to the note.
+
+const LEAD: str = "
+    -:3 | -:3 |
+    D3:1 ~A3:2 | A3:1.5 G3:0.5 F3:1 | F3:1 ~C4:2 | C4:1.5 Bb3:0.5 G3:1 |
+    G3:1 ~D4:2 | D4:1.5 C4:0.5 A3:1 | F3:1.5 G3:0.5 A3:1 | E3:2.6 -:0.4 |
+    A3:1 ~F4:2 | F4:1.5 E4:0.5 D4:1 | C4:1 ~A4:2 | A4:1.5 G4:0.5 E4:1 |
+    D4:1 ~Bb4:2 | Bb4:1.5 A4:0.5 G4:1 | A4:2 F4:1 | E4:2.6 -:0.4 |
+    D4:1 F4:1 Bb4:1 | G4:2 E4:1 |
+    F#4:3 | ~B4:2 A4:1 | F#4:2 E4:1 | D4:4.5"
+
+const LOW: str = "
+    D2:3 | Bb2:3 |
+    D2:3 | Bb2:3 | A2:3 | C3:3 | G2:3 | F2:3 | Bb2:3 | A2:3 |
+    D2:3 | Bb2:3 | F2:3 | E2:3 | D2:3 | C2:3 | F2:3 | C#3:3 |
+    Bb2:3 | C2:3 |
+    D2:3 | G2:3 | D2:3 | D2:4.5"
+
+const INNER_ONE: str = "
+    -:3 | F3:3 |
+    F3:3 | D3:3 | C3:3 | E3:3 | Bb2:3 | D3:3 | D3:3 | D3:1.5 C#3:1.5 |
+    F3:3 | F3:3 | A3:3 | C4:3 | F3:3 | E3:3 | C4:3 | G3:3 |
+    F3:3 | E3:3 |
+    A3:3 | G3:3 | A3:3 | A3:4.5"
+
+const INNER_TWO: str = "
+    -:3 | D3:3 |
+    A2:3 | F3:3 | F3:3 | G3:3 | D3:3 | F3:3 | F3:3 | E3:3 |
+    D3:3 | D3:3 | C3:3 | G3:3 | Bb3:3 | G3:3 | A3:3 | E3:3 |
+    D3:3 | C3:3 |
+    D3:3 | B3:3 | F#3:3 | F#3:4.5"
+
+const HARP: str = "
+    D3 A3 E4 F4 A4 E4 | Bb2 F3 D4 F4 A4 F4 |
+    D2+D3 A3 D4 F4 A4 F4 | Bb1+Bb2 F3 A3 D4 F4 D4 | A1+A2 F3 A3 C4 F4 C4 | C2+C3 G3 C4 E4 G4 E4 |
+    G2 D3 Bb3 D4 A4 D4 | F2 D3 A3 D4 F4 D4 | Bb1+Bb2 F3 D4 F4 A4 F4 | A1+A2 E3 D4 C#4 E4 A4 |
+    D2+D3 A3 F4 A4 D5 A4 | Bb1+Bb2 F3 D4 F4 Bb4 F4 | F2 C3 A3 C4 F4 A4 | E2 C3 G3 C4 E4 C5 |
+    D2+D3 Bb3 D4 F4 Bb4 D5 | C2+C3 G3 E4 G4 C5 G4 | F2+F3 C4 F4 A4 C5 A4 | C#3 A3 E4 G4 A4 E5 |
+    Bb1+Bb2 F3 D4 F4 Bb4 D5 |
+    C2+C3 G3 E4 G3:0.0882 A3:0.0882 B3:0.0882 C4:0.0882 D4:0.0882 E4:0.0882 F#4:0.0882 G4:0.0882 A4:0.0882 B4:0.0882 C5:0.0882 D5:0.0882 E5:0.0882 F#5:0.0882 G5:0.0882 A5:0.0882 B5:0.0888 |
+    D2+D3+D6 A3 D4 F#4 A4 D5 | G2+D3 B3 D4 G4 D5 G4 | D2+D3 A3 D4 E4 F#4 A4 | D2+A2+F#3+A3+D4+F#4+A4+D5:4.5"
+
+/// How loud each part is from bar to bar, eased in between: bar, then loudness.
+const LEAD_LEVELS: [(f32, f32); 13] = [(3.0, 0.50), (5.0, 0.60), (7.6, 0.72), (9.0, 0.60), (10.9, 0.46), (11.0, 0.62), (13.6, 0.84), (15.6, 0.92), (18.8, 0.62), (19.0, 0.72), (21.0, 1.0), (23.0, 0.78), (25.0, 0.42)]
+const LOW_LEVELS: [(f32, f32); 9] = [(1.0, 0.16), (2.0, 0.50), (9.0, 0.60), (10.9, 0.48), (15.0, 0.78), (18.5, 0.62), (21.0, 0.98), (23.0, 0.72), (25.0, 0.40)]
+const INNER_LEVELS: [(f32, f32); 8] = [(2.0, 0.24), (3.0, 0.42), (10.0, 0.50), (15.5, 0.76), (18.5, 0.58), (21.0, 0.95), (23.0, 0.68), (25.0, 0.36)]
+const HARP_LEVELS: [(f32, f32); 9] = [(1.0, 0.62), (2.9, 0.68), (3.0, 0.56), (10.0, 0.58), (15.0, 0.72), (18.9, 0.60), (20.4, 0.50), (21.0, 0.95), (24.9, 0.58)]
+
+fn level(list: [(f32, f32)], bar: f32) -> f32 {
+    if bar <= list[0].0 { return list[0].1 }
+    for i in 1..list.len() {
+        let (a, b) = (list[i - 1], list[i])
+        if bar < b.0 { return city.mix(a.1, b.1, (bar - a.0) / (b.0 - a.0)) }
+    }
+    list[list.len() - 1].1
+}
+
+/// One note of the score: when it starts and how long it lasts, in seconds, and its height in half tones (69 is A at 440).
+@derive(Copy)
+struct Note { at: f32, long: f32, pitch: f32, slide: bool, roll: u64 }
+
+/// Reads a part. Every bar must add up to three beats, except the last, which rings on.
+fn read_part(text: str) -> Vec<Note> {
+    let s = std.bytes.of_str(text)
+    let notes: Vec<Note> = []
+    let beat: f32 = 0.0
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        if c == 32 || c == 10 { i = i + 1; continue }
+        if c == 124 {
+            // A bar line: check the count.
+            let bars = beat / 3.0
+            assert city.abs(bars - std.f32.floor(bars + 0.5)) < 0.001
+            i = i + 1
+            continue
+        }
+        // One word: names joined with `+`, then its length.
+        let first = notes.len()
+        let roll: u64 = 0
+        let slide = false
+        let rest = false
+        while i < s.len() && s[i] != 32 && s[i] != 10 && s[i] != 58 {
+            let ch = s[i]
+            if ch == 126 { slide = true; i = i + 1; continue }
+            if ch == 43 { i = i + 1; continue }
+            if ch == 45 { rest = true; i = i + 1; continue }
+            let steps: [f32; 7] = [9.0, 11.0, 0.0, 2.0, 4.0, 5.0, 7.0]
+            let p = steps[(ch - 65).to_u64()]
+            i = i + 1
+            if s[i] == 35 { p = p + 1.0; i = i + 1 } else if s[i] == 98 { p = p - 1.0; i = i + 1 }
+            p = p + 12.0 * ((s[i] - 48).to_f32() + 1.0)
+            i = i + 1
+            notes.push(Note { at: beat * BEAT, long: 0.0, pitch: p, slide, roll })
+            roll = roll + 1
+        }
+        let beats: f32 = 0.5
+        if i < s.len() && s[i] == 58 {
+            i = i + 1
+            let whole: f32 = 0.0
+            let part: f32 = 0.0
+            while i < s.len() && s[i] != 32 && s[i] != 10 {
+                if s[i] == 46 { part = 0.1 } else if part > 0.0 { whole = whole + part * (s[i] - 48).to_f32(); part = part * 0.1 } else { whole = whole * 10.0 + (s[i] - 48).to_f32() }
+                i = i + 1
+            }
+            beats = whole
+        }
+        for k in first..notes.len() { notes[k].long = beats * BEAT }
+        if !rest || roll == 0 { beat = beat + beats }
+    }
+    notes
+}
+
+// ---- The recordings
+
+struct Tape { pitch: f32, rate: f32, left: Vec<f32>, right: Vec<f32> }
+
+/// The name in the file, the height it sounds at, and how far off it is in hundredths of a half tone.
+const CELLO_TAPES: [(str, f32, f32); 13] = [("C1", 36.0, -1.0), ("E1", 40.0, -6.0), ("G1", 43.0, 0.0), ("B1", 47.0, 5.0), ("D2", 50.0, 0.0), ("F2", 53.0, -2.0), ("A2", 57.0, -2.0),
+    ("C3", 60.0, -2.0), ("E3", 64.0, 4.0), ("G3", 67.0, 0.0), ("B3", 71.0, 1.0), ("D4", 74.0, -2.0), ("F4", 77.0, -2.0)]
+const HARP_TAPES: [(str, f32, f32); 19] = [("B1", 35.0, -15.5), ("D2", 38.0, -6.0), ("F2", 41.0, -6.0), ("A2", 45.0, -3.5), ("C3", 48.0, -2.5), ("E3", 52.0, -5.5), ("G3", 55.0, -6.0),
+    ("B3", 59.0, -11.0), ("D4", 62.0, -12.5), ("F4", 65.0, -1.5), ("A4", 69.0, -9.5), ("C5", 72.0, -11.0), ("E5", 76.0, -12.5), ("G5", 79.0, -6.0), ("B5", 83.0, -10.0), ("D6", 86.0, -7.5),
+    ("F6", 89.0, -6.5), ("A6", 93.0, -17.5), ("B6", 95.0, -11.5)]
+
+fn load_tape(path: str, pitch: f32) -> Tape needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.sys.Fs.read(path)?
+    let i: u64 = 12
+    let wide: u64 = 2
+    let rate: f32 = 44100.0
+    let t = Tape { pitch, rate, left: [], right: [] }
+    while i + 8 <= b.len() {
+        let n = b[i + 4].to_u64() | b[i + 5].to_u64() << 8 | b[i + 6].to_u64() << 16 | b[i + 7].to_u64() << 24
+        let d = i + 8
+        if b[i] == 102 && b[i + 1] == 109 {
+            rate = (b[d + 4].to_u64() | b[d + 5].to_u64() << 8 | b[d + 6].to_u64() << 16).to_f32()
+            wide = b[d + 14].to_u64() / 8
+        } else if b[i] == 100 && b[i + 1] == 97 {
+            let frames = city.umin(n, b.len() - d) / (wide * 2)
+            for q in 0..frames {
+                for side in 0..2 {
+                    let at = d + (q * 2 + side) * wide
+                    let v: u64 = 0
+                    for k in 0..wide { v = v | b[at + k].to_u64() << (8 * k) }
+                    let full = (1u64 << (8 * wide)).to_f32()
+                    let x = v.to_f32() / full
+                    if x >= 0.5 { x = x - 1.0 }
+                    if side == 0 { t.left.push(x * 2.0) } else { t.right.push(x * 2.0) }
+                }
+            }
+        }
+        i = d + n + n % 2
+    }
+    t.rate = rate
+    t
+}
+
+/// How strong a stretch of a recording is.
+fn strength(v: [f32], from: u64, to: u64) -> f32 {
+    let sum: f32 = 0.0
+    let end = city.umin(to, v.len())
+    if from >= end { return 0.0 }
+    for i in from..end { sum = sum + v[i] * v[i] }
+    std.f32.sqrt(sum / (end - from).to_f32())
+}
+
+/// Both sides equally strong, the breathing of the bow evened out a little, and every note as loud as the next.
+fn steady(mut t: Tape) {
+    let win = (t.rate * 0.05).to_u64()
+    for side in 0..2 {
+        let v = if side == 0 { t.left.clone() } else { t.right.clone() }
+        let marks: Vec<f32> = []
+        let at: u64 = 0
+        while at < v.len() + win { marks.push(strength(v, at - city.umin(at, win * 4), at + win * 5)); at = at + win }
+        for i in 0..v.len() {
+            let u = i.to_f32() / win.to_f32()
+            let k = u.to_u64()
+            let s = city.max(city.mix(marks[k], marks[k + 1], u - k.to_f32()), 0.004)
+            v[i] = v[i] * city.min(std.f32.pow(0.1 / s, 0.8), 12.0) * 0.8
+        }
+        if side == 0 { t.left = v } else { t.right = v }
+    }
+}
+
+/// Harp notes keep their own ring; only how loud they start is evened out.
+fn matched(mut t: Tape) {
+    let n = (t.rate * 0.35).to_u64()
+    let l = 0.1 / city.max(strength(t.left, 0, n), 0.0001)
+    let r = 0.1 / city.max(strength(t.right, 0, n), 0.0001)
+    for i in 0..t.left.len() { t.left[i] = t.left[i] * l; t.right[i] = t.right[i] * r }
+}
+
+// ---- Playing
+
+/// The hall's four lines: what is heard straight from the stage, and what goes into the room.
+struct Hall { left: Vec<f32>, right: Vec<f32>, room_left: Vec<f32>, room_right: Vec<f32> }
+
+/// How a recording is played.
+struct Touch {
+    at: f32, long: f32, pitch: f32
+    /// Where in the recording it starts, how long it swells in and dies away.
+    skip: f32 = 0.0, rise: f32 = 0.004, fall: f32 = 0.3
+    /// Loudness at its start, in the middle and at its end.
+    loud: (f32, f32, f32)
+    /// How bright it is, in hertz, for loudness 0 and 1, and how fast that dulls (harp).
+    dull: f32 = 900.0, bright: f32 = 5000.0, fades: f32 = 0.0
+    /// How many half tones below it starts, for a slide of the hand.
+    under: f32 = 0.0
+    gain: f32 = 1.0, side: f32 = 0.0, room: f32 = 0.3
+}
+
+fn Hall.play(mut h: Hall, tapes: Vec<Tape>, t: Touch) {
+    let best: u64 = 0
+    for i in 1..tapes.len() { if city.abs(tapes[i].pitch - t.pitch) < city.abs(tapes[best].pitch - t.pitch) { best = i } }
+    let v = tapes[best].left
+    let w = tapes[best].right
+    let from = (t.at * RATE).to_u64()
+    let total = ((t.long + t.fall) * RATE).to_u64()
+    let p = t.skip * tapes[best].rate
+    let each = tapes[best].rate / RATE * std.f32.pow(2.0, (t.pitch - tapes[best].pitch) / 12.0)
+    let a1: f32 = 0.0
+    let a2: f32 = 0.0
+    let b1: f32 = 0.0
+    let b2: f32 = 0.0
+    let lg = t.gain * std.f32.sqrt(0.5 * (1.0 - t.side)) * 1.414
+    let rg = t.gain * std.f32.sqrt(0.5 * (1.0 + t.side)) * 1.414
+    let k: f32 = 0.3
+    let vol: f32 = 0.0
+    let bend: f32 = 1.0
+    for n in 0..total {
+        let s = n.to_f32() / RATE
+        let i = p.to_u64()
+        if i + 3 >= v.len() || from + n >= h.left.len() { break }
+        if n % 32 == 0 {
+            // The slow things: loudness, brightness, bend.
+            let u = city.sat(s / city.max(t.long, 0.01))
+            vol = if u < 0.45 { city.mix(t.loud.0, t.loud.1, city.step(0.0, 0.45, u)) } else { city.mix(t.loud.1, t.loud.2, city.step(0.45, 1.0, u)) }
+            let hz = city.mix(t.dull, t.bright, vol)
+            if t.fades > 0.0 { hz = t.dull + (hz - t.dull) * std.f32.exp(-s / t.fades) }
+            k = 1.0 - std.f32.exp(-city.TAU * hz / RATE)
+            bend = if t.under == 0.0 { 1.0 } else { std.f32.pow(2.0, -t.under * std.f32.exp(-s / 0.055) / 12.0) }
+        }
+        let e = vol
+        if s < t.rise { e = e * std.f32.sin(city.step(0.0, t.rise, s) * city.PI * 0.5) }
+        if s > t.long { e = e * std.f32.sin(city.step(t.long + t.fall, t.long, s) * city.PI * 0.5) }
+        let x = p - i.to_f32()
+        a1 = a1 + (curve4(v[i], v[i + 1], v[i + 2], v[i + 3], x) * e - a1) * k
+        a2 = a2 + (a1 - a2) * k
+        b1 = b1 + (curve4(w[i], w[i + 1], w[i + 2], w[i + 3], x) * e - b1) * k
+        b2 = b2 + (b1 - b2) * k
+        let at = from + n
+        let l = a2 * lg
+        let r = b2 * rg
+        h.left[at] = h.left[at] + l
+        h.right[at] = h.right[at] + r
+        h.room_left[at] = h.room_left[at] + (l * 0.8 + r * 0.2) * t.room
+        h.room_right[at] = h.room_right[at] + (r * 0.8 + l * 0.2) * t.room
+        p = p + each * bend
+    }
+}
+
+/// A smooth curve through four neighbors, between the second and the third.
+@inline(always) fn curve4(a: f32, b: f32, c: f32, d: f32, x: f32) -> f32 {
+    let p = (c - a) * 0.5
+    let q = a - 2.5 * b + 2.0 * c - 0.5 * d
+    let r = (d - a) * 0.5 + (b - c) * 1.5
+    ((r * x + q) * x + p) * x + b
+}
+
+/// A cello line. Notes that follow one another are bound, and a repeated note is bowed again.
+fn Hall.bow(mut h: Hall, tapes: Vec<Tape>, text: str, levels: [(f32, f32)], gain: f32, side: f32, dull: f32, bright: f32, room: f32, swell: f32) {
+    let notes = read_part(text)
+    for i in 0..notes.len() {
+        let n = notes[i]
+        let after = n.at + n.long
+        let bound = i > 0 && notes[i - 1].at + notes[i - 1].long > n.at - 0.01 && notes[i - 1].pitch != n.pitch
+        let goes_on = i + 1 < notes.len() && notes[i + 1].at < after + 0.01
+        let early: f32 = if bound { 0.05 } else { 0.03 }
+        let at = city.max(n.at - early, 0.0)
+        let a = level(levels, n.at / BAR + 1.0)
+        let b = level(levels, (n.at + n.long * 0.45) / BAR + 1.0)
+        let c = level(levels, (after - 0.05) / BAR + 1.0)
+        // Long notes open in the middle.
+        let open = if n.long > 1.0 { swell } else { 0.0 }
+        let leap = if i > 0 { n.pitch - notes[i - 1].pitch } else { 0.0 }
+        h.play(tapes, Touch {
+            at, long: n.long + early, pitch: n.pitch, gain, side, dull, bright, room
+            skip: if bound { 0.30 + 0.07 * city.unit(city.hash(i.to_u32() + 11)) } else { 0.0 }
+            rise: if bound { 0.13 } else { 0.16 }
+            fall: if goes_on { 0.17 } else { 0.55 }
+            loud: (a * (1.0 - open * 0.5), b * (1.0 + open * 0.35), c * (1.0 - open * 0.35))
+            under: if n.slide { city.min(leap, 5.0) * 0.55 } else { 0.0 }
+        })
+    }
+}
+
+fn Hall.pluck(mut h: Hall, tapes: Vec<Tape>, text: str, levels: [(f32, f32)], gain: f32) {
+    let notes = read_part(text)
+    for i in 0..notes.len() {
+        let n = notes[i]
+        let chance = city.dice(500 + i.to_u32())
+        let quick = n.long < 0.1
+        let beat = n.at / BEAT
+        let within = beat - std.f32.floor(beat / 3.0) * 3.0
+        // The first note of a bar leans a little; the ones off the beat are lighter.
+        let accent: f32 = if within < 0.01 { 1.0 } else if city.abs(within - std.f32.floor(within + 0.5)) < 0.01 { 0.80 } else { 0.68 }
+        if quick { accent = 0.42 + 0.34 * city.sat((within - 1.5) / 1.5) }
+        let high = city.step(62.0, 86.0, n.pitch)
+        let loud = level(levels, n.at / BAR + 1.0) * accent * (0.94 + 0.12 * chance.roll()) * city.mix(1.0, 0.72, high)
+        let last = n.at > 23.0 * BAR - 0.01
+        let late = n.roll.to_f32() * (if last { 0.085 } else { 0.030 }) + (if quick { 0.0 } else { 0.010 * chance.roll() })
+        // Strings ring on under the next bar and are stilled there.
+        let bar_end = (std.f32.floor(n.at / BAR + 0.001) + 1.0) * BAR
+        let long = if last { 8.0 } else if quick { 0.9 } else { bar_end - n.at + 0.35 }
+        h.play(tapes, Touch {
+            at: n.at + late, long, pitch: n.pitch, fall: 1.1, rise: 0.0015, loud: (loud, loud, loud)
+            dull: 750.0, bright: 7200.0, fades: 1.6, gain, side: 0.16 + 0.004 * (n.pitch - 60.0), room: 0.42
+        })
+    }
+}
+
+// ---- The room
+
+/// Turns time into pitch and back, in place. The length must be a power of two.
+fn turn_over(mut re: Vec<f64>, mut im: Vec<f64>, back: bool) {
+    let n = re.len()
+    let j: u64 = 0
+    for i in 1..n {
+        let bit = n >> 1
+        while j & bit != 0 { j = j ^ bit; bit = bit >> 1 }
+        j = j ^ bit
+        if i < j { let (a, b) = (re[i], im[i]); re[i] = re[j]; im[i] = im[j]; re[j] = a; im[j] = b }
+    }
+    let half = n / 2
+    let sign: f64 = if back { 1.0 } else { -1.0 }
+    let co = Vec.filled<f64>(half, 0.0)
+    let si = Vec.filled<f64>(half, 0.0)
+    for i in 0..half { let a = 6.283185307179586 * i.to_f64() / n.to_f64(); co[i] = std.f64.cos(a); si[i] = std.f64.sin(a) * sign }
+    let size: u64 = 2
+    while size <= n {
+        let h = size / 2
+        let jump = n / size
+        let at: u64 = 0
+        while at < n {
+            for k in 0..h {
+                let c = co[k * jump]
+                let s = si[k * jump]
+                let a = at + k
+                let b = a + h
+                let x = re[b] * c - im[b] * s
+                let y = re[b] * s + im[b] * c
+                re[b] = re[a] - x
+                im[b] = im[a] - y
+                re[a] = re[a] + x
+                im[a] = im[a] + y
+            }
+            at = at + size
+        }
+        size = size * 2
+    }
+    if back { let k = 1.0 / n.to_f64(); for i in 0..n { re[i] = re[i] * k; im[i] = im[i] * k } }
+}
+
+/// The echo of a stone hall: a few early walls, then a tail that loses its treble first.
+fn hall_echo(seed: u32) -> Vec<f32> {
+    let n = (RATE * 4.2).to_u64()
+    let out = Vec.filled<f32>(n, 0.0)
+    let chance = city.dice(seed)
+    let slow: f32 = 0.0
+    let slower: f32 = 0.0
+    let deep: f32 = 0.0
+    for i in 0..n {
+        let s = i.to_f32() / RATE
+        let before: f32 = 0.022
+        if s < before { continue }
+        let t = s - before
+        let white = chance.roll() + chance.roll() + chance.roll() - 1.5
+        let hz = 700.0 + 6200.0 * std.f32.exp(-t / 0.55)
+        let k = 1.0 - std.f32.exp(-city.TAU * hz / RATE)
+        slow = slow + (white - slow) * k
+        slower = slower + (slow - slower) * k
+        // Nothing below 140 Hz, so the room does not rumble.
+        deep = deep + (slower - deep) * 0.0182
+        let loud = std.f32.exp(-t / 0.40) * city.step(0.0, 0.05, t) + 0.10 * std.f32.exp(-t / 0.9)
+        out[i] = (slower - deep) * loud * (1.0 + 1.6 * city.sat(t / 1.2)) * 0.05
+    }
+    for w in 0..9 {
+        let at = ((0.011 + 0.0085 * w.to_f32() + 0.005 * chance.roll()) * RATE).to_u64()
+        out[at] = out[at] + (if chance.roll() > 0.5 { 0.16 } else { -0.16 }) * std.f32.exp(-w.to_f32() * 0.28)
+    }
+    out
+}
+
+/// What the room makes of what goes into it.
+fn ring(dry: Vec<f32>, echo: Vec<f32>) -> Vec<f32> {
+    let n: u64 = 1
+    while n < dry.len() + echo.len() { n = n * 2 }
+    let ar = Vec.filled<f64>(n, 0.0)
+    let ai = Vec.filled<f64>(n, 0.0)
+    let br = Vec.filled<f64>(n, 0.0)
+    let bi = Vec.filled<f64>(n, 0.0)
+    for i in 0..dry.len() { ar[i] = dry[i].to_f64() }
+    for i in 0..echo.len() { br[i] = echo[i].to_f64() }
+    turn_over(mut ar, mut ai, false)
+    turn_over(mut br, mut bi, false)
+    for i in 0..n {
+        let x = ar[i] * br[i] - ai[i] * bi[i]
+        ai[i] = ar[i] * bi[i] + ai[i] * br[i]
+        ar[i] = x
+    }
+    turn_over(mut ar, mut ai, true)
+    [ar[i].to_f32() for i in 0..dry.len()]
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let folder = args[0]
+        let only = if args.len() > 2 { args[2] } else { "" }
+        let cello: Vec<Tape> = []
+        for t in CELLO_TAPES { let q = load_tape("$folder/Cello Section/susvib/susvib_${t.0}_v3_1.wav", t.1 + t.2 * 0.01)?; steady(mut q); cello.push(q) }
+        let harp: Vec<Tape> = []
+        for t in HARP_TAPES { let q = load_tape("$folder/Harp/KSHarp_${t.0}_mf.wav", t.1 + t.2 * 0.01)?; matched(mut q); harp.push(q) }
+
+        let n = (LONG * RATE).to_u64()
+        let h = Hall { left: Vec.filled<f32>(n, 0.0), right: Vec.filled<f32>(n, 0.0), room_left: Vec.filled<f32>(n, 0.0), room_right: Vec.filled<f32>(n, 0.0) }
+        if only == "" || only == "lead" { h.bow(cello, LEAD, LEAD_LEVELS, 1.06, -0.12, 650.0, 4300.0, 0.34, 0.22) }
+        if only == "" || only == "low" { h.bow(cello, LOW, LOW_LEVELS, 0.86, 0.05, 260.0, 1300.0, 0.26, 0.16) }
+        if only == "" || only == "inner" {
+            h.bow(cello, INNER_ONE, INNER_LEVELS, 0.37, 0.42, 320.0, 1700.0, 0.44, 0.18)
+            h.bow(cello, INNER_TWO, INNER_LEVELS, 0.37, -0.45, 320.0, 1700.0, 0.44, 0.18)
+        }
+        if only == "" || only == "harp" { h.pluck(harp, HARP, HARP_LEVELS, 0.60) }
+        let wet_left = ring(h.room_left, hall_echo(3))
+        let wet_right = ring(h.room_right, hall_echo(8))
+
+        // Loud enough, never too loud, and gone at the end.
+        let out: Vec<u8> = []
+        let peak: f32 = 0.0
+        for i in 0..n {
+            let s = i.to_f32() / RATE
+            let end = city.step(LONG, LONG - 1.6, s)
+            h.left[i] = (h.left[i] + wet_left[i]) * end
+            h.right[i] = (h.right[i] + wet_right[i]) * end
+            peak = city.max(peak, city.max(city.abs(h.left[i]), city.abs(h.right[i])))
+        }
+        let bytes = n * 6
+        for c in std.bytes.of_str("RIFF") { out.push(c) }
+        for v in [bytes + 36] { for k in 0..4 { out.push((v >> (8 * k)).to_u8()) } }
+        for c in std.bytes.of_str("WAVEfmt ") { out.push(c) }
+        for v in [16u64, 1 | 2 << 16, 48000, 288000, 6 | 24 << 16] { for k in 0..4 { out.push((v >> (8 * k)).to_u8()) } }
+        for c in std.bytes.of_str("data") { out.push(c) }
+        for k in 0..4 { out.push((bytes >> (8 * k)).to_u8()) }
+        let gain: f32 = if only == "" { 0.89 / peak } else { 1.0 }
+        for i in 0..n { for x in [h.left[i], h.right[i]] {
+            let v = (city.min(city.max(x * gain, -1.0), 1.0) * 8388607.0).to_i32()
+            out.push((v & 255).to_u8())
+            out.push(((v >> 8) & 255).to_u8())
+            out.push(((v >> 16) & 255).to_u8())
+        } }
+        std.sys.Fs.write(args[1], out)?
+        std.sys.Stdio.write_out("${LONG} seconds, peak ${peak}\n")?
+    }
+}

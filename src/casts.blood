@@ -1,0 +1,17 @@
+/// The people of each room.
+namespace city
+
+pub fn stage_of(name: str) -> Stage needs { std.tasks.Tasks } {
+    match name {
+        "khumbu" => khumbu_folk()
+        "phewa" => phewa_folk()
+        "terraces" => terraces_folk()
+        "swayambhu" => swayambhu_folk()
+        "gorge" => gorge_folk()
+        "chitwan" => chitwan_folk()
+        "boudha" => boudha_folk()
+        "durbar" => durbar_folk()
+        "pashupati" => pashupati_folk()
+        _ => Stage.new(1)
+    }
+}

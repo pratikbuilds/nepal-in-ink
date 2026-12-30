@@ -1,0 +1,325 @@
+/// Small things people make: lanterns, candles, benches, urns, rosettes in the paving, a bridge.
+namespace city
+
+/// A curl of iron, for gates and brackets.
+fn scroll(cx: f32, cy: f32, r: f32, turns: f32, from: f32, way: f32) -> Vec<V3> {
+    let n = (turns * 12.0).to_u64()
+    [v3(cx + cos(from + way * f(i) / f(n) * turns * TAU) * r * (1.0 - 0.8 * f(i) / f(n)), cy + sin(from + way * f(i) / f(n) * turns * TAU) * r * (1.0 - 0.8 * f(i) / f(n)), 0.0) for i in 0..n + 1]
+}
+
+/// A six-sided lantern hanging with its ring at local origin. Adds its light.
+pub fn Kit.lantern(mut k: Kit, s: f32, power: f32) {
+    let look = k.look
+    k.look = IRON
+    k.tube([v3(cos(f(i) / 8.0 * TAU) * 0.05 * s, -0.05 * s + sin(f(i) / 8.0 * TAU) * 0.05 * s, 0.0) for i in 0..9], [0.012 * s], 4)
+    k.lathe([v2(0.0, -0.09 * s), v2(0.06 * s, -0.12 * s), v2(0.05 * s, -0.18 * s), v2(0.24 * s, -0.32 * s), v2(0.25 * s, -0.36 * s), v2(0.0, -0.36 * s)], 6)
+    k.lathe([v2(0.0, -0.84 * s), v2(0.2 * s, -0.84 * s), v2(0.2 * s, -0.88 * s), v2(0.08 * s, -0.96 * s), v2(0.0, -1.06 * s)], 6)
+    for i in 0..6 {
+        let a = (f(i) + 0.5) / 6.0 * TAU
+        k.rod(v3(cos(a) * 0.215 * s, -0.36 * s, sin(a) * 0.215 * s), v3(cos(a) * 0.19 * s, -0.85 * s, sin(a) * 0.19 * s), 0.016 * s, 4)
+    }
+    k.look = LAMP_GLASS
+    k.lathe([v2(0.17 * s, -0.84 * s), v2(0.195 * s, -0.36 * s)], 6)
+    k.lamp(v3(0.0, -0.6 * s, 0.0), power, 0.24 * s, 4.2 * sqrt(power) + 2.0, v3(1.0, 0.60, 0.20))
+    k.look = look
+}
+
+/// A lamp on a tall iron post with a curled arm.
+pub fn Kit.lamp_post(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, turn: f32, power: f32) {
+    let look = k.look
+    let back = k.put(shift(x, y, z).then(turn_y(turn)))
+    k.look = CARVED
+    k.lathe([v2(0.34, 0.0), v2(0.34, 0.16), v2(0.24, 0.24), v2(0.22, 0.5), v2(0.0, 0.54)], 8)
+    k.look = IRON
+    k.lathe([v2(0.14, 0.5), v2(0.14, 0.58), v2(0.075, 0.68), v2(0.055, tall * 0.5), v2(0.09, tall * 0.52), v2(0.05, tall * 0.55), v2(0.045, tall), v2(0.09, tall + 0.05), v2(0.0, tall + 0.32)], 12)
+    let arm: Vec<V3> = [v3(0.0, tall * 0.9, 0.0), v3(0.22, tall * 0.985, 0.0), v3(0.52, tall * 1.0, 0.0), v3(0.76, tall * 0.965, 0.0)]
+    k.tube(arm, [0.034, 0.03, 0.028, 0.024], 6)
+    let c = k.put(shift(0.26, tall * 0.86, 0.0))
+    k.tube(scroll(0.0, 0.0, 0.17, 1.3, 1.9, -1.0), [0.018], 4)
+    k.at = c
+    let b2 = k.put(shift(0.76, tall * 0.965, 0.0))
+    k.lantern(1.0, power)
+    k.at = b2
+    k.at = back
+    k.look = look
+}
+
+/// A point on a line that hangs between `a` and `b`.
+pub fn slung(a: V3, b: V3, sag: f32, t: f32) -> V3 { a.lerp(b, t).add(v3(0.0, -4.0 * sag * t * (1.0 - t), 0.0)) }
+
+/// A wax candle that has been burning a while. Local origin at its foot.
+pub fn Kit.candle(mut k: Kit, x: f32, y: f32, z: f32, r: f32, tall: f32, power: f32) {
+    let look = k.look
+    k.look = WAX
+    k.turned(x, y, z, [v2(r * 1.35, 0.0), v2(r * 1.1, r * 0.35), v2(r, r), v2(r * 0.98, tall - r * 0.35), v2(r * 1.04, tall), v2(r * 0.7, tall - r * 0.1), v2(0.0, tall - r * 0.25)], 14)
+    let drips: u64 = if r > 0.05 { 5 } else { 2 }
+    for i in 0..drips {
+        let a = k.dice.roll() * TAU
+        let l = tall * k.dice.span(0.2, 0.7)
+        let q = v3(x + cos(a) * r * 0.98, y + tall - 0.01, z + sin(a) * r * 0.98)
+        k.tube([q, v3(q.x + cos(a) * r * 0.1, q.y - l * 0.6, q.z + sin(a) * r * 0.1), v3(q.x + cos(a) * r * 0.12, q.y - l, q.z + sin(a) * r * 0.12)], [r * 0.12, r * 0.15, r * 0.24], 6)
+    }
+    if power > 0.0 {
+        let s = max(r * 1.1, 0.055)
+        k.flame(v3(x, y + tall + s * 0.35, z), s)
+        k.mark([v3(x, y + tall - 0.02, z), v3(x + 0.004, y + tall + s * 0.7, z)], 2.0, 0)
+        k.lamp(v3(x, y + tall + s * 1.6, z), power, 0.05, 3.2 * sqrt(power) + 2.4, v3(1.0, 0.60, 0.20))
+    }
+    k.look = look
+}
+
+/// A stone urn full of flowers.
+pub fn Kit.urn(mut k: Kit, x: f32, y: f32, z: f32, s: f32, flower: u32) {
+    let look = k.look
+    k.look = CARVED
+    k.block(x, y, z, 0.62 * s, 0.12 * s, 0.62 * s)
+    k.turned(x, y + 0.12 * s, z, [v2(0.24 * s, 0.0), v2(0.24 * s, 0.06 * s), v2(0.10 * s, 0.14 * s), v2(0.10 * s, 0.24 * s), v2(0.26 * s, 0.36 * s), v2(0.33 * s, 0.56 * s), v2(0.30 * s, 0.74 * s), v2(0.40 * s, 0.82 * s), v2(0.40 * s, 0.88 * s), v2(0.0, 0.84 * s)], 20)
+    k.posy(x, y + 0.82 * s, z, 0.50 * s, flower, if flower == YELLOW || flower == LEMON || flower == AMBER { WHITE } else { YELLOW })
+    k.look = look
+}
+
+/// A stone bench on two scrolled feet. Local x runs along the seat.
+pub fn Kit.bench(mut k: Kit, w: f32) {
+    let look = k.look
+    k.look = CARVED
+    for s in 0..2 {
+        let x = if s == 0 { -w * 0.34 } else { w * 0.34 }
+        k.block(x, 0.0, 0.0, 0.30, 0.06, 0.50)
+        // Seen from the end, a foot is an hourglass.
+        let side = k.put(shift(x, 0.0, 0.0).then(turn_y(PI * 0.5)))
+        k.prism([v2(0.21, 0.06), v2(0.13, 0.13), v2(0.10, 0.20), v2(0.14, 0.27), v2(0.22, 0.34), v2(-0.22, 0.34), v2(-0.14, 0.27), v2(-0.10, 0.20), v2(-0.13, 0.13), v2(-0.21, 0.06)], -0.09, 0.09)
+        k.at = side
+    }
+    k.box(-w * 0.5 + 0.05, 0.34, -0.22, w * 0.5 - 0.05, 0.39, 0.22)
+    k.box(-w * 0.5, 0.39, -0.27, w * 0.5, 0.48, 0.27)
+    k.look = look
+}
+
+/// A plump seat cushion with a tassel at each corner.
+pub fn Kit.cushion(mut k: Kit, x: f32, y: f32, z: f32, wide: f32, deep: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CLOTH
+    k.dye = color
+    let hw = wide * 0.5
+    let hd = deep * 0.5
+    k.carve(v3(x - hw - 0.03, y - 0.02, z - hd - 0.03), v3(x + hw + 0.03, y + 0.17, z + hd + 0.03), 0.016, { p =>
+        // Thick in the middle, pinched to a seam round the edge.
+        let u = (p.x - x) / hw
+        let v = (p.z - z) / hd
+        let puffed = 0.062 * sqrt(max((1.0 - u * u * u * u) * (1.0 - v * v * v * v), 0.0)) + 0.006
+        max(max(abs(p.x - x) - hw, abs(p.z - z) - hd), (abs(p.y - y - 0.066) - puffed) * 0.8)
+    })
+    k.look = GILT
+    k.dye = 0
+    for i in 0..4 { k.ball(v3(x + if i & 1 == 0 { hw } else { -hw }, y + 0.060, z + if i & 2 == 0 { hd } else { -hd }), v3(0.022, 0.022, 0.022), 7) }
+    k.look = look
+    k.dye = dye
+}
+
+/// Wedge stones laid in rings round a center, each a little out of true.
+pub fn Kit.rosette(mut k: Kit, x: f32, y: f32, z: f32, r0: f32, r1: f32, rows: u64, seed: u32) {
+    let look = k.look
+    k.look = KERB
+    let d = dice(seed)
+    for j in 0..rows {
+        let a0 = mix(r0, r1, f(j) / f(rows)) + 0.02
+        let a1 = mix(r0, r1, f(j + 1) / f(rows)) - 0.02
+        let n = (TAU * a1 / 0.95).to_u64()
+        let spin = d.roll()
+        for i in 0..n {
+            let g = 0.022 / a1
+            let t0 = (f(i) + spin) / f(n) * TAU + g
+            let t1 = (f(i + 1) + spin) / f(n) * TAU - g
+            let h = d.span(0.025, 0.055)
+            let mid = (t0 + t1) * 0.5
+            let p = v3(x + cos(t0) * a0, y + h, z + sin(t0) * a0)
+            let q = v3(x + cos(t0) * a1, y + h, z + sin(t0) * a1)
+            let m = v3(x + cos(mid) * a1, y + h, z + sin(mid) * a1)
+            let s = v3(x + cos(t1) * a1, y + h, z + sin(t1) * a1)
+            let t = v3(x + cos(t1) * a0, y + h, z + sin(t1) * a0)
+            k.flat([p, t, s, m, q])
+            if j + 1 == rows {
+                let _ = k.fresh()
+                k.flat3(q, m, v3(m.x, y - 0.05, m.z)); k.flat3(q, v3(m.x, y - 0.05, m.z), v3(q.x, y - 0.05, q.z))
+                k.flat3(m, s, v3(s.x, y - 0.05, s.z)); k.flat3(m, v3(s.x, y - 0.05, s.z), v3(m.x, y - 0.05, m.z))
+            }
+        }
+    }
+    k.look = look
+}
+
+/// A many-pointed star set into the paving, in stones of several colors.
+pub fn Kit.star(mut k: Kit, x: f32, y: f32, z: f32, r: f32, points: u64, dark: u32, light: u32, ring: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = MARBLE
+    let ring_n: u64 = 48
+    for q in 0..2 {
+        let a0 = if q == 0 { r * 1.06 } else { r * 1.26 }
+        let a1 = if q == 0 { r * 1.20 } else { r * 1.31 }
+        k.dye = if q == 0 { ring } else { dark }
+        let _ = k.fresh()
+        for i in 0..ring_n {
+            let a = f(i) / f(ring_n) * TAU
+            let b = f(i + 1) / f(ring_n) * TAU
+            k.flat3(v3(x + cos(a) * a0, y, z + sin(a) * a0), v3(x + cos(b) * a1, y, z + sin(b) * a1), v3(x + cos(a) * a1, y, z + sin(a) * a1))
+            k.flat3(v3(x + cos(a) * a0, y, z + sin(a) * a0), v3(x + cos(b) * a0, y, z + sin(b) * a0), v3(x + cos(b) * a1, y, z + sin(b) * a1))
+        }
+    }
+    for pass in 0..2 {
+        let long = if pass == 0 { r * 0.72 } else { r }
+        for i in 0..points {
+            let a = (f(i) + if pass == 0 { 0.5 } else { 0.0 }) / f(points) * TAU
+            let half = PI / f(points)
+            let inner = r * 0.30
+            let h = y + 0.006 * f(pass)
+            let tip = v3(x + cos(a) * long, h, z + sin(a) * long)
+            let l = v3(x + cos(a - half) * inner, h, z + sin(a - half) * inner)
+            let m = v3(x + cos(a + half) * inner, h, z + sin(a + half) * inner)
+            let c = v3(x, h, z)
+            k.dye = if pass == 0 { ring } else { light }
+            k.flat([c, l, tip])
+            k.dye = if pass == 0 { ring } else { dark }
+            k.flat([c, tip, m])
+        }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A white dove on the wing at `p`, heading `turn`, wings raised by `flap`.
+pub fn Kit.dove(mut k: Kit, p: V3, s: f32, turn: f32, flap: f32) {
+    let look = k.look
+    let back = k.put(shift(p.x, p.y, p.z).then(turn_y(turn)).then(turn_x(-0.25)).then(scale(s, s, s)))
+    k.look = DOVE
+    k.ball(v3(0.0, 0.0, 0.0), v3(0.085, 0.08, 0.21), 12)
+    k.ball(v3(0.0, 0.05, 0.22), v3(0.058, 0.056, 0.07), 10)
+    k.sheet(4, 2, { u, v => v3((u - 0.5) * (0.07 + 0.20 * v), 0.0, -0.17 - 0.22 * v) })
+    for q in 0..2 {
+        let m: f32 = if q == 0 { 1.0 } else { -1.0 }
+        k.sheet(7, 3, { u, v =>
+            let rise = sin(flap) * u * 0.56 + 0.10 * sin(u * PI)
+            let out = cos(flap) * u * 0.56
+            let chord = 0.20 * (1.0 - u * u * 0.72)
+            v3(m * (0.05 + out), 0.03 + rise, 0.10 - 0.16 * u * u - v * chord)
+        })
+    }
+    k.at = back
+    k.look = look
+}
+
+/// A little house of light: a stone pillar with a glowing lantern room and a gabled roof.
+pub fn Kit.shrine(mut k: Kit, x: f32, y: f32, z: f32, s: f32, power: f32) {
+    let look = k.look
+    let back = k.put(shift(x, y, z).then(scale(s, s, s)))
+    k.look = CARVED
+    k.block(0.0, 0.0, 0.0, 0.62, 0.16, 0.62)
+    k.block(0.0, 0.16, 0.0, 0.48, 0.10, 0.48)
+    k.taper(0.0, 0.26, 0.0, 0.34, 0.34, 0.72, 0.26, 0.26)
+    k.block(0.0, 0.98, 0.0, 0.44, 0.08, 0.44)
+    k.block(0.0, 1.06, 0.0, 0.56, 0.08, 0.56)
+    for i in 0..4 {
+        let sx: f32 = if i & 1 == 0 { 0.21 } else { -0.21 }
+        let sz: f32 = if i & 2 == 0 { 0.21 } else { -0.21 }
+        k.block(sx, 1.14, sz, 0.08, 0.46, 0.08)
+    }
+    k.look = LAMP_GLASS
+    k.block(0.0, 1.14, 0.0, 0.36, 0.45, 0.36)
+    k.lamp(v3(0.0, 1.38, 0.0), power, 0.26, 3.2 * sqrt(power) + 1.6, v3(1.0, 0.62, 0.24))
+    k.look = CARVED
+    k.block(0.0, 1.60, 0.0, 0.60, 0.07, 0.60)
+    for i in 0..4 {
+        let b = k.put(turn_y(f(i) * PI * 0.5))
+        k.gablet(0.0, 1.66, 0.30, 0.34, 0.20, 0.31, 0.0)
+        k.at = b
+    }
+    k.taper(0.0, 1.66, 0.0, 0.50, 0.50, 0.72, 0.03, 0.03)
+    k.finial(0.0, 2.34, 0.0, 0.26)
+    k.at = back
+    k.look = look
+}
+
+/// How high the deck of a bridge is at `t`, 0 to 1 along it.
+fn deck(y0: f32, y1: f32, rise: f32, t: f32) -> f32 { mix(y0, y1, t) + rise * std.f32.pow(sin(t * PI), 0.85) }
+
+/// A humped stone bridge along local x from `x0` to `x1`, its two ends at `y0` and `y1`, with a pierced rail on each side.
+pub fn Kit.bridge(mut k: Kit, x0: f32, y0: f32, x1: f32, y1: f32, rise: f32, wide: f32) {
+    let look = k.look
+    let n: u64 = 26
+    let run = x1 - x0
+    let mid = (x0 + x1) * 0.5
+    let half = run * 0.335
+    let top = deck(y0, y1, rise, 0.5) - 0.42
+    let curve = arch(half, 1.35, 9)
+    let lift_ = (top + 0.15) / arch_rise(half, 1.35)
+    let hole: Vec<V2> = [v2(mid - q.x, q.y * lift_ - 0.15) for q in curve]
+    let body: Vec<V2> = [v2(x1, -0.4), v2(x1, y1)]
+    for i in 1..n { let t = 1.0 - f(i) / f(n); body.push(v2(mix(x0, x1, t), deck(y0, y1, rise, t))) }
+    body.push(v2(x0, y0))
+    body.push(v2(x0, -0.4))
+    body.push(v2(hole[0].x, -0.4))
+    for q in hole { body.push(q) }
+    body.push(v2(hole[hole.len() - 1].x, -0.4))
+    k.look = STONE
+    k.prism(body, -wide * 0.5, wide * 0.5)
+    // Wedge stones round the arch.
+    k.look = CARVED
+    for i in 0..hole.len() - 1 {
+        let a = hole[i]
+        let b = hole[i + 1]
+        let oa = v2(mid + (a.x - mid) * 1.13, a.y * 1.12 + 0.12)
+        let ob = v2(mid + (b.x - mid) * 1.13, b.y * 1.12 + 0.12)
+        k.prism([a.lerp(b, 0.03), b.lerp(a, 0.03), ob.lerp(oa, 0.03), oa.lerp(ob, 0.03)], wide * 0.5 - 0.1, wide * 0.5 + 0.05)
+    }
+    // Rails, pierced with small pointed arches.
+    let tall: f32 = 0.74
+    let rail: Vec<V2> = []
+    for i in 0..n + 1 { let t = f(i) / f(n); rail.push(v2(mix(x0, x1, t), deck(y0, y1, rise, t) - 0.03)) }
+    let cap_: Vec<V2> = []
+    for i in 0..n + 1 { let t = 1.0 - f(i) / f(n); let q = v2(mix(x0, x1, t), deck(y0, y1, rise, t) + tall); rail.push(q); cap_.push(q) }
+    let gaps = (run / 0.5).to_u64()
+    let holes: Vec<Vec<V2>> = []
+    for i in 0..gaps {
+        let t = (f(i) + 0.5) / f(gaps)
+        if t < 0.05 || t > 0.95 { continue }
+        holes.push(opening(mix(x0, x1, t), deck(y0, y1, rise, t) + 0.12, 0.14, 0.26, 2.0, 4))
+    }
+    for s in 0..2 {
+        let z = if s == 0 { wide * 0.5 - 0.15 } else { -wide * 0.5 - 0.02 }
+        k.look = CARVED
+        k.plate(rail, holes, z, z + 0.17)
+        k.bar(cap_, z - 0.05, 0.13, 0.27, false)
+    }
+    k.look = look
+}
+
+/// A swan at rest on the water, one unit long, facing +z.
+pub fn swan() -> Vec<Tri> {
+    let k = Kit.new(7)
+    k.look = DOVE
+    k.loose = true
+    k.carve(v3(-0.36, -0.06, -0.72), v3(0.36, 1.12, 0.66), 0.022, { p =>
+        let q = v3(abs(p.x), p.y, p.z)
+        let body = egg(p, v3(0.0, 0.10, -0.04), v3(0.21, 0.19, 0.42))
+        let tail = cap(p, v3(0.0, 0.14, -0.34), v3(0.0, 0.30, -0.64), 0.10, 0.015)
+        let breast = egg(p, v3(0.0, 0.14, 0.26), v3(0.14, 0.17, 0.17))
+        let wing = egg(q, v3(0.15, 0.24, -0.12), v3(0.075, 0.15, 0.38))
+        let wing2 = cap(q, v3(0.13, 0.28, -0.20), v3(0.06, 0.40, -0.58), 0.08, 0.018)
+        let n1 = cap(p, v3(0.0, 0.18, 0.32), v3(0.0, 0.40, 0.50), 0.085, 0.056)
+        let n2 = cap(p, v3(0.0, 0.40, 0.50), v3(0.0, 0.66, 0.47), 0.056, 0.047)
+        let n3 = cap(p, v3(0.0, 0.66, 0.47), v3(0.0, 0.86, 0.36), 0.047, 0.043)
+        let n4 = cap(p, v3(0.0, 0.86, 0.36), v3(0.0, 0.95, 0.40), 0.043, 0.045)
+        let head = egg(p, v3(0.0, 0.945, 0.46), v3(0.050, 0.052, 0.082))
+        let neck = blend(blend(n1, n2, 0.05), blend(blend(n3, n4, 0.05), head, 0.03), 0.05)
+        blend(blend(blend(body, tail, 0.08), breast, 0.08), blend(blend(wing, wing2, 0.05), neck, 0.03), 0.035)
+    })
+    k.look = PETAL
+    k.dye = ORANGE
+    k.tube([v3(0.0, 0.935, 0.51), v3(0.0, 0.915, 0.57), v3(0.0, 0.895, 0.635)], [0.034, 0.026, 0.008], 7)
+    k.look = VOID
+    k.dye = 0
+    k.ball(v3(0.0, 0.955, 0.525), v3(0.040, 0.020, 0.026), 8)
+    k.tris
+}
+

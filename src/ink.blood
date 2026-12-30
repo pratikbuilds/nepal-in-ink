@@ -1,0 +1,227 @@
+/// Puts strokes on paper at any size. This is the only code that touches the final dots,
+/// and the page and the picture files both use it.
+namespace city
+
+/// Color of every ink, as light given back.
+pub fn ink_color(i: u32) -> V3 {
+    match i {
+        // Black with a little brown in it, white gouache, red, gold, pencil.
+        0 => v3(0.0150, 0.0105, 0.0110)
+        1 => v3(0.90, 0.88, 0.80)
+        2 => v3(0.30, 0.012, 0.014)
+        3 => v3(0.88, 0.52, 0.10)
+        4 => v3(0.12, 0.11, 0.11)
+        // Leaf green, umber, indigo, deep teal, wine, sepia, violet, rose, sea foam.
+        6 => v3(0.026, 0.062, 0.018)
+        7 => v3(0.064, 0.026, 0.011)
+        8 => v3(0.026, 0.024, 0.082)
+        9 => v3(0.006, 0.050, 0.058)
+        10 => v3(0.115, 0.008, 0.018)
+        11 => v3(0.056, 0.031, 0.032)
+        12 => v3(0.088, 0.036, 0.170)
+        13 => v3(0.62, 0.10, 0.15)
+        14 => v3(0.52, 0.78, 0.74)
+        _ => v3(0.09, 0.08, 0.075)
+    }
+}
+
+/// Part of a sheet being inked: `w` by `h` dots, whose corner is sheet point (`ox`, `oy`), at `zoom` dots per sheet dot.
+@derive(Copy)
+pub struct Window { pub w: u64, pub h: u64, pub ox: f32, pub oy: f32, pub zoom: f32 }
+
+/// Up close, the pen's path is rounded off between the points it was given.
+pub const CLOSE: f32 = 1.2
+
+/// Which way the pen runs through `q`, coming from `p` and going on to `r`. At a true corner it stops and turns,
+/// so there each side keeps its `own` direction.
+fn bend(p: Dab, q: Dab, r: Dab, own: V2) -> V2 {
+    let a = v2(q.x - p.x, q.y - p.y).norm()
+    let c = v2(r.x - q.x, r.y - q.y).norm()
+    if a.dot(c) < 0.45 { own } else { v2(a.x + c.x, a.y + c.y).norm() }
+}
+
+/// Puts more points into a stroke, along a curve through the ones it has.
+pub fn supple(dabs: [Dab], s: Stroke, zoom: f32, mut out: Vec<Dab>) {
+    let from = s.from.to_u64()
+    let last = from + s.count.to_u64() - 1
+    out.clear()
+    for i in from..last {
+        let a = dabs[i]
+        let b = dabs[i + 1]
+        out.push(a)
+        let far = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
+        let steps = min(far * zoom / 3.0, 12.0).to_u64()
+        if steps < 2 { continue }
+        let own = v2((b.x - a.x) / far, (b.y - a.y) / far)
+        let ta = if i > from { bend(dabs[i - 1], a, b, own) } else { own }
+        let tb = if i + 1 < last { bend(a, b, dabs[i + 2], own) } else { own }
+        // The line swells and thins as smoothly as it turns, and its ends are rounded like a leaf's.
+        let sb = if i + 1 < last { (dabs[i + 2].w - a.w) * 0.5 } else { 0.0 }
+        let sa = if i > from { (b.w - dabs[i - 1].w) * 0.5 } else { 2.0 * (b.w - a.w) - sb }
+        let sz = if i + 1 < last { sb } else { 2.0 * (b.w - a.w) - sa }
+        let most = max(a.w, b.w) * 1.12
+        for q in 1..steps {
+            let t = f(q) / f(steps)
+            let t2 = t * t
+            let t3 = t2 * t
+            let h1 = t3 - 2.0 * t2 + t
+            let h2 = 3.0 * t2 - 2.0 * t3
+            let h3 = t3 - t2
+            out.push(Dab {
+                x: a.x + (b.x - a.x) * h2 + (ta.x * h1 + tb.x * h3) * far
+                y: a.y + (b.y - a.y) * h2 + (ta.y * h1 + tb.y * h3) * far
+                w: min(max(a.w + (b.w - a.w) * h2 + sa * h1 + sz * h3, 0.05), most)
+            })
+        }
+    }
+    out.push(dabs[last])
+}
+
+/// The part of a picture a stroke touched.
+@derive(Copy)
+struct Patch { x0: u64, x1: u64, y0: u64, y1: u64 }
+
+/// Inks one stroke over what is already there. `wet` is scratch space, one number per dot, all zero before and after.
+pub fn ink_stroke(mut px: [V3], mut wet: [f32], win: Window, dabs: [Dab], s: Stroke) {
+    let color = ink_color(s.ink)
+    let q = wet_path(mut wet, win, dabs, s)
+    for y in q.y0..q.y1 {
+        let row = y * win.w
+        for x in q.x0..q.x1 {
+            let c = wet[row + x]
+            if c > 0.0 {
+                wet[row + x] = 0.0
+                let a = c * s.strong
+                px[row + x] = px[row + x].lerp(color, a)
+            }
+        }
+    }
+}
+/// The same on something see-through: `thick` is how much of every dot is covered, and `px` holds colors already
+/// weighed by it.
+pub fn ink_stroke_clear(mut px: [V3], mut thick: [f32], mut wet: [f32], win: Window, dabs: [Dab], s: Stroke) {
+    let color = ink_color(s.ink)
+    let q = wet_path(mut wet, win, dabs, s)
+    for y in q.y0..q.y1 {
+        let row = y * win.w
+        for x in q.x0..q.x1 {
+            let c = wet[row + x]
+            if c > 0.0 {
+                wet[row + x] = 0.0
+                let a = c * s.strong
+                px[row + x] = px[row + x].lerp(color, a)
+                thick[row + x] = thick[row + x] + (1.0 - thick[row + x]) * a
+            }
+        }
+    }
+}
+
+/// Runs the pen along a stroke and notes how wet every dot gets.
+fn wet_path(mut wet: [f32], win: Window, dabs: [Dab], s: Stroke) -> Patch {
+    let from = s.from.to_u64()
+    let n = s.count.to_u64()
+    let x0 = win.w
+    let x1: u64 = 0
+    let y0 = win.h
+    let y1: u64 = 0
+    for i in from..from + n - 1 {
+        let a = dabs[i]
+        let b = dabs[i + 1]
+        let ax = (a.x - win.ox) * win.zoom
+        let ay = (a.y - win.oy) * win.zoom
+        let bx = (b.x - win.ox) * win.zoom
+        let by = (b.y - win.oy) * win.zoom
+        let ar = a.w * 0.5 * win.zoom
+        let br = b.w * 0.5 * win.zoom
+        let pad = max(ar, br) + 1.0
+        let lx = max(min(ax, bx) - pad, 0.0)
+        let ly = max(min(ay, by) - pad, 0.0)
+        let hx = min(max(ax, bx) + pad, f(win.w))
+        let hy = min(max(ay, by) + pad, f(win.h))
+        if hx <= lx || hy <= ly { continue }
+        let dx = bx - ax
+        let dy = by - ay
+        let inv = 1.0 / max(dx * dx + dy * dy, 0.000001)
+        let ix0 = lx.to_u64()
+        let ix1 = umin(hx.to_u64() + 1, win.w)
+        let iy0 = ly.to_u64()
+        let iy1 = umin(hy.to_u64() + 1, win.h)
+        x0 = umin(x0, ix0)
+        x1 = umax(x1, ix1)
+        y0 = umin(y0, iy0)
+        y1 = umax(y1, iy1)
+        for y in iy0..iy1 {
+            let py = f(y) + 0.5 - ay
+            let row = y * win.w
+            for x in ix0..ix1 {
+                let qx = f(x) + 0.5 - ax
+                let t = sat((qx * dx + py * dy) * inv)
+                let ex = qx - dx * t
+                let ey = py - dy * t
+                let r = ar + (br - ar) * t
+                let reach = r + 0.5
+                let d2 = ex * ex + ey * ey
+                if d2 >= reach * reach { continue }
+                // Lines thinner than a dot fade instead of breaking up.
+                let c = min(r + 0.5 - sqrt(d2), min(r * 2.0, 1.0))
+                if c > wet[row + x] { wet[row + x] = c }
+            }
+        }
+    }
+    if x1 <= x0 || y1 <= y0 { return Patch { x0: 0, x1: 0, y0: 0, y1: 0 } }
+    Patch { x0, x1, y0, y1 }
+}
+
+/// Light to screen numbers.
+pub fn to_screen(x: f32) -> f32 {
+    let v = sat(x)
+    if v <= 0.0031308 { v * 12.92 } else { 1.055 * std.f32.pow(v, 1.0 / 2.4) - 0.055 }
+}
+
+/// Screen numbers to light.
+pub fn from_screen(v: f32) -> f32 { if v <= 0.04045 { v / 12.92 } else { std.f32.pow((v + 0.055) / 1.055, 2.4) } }
+
+/// Inks a whole drawing over a ready-made ground, many rows at once. `w` is the width of the picture,
+/// and `corner` where the drawing's own corner lies in it, in dots of the drawing.
+pub fn ink_over(mut px: Vec<V3>, w: u64, zoom: f32, corner: V2, d: Drawing) needs { std.tasks.Tasks } {
+    let h = px.len() / w
+    let band: u64 = 128
+    let piles: Vec<Vec<u32>> = []
+    for i in 0..(h + band - 1) / band { piles.push([]) }
+    for i in 0..d.strokes.len() {
+        let s = d.strokes[i]
+        let lo: f32 = 1.0e9
+        let hi: f32 = -1.0e9
+        for q in s.from.to_u64()..(s.from + s.count).to_u64() {
+            lo = min(lo, d.dabs[q].y - d.dabs[q].w)
+            hi = max(hi, d.dabs[q].y + d.dabs[q].w)
+        }
+        let a = max((lo + corner.y) * zoom - 2.0, 0.0).to_u64() / band
+        let b = max((hi + corner.y) * zoom + 2.0, 0.0).to_u64() / band
+        for p in a..umin(b + 1, piles.len()) { piles[p].push(i.to_u32()) }
+    }
+    std.tasks.par_for_chunks_mut(mut px, w * band, { b, mut rows =>
+        let win = Window { w, h: rows.len() / w, ox: -corner.x, oy: f(b * band) / zoom - corner.y, zoom }
+        let wet = Vec.filled<f32>(rows.len(), 0.0)
+        let round: Vec<Dab> = []
+        for i in piles[b] {
+            let s = d.strokes[i.to_u64()]
+            if zoom < CLOSE { ink_stroke(mut rows, mut wet, win, d.dabs, s); continue }
+            supple(d.dabs, s, zoom, mut round)
+            ink_stroke(mut rows, mut wet, win, round, Stroke { from: 0, count: round.len().to_u32(), ink: s.ink, strong: s.strong, when: s.when })
+        }
+    })
+}
+
+pub fn picture(px: Vec<V3>, w: u64) -> image.Image needs { std.tasks.Tasks } {
+    let out = Vec.filled<u8>(px.len() * 4, 255)
+    std.tasks.par_for_chunks_mut(mut out, w * 16, { b, mut run =>
+        for i in 0..run.len() / 4 {
+            let c = px[b * w * 4 + i]
+            run[i * 4] = (to_screen(c.x) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 1] = (to_screen(c.y) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 2] = (to_screen(c.z) * 255.0 + 0.5).to_u8()
+        }
+    })
+    image.Image { w: w.to_u32(), h: (px.len() / w).to_u32(), pixels: out }
+}

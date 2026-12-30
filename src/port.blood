@@ -1,0 +1,848 @@
+/// What stands about a harbor: casks and crates, nets, boats, a stone crane, a lighthouse, gulls, and the sea cut open at the edge.
+namespace city
+
+pub fn Kit.barrel(mut k: Kit, x: f32, y: f32, z: f32, s: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.dye = 0
+    k.look = CASK
+    k.turned(x, y, z, [v2(0.25 * s, 0.0), v2(0.30 * s, 0.18 * s), v2(0.325 * s, 0.43 * s), v2(0.30 * s, 0.68 * s), v2(0.25 * s, 0.86 * s), v2(0.22 * s, 0.86 * s), v2(0.21 * s, 0.81 * s)], 18)
+    k.look = WOOD
+    k.turned(x, y, z, [v2(0.225 * s, 0.81 * s), v2(0.0, 0.82 * s)], 18)
+    k.look = IRON
+    for q in [0.07f32, 0.24, 0.60, 0.77] {
+        let r = 0.255 + 0.075 * sin((q / 0.86) * PI)
+        k.turned(x, y, z, [v2(r * s, (q - 0.022) * s), v2((r + 0.014) * s, (q - 0.02) * s), v2((r + 0.014) * s, (q + 0.02) * s), v2(r * s, (q + 0.022) * s)], 18)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A boarded box with battens, turned by `turn`.
+pub fn Kit.crate(mut k: Kit, x: f32, y: f32, z: f32, w: f32, h: f32, turn: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)))
+    k.look = WOOD
+    k.dye = 0
+    let q = w * 0.5
+    k.box(-q, 0.02, -q, q, h - 0.02, q)
+    k.dye = CLAY
+    let t: f32 = 0.03
+    for a in [q, -q] { for b in [q, -q] { k.box(a - 0.05, 0.0, b - 0.05, a + 0.05, h, b + 0.05) } }
+    for y2 in [0.0f32, h - 0.09] {
+        k.box(-q, y2, q - 0.01, q, y2 + 0.09, q + t)
+        k.box(q - 0.01, y2, -q, q + t, y2 + 0.09, q)
+    }
+    k.prism([v2(-q + 0.06, 0.09), v2(-q + 0.17, 0.09), v2(q - 0.06, h - 0.09), v2(q - 0.17, h - 0.09)], q, q + t * 0.8)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A full sack, tied at the neck.
+pub fn Kit.sack(mut k: Kit, x: f32, y: f32, z: f32, s: f32, turn: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)).then(scale(s, s, s)))
+    k.look = CASK
+    k.dye = color
+    k.cloth(26, 18, 1.0, 0, { _, _ => (CASK, color) }, { u, v =>
+        let a = u * TAU
+        let r = through([v2(0.0, 0.0), v2(0.06, 0.24), v2(0.30, 0.34), v2(0.60, 0.31), v2(0.80, 0.20), v2(0.88, 0.075), v2(0.92, 0.075), v2(1.0, 0.15)], v)
+        let q = r * (1.0 + 0.06 * sin(a * 5.0 + 1.0) * step(0.4, 0.85, v))
+        v3(cos(a) * q * 1.10, 0.02 + 0.72 * v, sin(a) * q * 0.86)
+    })
+    k.look = CASK
+    k.dye = UMBER
+    k.turned(0.0, 0.655, 0.0, [v2(0.085, -0.03), v2(0.105, 0.0), v2(0.085, 0.03)], 12)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A coil of rope lying on the ground.
+pub fn Kit.coil(mut k: Kit, x: f32, y: f32, z: f32, r: f32, turns: u64) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CASK
+    k.dye = SAND
+    for i in 0..turns {
+        let h = y + 0.045 + 0.075 * f(i)
+        let q = r * (1.0 - 0.03 * f(i % 3))
+        k.tube([v3(x + cos(f(j) / 20.0 * TAU) * q, h, z + sin(f(j) / 20.0 * TAU) * q) for j in 0..21], [0.045], 6)
+    }
+    k.tube(curve([v3(x + r, y + 0.04, z), v3(x + r + 0.3, y + 0.04, z + 0.35), v3(x + r + 0.1, y + 0.04, z + 0.8), v3(x + r + 0.5, y + 0.04, z + 1.0)], 6), [0.040], 6)
+    k.look = look
+    k.dye = dye
+}
+
+/// An iron post for tying up ships.
+pub fn Kit.bollard(mut k: Kit, x: f32, y: f32, z: f32) {
+    let look = k.look
+    k.look = IRON
+    k.turned(x, y, z, [v2(0.23, 0.0), v2(0.23, 0.06), v2(0.15, 0.10), v2(0.13, 0.40), v2(0.21, 0.50), v2(0.21, 0.58), v2(0.10, 0.65), v2(0.0, 0.66)], 14)
+    k.look = look
+}
+
+/// A rope that hangs between two points.
+pub fn Kit.hawser(mut k: Kit, a: V3, b: V3, sag: f32, r: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CASK
+    k.dye = SAND
+    k.tube([slung(a, b, sag, f(i) / 16.0) for i in 0..17], [r], 6)
+    k.look = look
+    k.dye = dye
+}
+
+/// A shallow basket heaped with fish.
+pub fn Kit.fish_basket(mut k: Kit, x: f32, y: f32, z: f32, r: f32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CASK
+    k.dye = 0
+    k.turned(x, y, z, [v2(r * 0.80, 0.0), v2(r, 0.20), v2(r * 1.05, 0.23), v2(r * 0.92, 0.23), v2(0.0, 0.16)], 18)
+    let d = dice(seed)
+    for i in 0..15 {
+        let a = d.roll() * TAU
+        let q = sqrt(d.roll()) * r * 0.66
+        let b = k.put(shift(x + cos(a) * q, y + 0.23 + 0.09 * (1.0 - q / r) + 0.012 * f(i % 5), z + sin(a) * q).then(turn_y(d.roll() * TAU)))
+        k.fish(d.span(0.32, 0.44), d.pick([DUSK, PINK, SURF, DUSK]), 0)
+        k.at = b
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A fish seen from the side, lying in the local x, z plane, nose toward +x. `band` stripes it with a second color, 0 for none.
+pub fn Kit.fish(mut k: Kit, long: f32, color: u32, band: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PETAL
+    let _ = k.fresh()
+    let n: u64 = 15
+    for i in 0..n {
+        let t0 = f(i) / f(n)
+        let t1 = f(i + 1) / f(n)
+        let a = fish_side(t0) * long
+        let b = fish_side(t1) * long
+        let x0 = (0.5 - 0.84 * t0) * long
+        let x1 = (0.5 - 0.84 * t1) * long
+        let y: f32 = 0.034 * long
+        k.dye = if band > 0 && (i == 4 || i == 5 || i == 9 || i == 13) { band } else { color }
+        k.flat3(v3(x0, y, 0.0), v3(x1, y, 0.0), v3(x1, 0.0, b))
+        k.flat3(v3(x0, y, 0.0), v3(x1, 0.0, b), v3(x0, 0.0, a))
+        k.flat3(v3(x1, y, 0.0), v3(x0, y, 0.0), v3(x0, 0.0, -a))
+        k.flat3(v3(x1, y, 0.0), v3(x0, 0.0, -a), v3(x1, 0.0, -b))
+    }
+    // Tail, back fin and belly fins.
+    k.dye = if band > 0 { band } else { color }
+    let q: f32 = 0.004
+    k.flat([v3(-0.33 * long, q, 0.02 * long), v3(-0.33 * long, q, -0.02 * long), v3(-0.50 * long, q, -0.16 * long), v3(-0.43 * long, q, 0.0)])
+    k.flat([v3(-0.33 * long, q, 0.02 * long), v3(-0.43 * long, q, 0.0), v3(-0.50 * long, q, 0.16 * long)])
+    k.flat([v3(0.18 * long, q, -0.105 * long), v3(-0.02 * long, q, -0.225 * long), v3(-0.20 * long, q, -0.16 * long), v3(-0.18 * long, q, -0.08 * long)])
+    k.flat([v3(0.06 * long, q, 0.115 * long), v3(-0.10 * long, q, 0.095 * long), v3(-0.08 * long, q, 0.19 * long)])
+    for i in 0..3 { let x = (0.08 - 0.09 * f(i)) * long; k.mark([v3(x, q + 0.004, -0.12 * long), v3(x - 0.05 * long, q + 0.004, -0.185 * long)], 1.2, 0) }
+    k.mark([v3(long * 0.392, 0.038 * long, -0.022 * long), v3(long * 0.372, 0.038 * long, -0.022 * long)], 2.8, 0)
+    k.mark([v3(long * 0.27, 0.036 * long, -0.075 * long), v3(long * 0.235, 0.038 * long, 0.0), v3(long * 0.27, 0.036 * long, 0.075 * long)], 1.4, 0)
+    k.look = look
+    k.dye = dye
+}
+fn fish_side(t: f32) -> f32 { through([v2(0.0, 0.0), v2(0.05, 0.048), v2(0.20, 0.108), v2(0.42, 0.132), v2(0.68, 0.095), v2(0.90, 0.030), v2(1.0, 0.024)], t) }
+
+/// Nets hung to dry between poles, with cork floats along the top. Runs along local x.
+pub fn Kit.net_rack(mut k: Kit, long: f32, tall: f32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    let bays: u64 = 2
+    for i in 0..bays + 1 {
+        let x = long * f(i) / f(bays) - long * 0.5
+        k.rod(v3(x, 0.0, -0.34), v3(x, tall + 0.12, 0.02), 0.045, 6)
+        k.rod(v3(x, 0.0, 0.34), v3(x, tall + 0.12, -0.02), 0.045, 6)
+    }
+    k.rod(v3(-long * 0.5 - 0.2, tall, 0.0), v3(long * 0.5 + 0.2, tall, 0.0), 0.045, 6)
+    let nu: u64 = (long / 0.13).to_u64()
+    let nv: u64 = (tall / 0.13).to_u64()
+    for i in 0..nu + nv {
+        for way in 0..2 {
+            let line: Vec<V3> = []
+            for j in 0..nv + 1 {
+                let c = if way == 0 { f(i) - f(nv) + f(j) } else { f(i) - f(j) }
+                if c < 0.0 || c > f(nu) { continue }
+                line.push(net_at(c / f(nu), f(j) / f(nv), long, tall, bays))
+            }
+            if line.len() > 1 { k.mark(line, 1.3, 7) }
+        }
+    }
+    let d = dice(seed)
+    k.look = PLASTER
+    for i in 0..(long / 0.34).to_u64() {
+        k.dye = if i % 2 == 0 { CORAL } else { IVORY }
+        k.ball(net_at((f(i) + 0.5) / (long / 0.34), 0.0, long, tall, bays).add(v3(0.0, 0.05, 0.03)), v3(0.075, 0.075, 0.075), 9)
+    }
+    let _ = d
+    k.look = look
+    k.dye = dye
+}
+fn net_at(u: f32, v: f32, long: f32, tall: f32, bays: u64) -> V3 {
+    let s = u * f(bays)
+    let t = s - std.f32.floor(min(s, f(bays) - 0.0001))
+    let sag = 4.0 * t * (1.0 - t)
+    v3((u - 0.5) * long, tall - 0.03 - (0.06 + 0.16 * sag) * (1.0 - v) - v * (tall - 0.12 - 0.22 * sag * (1.0 - v)), 0.06 + 0.20 * v + 0.05 * sin(u * 31.0) * v)
+}
+
+fn boat_at(t: f32, v: f32, s: f32, long: f32, beam_: f32) -> V3 {
+    let c = 2.0 * t - 1.0
+    let plan = if t < 0.45 { mix(0.66, 1.0, sin(t / 0.45 * PI * 0.5)) } else { power(1.0 - power((t - 0.45) / 0.55, 2.3), 0.75) }
+    let rim_ = 0.36 + 0.26 * c * c + 0.08 * max(c, 0.0)
+    let w = power(v, 0.52)
+    v3(s * beam_ * 0.5 * plan * w, mix(-0.20 + 0.10 * c * c, rim_, power(v, 1.25)), (0.5 - t) * long * mix(0.90, 1.0, v))
+}
+/// A rowing boat, bow toward local -z, its sides painted `color` over ivory, with oars laid across the seats.
+pub fn Kit.rowboat(mut k: Kit, long: f32, wide: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    for s in [1.0f32, -1.0] {
+        k.skin(40, 14, { _, v => if v > 0.70 { (PAINTED, color) } else if v > 0.63 { (GILT, 0) } else { (PAINTED, IVORY) } }, { u, v => v2(u * long, v * 0.8) }, { u, v => boat_at(u, v, s, long, wide) })
+        for q in [0.50f32, 0.85] { k.faint_mark([boat_at(0.03 + 0.92 * f(i) / 24.0, q, s, long, wide).add(v3(0.012 * s, 0.0, 0.0)) for i in 0..25], 1.4, 7, 0.9) }
+        k.skin(40, 8, { _, _ => (DECK, 0) }, { u, v => v2(u * long, v * 0.6) }, { u, v => boat_at(mix(0.015, 0.975, u), mix(0.36, 1.0, v), s, long, wide).add(v3(-s * 0.05, 0.0, 0.0)) })
+        k.look = PAINTED
+        k.dye = color
+        k.tube([boat_at(f(i) / 30.0, 1.0, s, long, wide) for i in 0..31], [0.045], 6)
+    }
+    k.look = DECK
+    k.dye = 0
+    // Floor boards, above the water outside.
+    k.sheet(30, 4, { u, v => let p = boat_at(mix(0.02, 0.96, u), 0.46, 1.0, long, wide); v3(p.x * (1.0 - 2.0 * v), 0.02 + 0.10 * power(abs(2.0 * u - 1.0), 3.0), p.z) })
+    k.look = PAINTED
+    k.dye = color
+    k.sheet(6, 6, { u, v => boat_at(0.0, v, 1.0, long, wide).per(v3(2.0 * u - 1.0, 1.0, 1.0)) })
+    k.look = DECK
+    k.dye = 0
+    for t in [0.10f32, 0.40, 0.68] { let p = boat_at(t, 0.80, 1.0, long, wide); k.box(-p.x, p.y - 0.04, p.z - 0.13, p.x, p.y + 0.02, p.z + 0.13) }
+    k.look = WOOD
+    k.dye = OCHRE
+    for s in [1.0f32, -1.0] {
+        let a = v3(s * 0.16, 0.40, -long * 0.26)
+        let b = v3(s * 0.24, 0.40, long * 0.34)
+        k.rod(a, b, 0.024, 6)
+        k.sheet(1, 3, { u, v => a.lerp(b, -0.16 * v).add(v3((u - 0.5) * 0.14, 0.02, 0.0)) })
+    }
+    k.dye = 0
+    k.look = look
+    k.dye = dye
+}
+
+/// An old harbor crane: a round stone tower whose slate roof carries the beam, swinging a load `drop` below its tip.
+/// What hangs from the crane, `drop` meters under the wheel at the end of its beam.
+pub fn Kit.crane_load(mut k: Kit, reach: f32, high: f32, drop: f32, swing: f32) {
+    let look = k.look
+    let dye = k.dye
+    let tip = v3(reach, high, 0.0)
+    let low = v3(tip.x + 0.25, high - drop, 0.0)
+    k.look = CASK
+    k.dye = SAND
+    k.rod(v3(tip.x + 0.25, tip.y - 0.1, 0.0), low, 0.026, 6)
+    k.dye = 0
+    k.look = IRON
+    k.ball(low, v3(0.07, 0.10, 0.07), 8)
+    // A tray of casks in slings.
+    let t = k.put(shift(low.x, low.y - 1.35, 0.0).then(turn_y(0.35 + swing)))
+    k.look = WOOD
+    k.box(-0.55, -0.08, -0.45, 0.55, 0.0, 0.45)
+    k.barrel(-0.24, 0.0, 0.08, 0.72)
+    k.barrel(0.26, 0.0, -0.10, 0.72)
+    k.sack(0.18, 0.0, 0.26, 0.52, 0.4, SAND)
+    for x in [-0.52f32, 0.52] { for z in [-0.42f32, 0.42] { k.mark([v3(x, 0.0, z), v3(0.0, 1.30, 0.0)], 2.0, 7) } }
+    k.at = t
+    k.look = look
+    k.dye = dye
+}
+pub fn Kit.crane_tower(mut k: Kit, reach: f32, high: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.dye = 0
+    k.look = STONE
+    k.turned(0.0, 0.0, 0.0, [v2(1.42, 0.0), v2(1.42, 0.30), v2(1.28, 0.42), v2(1.22, 2.55)], 26)
+    k.look = CARVED
+    k.turned(0.0, 0.0, 0.0, [v2(1.22, 2.42), v2(1.36, 2.52), v2(1.36, 2.64), v2(1.24, 2.68)], 26)
+    k.look = WOOD
+    k.dye = UMBER
+    k.lathe([v2(1.20, 2.66), v2(1.20, 3.36)], 12)
+    k.dye = 0
+    k.look = SLATES
+    k.turned(0.0, 0.0, 0.0, [v2(1.62, 3.22), v2(1.50, 3.42), v2(1.02, 4.30), v2(0.52, 5.30), v2(0.05, 6.40)], 26)
+    k.look = GILT
+    k.finial(0.0, 6.32, 0.0, 0.55)
+    // Door toward +z and windows round the wall.
+    let b = k.put(shift(0.0, 0.0, 1.27))
+    k.house_door(0.0, 0.42, 1.10, TEAL, IVORY, 0.0)
+    k.at = b
+    for a in [1.25f32, -1.15, 2.35] { let e = k.put(turn_y(a).then(shift(0.0, 0.0, 1.235))); k.casement(0.0, 1.05, 0.40, 0.95, true, IVORY, 0, 0, true); k.at = e }
+    // The beam and its brace, out through the roof along +x.
+    k.look = WOOD
+    k.dye = OCHRE
+    let tip = v3(reach, high, 0.0)
+    k.tube([v3(-0.5, 2.95, 0.0), v3(0.8, mix(2.95, high, 1.3 / (reach + 0.5)), 0.0), tip], [0.19, 0.18, 0.12], 8)
+    k.tube([v3(1.05, 2.9, 0.0), v3(reach * 0.70, mix(2.95, high, (reach * 0.70 + 0.5) / (reach + 0.5)) - 0.05, 0.0)], [0.11, 0.09], 8)
+    k.dye = 0
+    k.look = IRON
+    let w = k.put(shift(tip.x, tip.y - 0.10, 0.0))
+    k.prism_ring(0.12, 0.27, -0.07, 0.07, 18)
+    k.at = w
+    // Rope from the roof over the wheel and down to the load.
+    k.mark([v3(0.15, 6.0, 0.0), v3(tip.x, tip.y + 0.12, 0.0)], 2.2, 7)
+    k.look = look
+    k.dye = dye
+}
+
+/// A lighthouse in bands of two colors, with a gallery, a glowing lantern and a slate cap.
+/// Short strokes round the light, as in an old print, wandering round it.
+pub fn Kit.light_rays(mut k: Kit, tall: f32, t: f32) {
+    for i in 0..26 {
+        let a = (f(i) + 2.0 * t) / 26.0 * TAU
+        let c = v3(0.0, tall + 0.92, 0.0).go(EYE, 3.0)
+        let o = RIGHT.mul(cos(a)).go(UP, sin(a))
+        let from = if i % 2 == 0 { 1.55 } else { 1.72 }
+        k.faint_mark([c.go(o, from), c.go(o, from + if i % 2 == 0 { 0.62 } else { 0.34 })], 2.4, 3, 0.9)
+    }
+}
+pub fn Kit.lighthouse(mut k: Kit, tall: f32, r0: f32, r1: f32, one: u32, two: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.dye = 0
+    k.look = STONE
+    k.lathe([v2(r0 * 1.42, 0.0), v2(r0 * 1.42, 0.55), v2(r0 * 1.22, 0.70), v2(r0 * 1.22, 0.95), v2(r0 * 1.06, 1.05)], 8)
+    let bands: u64 = 5
+    for i in 0..bands {
+        let a = f(i) / f(bands)
+        let b = f(i + 1) / f(bands)
+        k.look = BRICK
+        k.dye = if i % 2 == 0 { one } else { two }
+        k.lathe([v2(mix(r0, r1, power(a, 0.75)), mix(1.0, tall, a)), v2(mix(r0, r1, power((a + b) * 0.5, 0.75)), mix(1.0, tall, (a + b) * 0.5)), v2(mix(r0, r1, power(b, 0.75)), mix(1.0, tall, b))], 8)
+        k.look = CARVED
+        k.dye = 0
+        let r = mix(r0, r1, power(b, 0.75))
+        let y = mix(1.0, tall, b)
+        if i + 1 < bands { k.lathe([v2(r, y - 0.07), v2(r + 0.07, y - 0.05), v2(r + 0.07, y + 0.05), v2(r, y + 0.07)], 8) }
+    }
+    for i in 0..8 {
+        let a = f(i) * PI / 4.0
+        if k.at.dir(v3(sin(a), 0.0, cos(a))).dot(EYE) > -0.05 { continue }
+        for q in 0..3 {
+            if (i + q) % 2 == 1 { continue }
+            let t = 0.13 + 0.27 * f(q) + if i % 2 == 0 { 0.0 } else { 0.05 }
+            let r = mix(r0, r1, power(t, 0.75)) * 0.9239
+            let slope = (r0 - r1) / (tall - 1.0)
+            let e = k.put(turn_y(a).then(shift(0.0, mix(1.0, tall, t), r)).then(turn_x(-slope)))
+            k.casement(0.0, 0.0, 0.42, 1.05, true, IVORY, 0, 0, true)
+            k.at = e
+        }
+        if i == 2 {
+            let e = k.put(turn_y(PI * 0.5).then(shift(0.0, 0.0, r0 * 0.97)))
+            k.steps(-0.45, 0.45, 0.92, 0.0, 0.23, 4)
+            let g = k.put(shift(0.0, 0.70, 0.0))
+            k.house_door(0.0, 0.38, 1.10, PETROL, IVORY, 0.0)
+            k.at = g
+            k.at = e
+        }
+    }
+    // The gallery on its corbels.
+    k.look = CARVED
+    k.dye = 0
+    let g = r1 + 0.62
+    k.lathe([v2(r1, tall - 0.55), v2(r1 + 0.10, tall - 0.40), v2(r1 + 0.42, tall - 0.12), v2(g, tall), v2(g, tall + 0.14), v2(r1 * 0.7, tall + 0.14)], 8)
+    for i in 0..8 {
+        let a = f(i) * PI / 4.0
+        let w = g * 0.3827 - 0.05
+        let e = k.put(turn_y(a).then(shift(0.0, 0.0, g * 0.9239 - 0.08)))
+        k.balusters(v3(-w, tall + 0.14, 0.0), v3(w, tall + 0.14, 0.0), 0.62, 0.17, GILT, IRON)
+        k.at = e
+    }
+    // The lantern room.
+    let r = r1 * 0.68
+    k.look = LAMP_GLASS
+    k.lathe([v2(r * 0.92, tall + 0.30), v2(r * 0.92, tall + 1.52)], 8)
+    k.look = CARVED
+    k.lathe([v2(r * 1.08, tall + 0.14), v2(r * 1.08, tall + 0.34), v2(r * 0.9, tall + 0.36)], 8)
+    k.lathe([v2(r, tall + 1.48), v2(r * 1.22, tall + 1.56), v2(r * 1.22, tall + 1.68), v2(r, tall + 1.70)], 8)
+    k.look = IRON
+    for i in 0..8 {
+        let a = (f(i) + 0.5) * PI / 4.0
+        k.rod(v3(cos(a) * r, tall + 0.3, sin(a) * r), v3(cos(a) * r, tall + 1.52, sin(a) * r), 0.032, 5)
+    }
+    k.look = SLATES
+    k.lathe([v2(r * 1.24, tall + 1.66), v2(r * 1.02, tall + 1.98), v2(r * 0.62, tall + 2.42), v2(r * 0.26, tall + 2.90), v2(0.04, tall + 3.35)], 8)
+    k.look = GILT
+    k.finial(0.0, tall + 3.28, 0.0, 0.52)
+    k.lamp(v3(0.0, tall + 0.95, 0.0), 2.6, 0.4, 7.0, v3(1.0, 0.66, 0.28))
+    k.look = look
+    k.dye = dye
+}
+
+/// A gull gliding or beating its wings: long bent wings with dark tips.
+pub fn Kit.gull(mut k: Kit, p: V3, s: f32, turn: f32, flap: f32, bank: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(p.x, p.y, p.z).then(turn_y(turn)).then(turn_z(bank)).then(turn_x(-0.12)).then(scale(s, s, s)))
+    k.look = DOVE
+    k.dye = 0
+    k.ball(v3(0.0, 0.0, 0.0), v3(0.080, 0.075, 0.235), 12)
+    k.ball(v3(0.0, 0.035, 0.235), v3(0.056, 0.055, 0.075), 10)
+    k.sheet(4, 2, { u, v => v3((u - 0.5) * (0.07 + 0.13 * v), 0.0, -0.18 - 0.17 * v) })
+    for m in [1.0f32, -1.0] {
+        for part in 0..2 {
+            k.dye = if part == 0 { 0 } else { GRAPHITE }
+            k.sheet(if part == 0 { 9 } else { 3 }, 3, { u0, v =>
+                let u = if part == 0 { u0 * 0.82 } else { 0.82 + 0.18 * u0 }
+                // The arm lifts, the hand droops and sweeps back.
+                let bend = if u < 0.42 { u / 0.42 } else { 1.0 }
+                let hand = max(u - 0.42, 0.0) / 0.58
+                let out = 0.36 * bend * cos(flap) + 0.56 * hand * cos(flap * 0.35 - 0.25)
+                let rise = 0.36 * bend * sin(flap) + 0.56 * hand * sin(flap * 0.35 - 0.25)
+                let chord = 0.17 * (1.0 - 0.30 * u) * if u > 0.8 { sqrt(max(1.0 - (u - 0.8) / 0.2, 0.0)) * 0.9 + 0.1 } else { 1.0 }
+                v3(m * (0.05 + out), 0.03 + rise, 0.11 + 0.05 * bend - 0.26 * hand * hand - v * chord)
+            })
+        }
+    }
+    k.look = GOLD
+    k.dye = 0
+    let b = k.put(shift(0.0, 0.025, 0.295).then(turn_x(PI * 0.5)))
+    k.taper(0.0, 0.0, 0.0, 0.035, 0.030, 0.085, 0.006, 0.006)
+    k.at = b
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A gull standing, looking along local +z.
+pub fn Kit.standing_gull(mut k: Kit, x: f32, y: f32, z: f32, s: f32, turn: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)).then(scale(s, s, s)))
+    k.dye = 0
+    k.look = GOLD
+    for q in [0.03f32, -0.03] { k.rod(v3(q, 0.0, 0.0), v3(q, 0.13, 0.0), 0.008, 4) }
+    k.look = DOVE
+    let b = k.put(shift(0.0, 0.205, 0.0).then(turn_x(-0.28)))
+    k.ball(v3(0.0, 0.0, 0.0), v3(0.080, 0.085, 0.185), 12)
+    k.dye = GRAPHITE
+    for q in [1.0f32, -1.0] { k.ball(v3(0.052 * q, 0.030, -0.095), v3(0.032, 0.045, 0.190), 9) }
+    k.dye = 0
+    k.at = b
+    k.ball(v3(0.0, 0.335, 0.150), v3(0.052, 0.054, 0.062), 10)
+    k.tube([v3(0.0, 0.25, 0.105), v3(0.0, 0.33, 0.145)], [0.062, 0.050], 8)
+    k.look = GOLD
+    let e = k.put(shift(0.0, 0.330, 0.200).then(turn_x(PI * 0.5 + 0.15)))
+    k.taper(0.0, 0.0, 0.0, 0.030, 0.030, 0.085, 0.008, 0.008)
+    k.at = e
+    for q in [1.0f32, -1.0] { k.mark([v3(0.046 * q, 0.348, 0.170), v3(0.046 * q, 0.346, 0.180)], 2.2, 0) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// An umbrella pine: a leaning trunk that forks high up under a flat dark crown.
+pub fn Kit.umbrella_pine(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, r: f32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    k.look = BARK
+    k.dye = 0
+    let fork = v3(x + 0.35, y + tall * 0.62, z + 0.10)
+    k.tube(curve([v3(x, y - 0.1, z), v3(x - 0.12, y + tall * 0.22, z + 0.05), v3(x + 0.16, y + tall * 0.44, z), fork], 6), [0.27, 0.25, 0.23, 0.22, 0.21, 0.20, 0.20, 0.19, 0.19, 0.18, 0.18, 0.17, 0.17, 0.16, 0.16, 0.16, 0.15, 0.15, 0.15], 10)
+    let n: u64 = 11
+    for i in 0..n {
+        let a = f(i) * 2.4 + 0.4
+        let far = r * 0.76 * sqrt((f(i) + 0.4) / f(n))
+        let c = v3(fork.x + cos(a) * far, y + tall * 0.93 - 0.20 * far * far / r + d.sway(0.10), fork.z + sin(a) * far)
+        k.look = BARK
+        k.tube(curve([fork, fork.lerp(c, 0.5).add(v3(0.0, -0.12, 0.0)), c.add(v3(0.0, -0.10, 0.0))], 4), [0.13, 0.10, 0.08, 0.07, 0.06, 0.05, 0.045, 0.04, 0.03], 7)
+        k.look = LEAF
+        k.pad_of_leaves(c, r * 0.40, r * 0.19, 0.20, [DEEP_GREEN, DEEP_GREEN, EMERALD, GREEN])
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// An anchor leaning back against whatever stands behind it.
+pub fn Kit.anchor(mut k: Kit, s: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(turn_x(-0.30).then(scale(s, s, s)))
+    k.dye = 0
+    k.look = IRON
+    k.box(-0.06, 0.12, -0.06, 0.06, 1.55, 0.06)
+    let b = k.put(shift(0.0, 1.70, 0.0))
+    k.prism_ring(0.10, 0.17, -0.04, 0.04, 18)
+    k.at = b
+    let arm: Vec<V3> = [v3(cos(PI * (1.10 + 0.80 * f(i) / 14.0)) * 0.62, 0.72 + sin(PI * (1.10 + 0.80 * f(i) / 14.0)) * 0.62, 0.0) for i in 0..15]
+    k.tube(arm, [0.05, 0.06, 0.07, 0.075, 0.08, 0.085, 0.09, 0.09, 0.09, 0.085, 0.08, 0.075, 0.07, 0.06, 0.05], 7)
+    for q in [1.0f32, -1.0] {
+        let e = k.put(shift(0.56 * q, 0.56, 0.0).then(turn_z(-0.32 * q)))
+        k.prism([v2(0.13, -0.08), v2(0.0, 0.28), v2(-0.13, -0.08)], -0.05, 0.05)
+        k.at = e
+    }
+    k.look = WOOD
+    k.box(-0.52, 1.28, -0.06, 0.52, 1.42, 0.06)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// Weed swaying up from the sea floor, against a wall facing +z.
+fn Kit.kelp(mut k: Kit, x: f32, y: f32, tall: f32, wide: f32, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let ph = unit(hash(seed)) * TAU
+    let sweep_ = 0.22 * (unit(hash(seed + 1)) - 0.3)
+    k.look = LEAF
+    k.dye = color
+    k.sheet(2, 18, { u, v =>
+        let w = wide * power(sin(PI * min(v * 0.92 + 0.08, 1.0)), 0.6) * (1.0 + 0.25 * sin(v * 22.0 + ph))
+        v3(x + (u - 0.5) * w + (0.13 * sin(v * 6.0 + ph) + sweep_ * v) * v * tall * 0.7, y + tall * v, 0.05 + 0.03 * sin(v * 8.0 + ph))
+    })
+    k.mark([v3(x + (0.13 * sin(f(i) / 12.0 * 6.0 + ph) + sweep_ * f(i) / 12.0) * f(i) / 12.0 * tall * 0.7, y + tall * f(i) / 12.0, 0.10) for i in 0..12], 1.4, 6)
+    k.look = look
+    k.dye = dye
+}
+
+/// Coral like a small bare tree.
+fn Kit.reef_branch(mut k: Kit, x: f32, y: f32, s: f32, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    k.look = PLASTER
+    k.dye = color
+    for i in 0..5 {
+        let a = (f(i) - 2.0) * 0.42 + d.sway(0.15)
+        let l = s * d.span(0.55, 1.0)
+        let e = v3(x + sin(a) * l, y + cos(a) * l, 0.07)
+        let m = v3(x + sin(a) * l * 0.45, y + cos(a) * l * 0.55, 0.08)
+        k.tube([v3(x, y - 0.04, 0.05), m, e], [0.055 * s + 0.02, 0.050 * s + 0.015, 0.035 * s + 0.01], 6)
+        k.ball(e, v3(0.045 * s + 0.02, 0.045 * s + 0.02, 0.045 * s + 0.02), 7)
+        let b = a + if i % 2 == 0 { 0.7 } else { -0.7 }
+        let g = m.add(v3(sin(b) * l * 0.36, cos(b) * l * 0.36, 0.0))
+        k.tube([m, g], [0.035 * s + 0.01, 0.030 * s + 0.01], 6)
+        k.ball(g, v3(0.038 * s + 0.015, 0.038 * s + 0.015, 0.038 * s + 0.015), 7)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A sea fan: a flat lace of veins.
+fn Kit.sea_fan(mut k: Kit, x: f32, y: f32, s: f32, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let ph = unit(hash(seed)) * 6.0
+    k.look = PETAL
+    k.dye = color
+    k.sheet(22, 6, { u, v =>
+        let a = mix(-0.35, PI + 0.35, u)
+        let r = s * v * (0.86 + 0.10 * sin(u * 17.0 + ph) + 0.05 * sin(u * 41.0))
+        v3(x + cos(a) * r, y + 0.10 * s + sin(a) * r, 0.05 + 0.05 * sin(u * 9.0 + ph) * v)
+    })
+    for i in 0..11 {
+        let u = (f(i) + 0.5) / 11.0
+        let a = mix(-0.35, PI + 0.35, u)
+        let r = s * (0.86 + 0.10 * sin(u * 17.0 + ph) + 0.05 * sin(u * 41.0)) * 0.95
+        k.mark([v3(x, y + 0.10 * s, 0.11), v3(x + cos(a + 0.06) * r * 0.5, y + 0.10 * s + sin(a + 0.06) * r * 0.5, 0.12), v3(x + cos(a) * r, y + 0.10 * s + sin(a) * r, 0.11)], 1.4, 10)
+    }
+    for q in [0.36f32, 0.55, 0.74] { k.faint_mark([v3(x + cos(mix(-0.2, PI + 0.2, f(i) / 16.0)) * s * q * 0.95, y + 0.10 * s + sin(mix(-0.2, PI + 0.2, f(i) / 16.0)) * s * q * 0.95, 0.12) for i in 0..17], 1.1, 10, 0.8) }
+    k.look = look
+    k.dye = dye
+}
+
+/// A cluster of tube sponges with dark mouths.
+fn Kit.sponges(mut k: Kit, x: f32, y: f32, s: f32, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    for i in 0..4 {
+        let back = k.put(shift(x + (f(i) - 1.5) * 0.17 * s, y - 0.05, 0.05).then(turn_z(-(f(i) - 1.5) * 0.20)))
+        let h = s * d.span(0.45, 1.0)
+        let r = s * 0.085
+        k.look = PLASTER
+        k.dye = color
+        k.turned(0.0, 0.0, 0.0, [v2(r * 0.65, 0.0), v2(r * 0.95, h * 0.45), v2(r * 0.85, h * 0.75), v2(r * 1.25, h * 0.98), v2(r * 1.15, h), v2(r * 0.75, h * 0.97)], 10)
+        k.look = VOID
+        k.dye = 0
+        k.turned(0.0, h * 0.965, 0.0, [v2(r * 0.80, 0.0), v2(0.0, 0.005)], 10)
+        k.at = back
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Brain coral: a low dome with winding furrows.
+fn Kit.brain_coral(mut k: Kit, x: f32, y: f32, s: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PLASTER
+    k.dye = color
+    k.ball(v3(x, y, 0.02), v3(s, s * 0.72, s * 0.45), 16)
+    for r in 0..5 {
+        let q = 0.20 + 0.17 * f(r)
+        k.mark([v3(x + cos(PI * f(i) / 24.0) * s * q, y + sin(PI * f(i) / 24.0) * s * 0.72 * q + 0.035 * s * sin(f(i) * 2.1 + f(r)), 0.03 + s * 0.45 * sqrt(max(1.0 - q * q, 0.0))) for i in 0..25], 1.5, 7)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A sea turtle seen from the side, swimming toward local +x.
+pub fn Kit.turtle(mut k: Kit, s: f32, row: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = PETAL
+    k.dye = SAGE
+    // Flippers, far side first.
+    k.sheet(8, 3, { u, v => v3(0.20 - (0.34 - 0.22 * row) * u * u - 0.16 * v * (1.0 - 0.6 * u), -0.10 - (0.62 - 0.20 * row) * u + 0.08 * v, 0.10 + 0.06 * sin(u * 3.0)) })
+    k.sheet(8, 3, { u, v => v3(0.24 + (0.10 - 0.16 * row) * u - 0.15 * v * (1.0 - 0.6 * u), 0.10 + 0.40 * u, -0.02) })
+    k.sheet(5, 3, { u, v => v3(-0.36 - 0.28 * u, -0.10 - 0.16 * u + 0.13 * v * (1.0 - 0.5 * u), 0.05) })
+    k.look = SKIN
+    k.ball(v3(0.60, 0.06, 0.02), v3(0.15, 0.11, 0.09), 12)
+    k.tube([v3(0.36, 0.0, 0.0), v3(0.52, 0.04, 0.01)], [0.10, 0.09], 8)
+    k.look = PLASTER
+    k.dye = OLIVE
+    k.ball(v3(0.0, 0.05, 0.0), v3(0.46, 0.31, 0.16), 18)
+    k.dye = OCHRE
+    k.ball(v3(0.0, -0.05, 0.0), v3(0.44, 0.17, 0.14), 16)
+    for q in [(-0.12f32, 0.12f32), (0.13, 0.12), (0.0, 0.27), (-0.28, 0.18), (0.29, 0.17)] {
+        k.mark([v3(q.0 + cos(f(i) / 6.0 * TAU + 0.5) * 0.105, q.1 + sin(f(i) / 6.0 * TAU + 0.5) * 0.085, 0.165 - 0.25 * (q.0 * q.0 + (q.1 - 0.05) * (q.1 - 0.05))) for i in 0..7], 1.8, 7)
+    }
+    k.mark([v3(0.645, 0.095, 0.105), v3(0.665, 0.09, 0.10)], 3.0, 0)
+    k.mark([v3(0.74, 0.02, 0.05), v3(0.66, 0.0, 0.10)], 1.4, 0)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A jellyfish: a frilled bell with long trailing threads.
+pub fn Kit.jelly(mut k: Kit, s: f32, color: u32, seed: u32, t: f32) {
+    let look = k.look
+    let dye = k.dye
+    let own = unit(hash(seed)) * TAU
+    // It closes, shoots up a little, opens and sinks.
+    let beat = sin(t * TAU + own)
+    let back = k.put(shift(0.0, 0.13 * sin(t * TAU + own - 1.1), 0.0).then(scale(s, s, s)))
+    let ph = own - t * TAU
+    k.look = PETAL
+    k.dye = color
+    for i in 0..5 {
+        let x = (f(i) - 2.0) * 0.12
+        k.sheet(2, 14, { u, v => v3(x + (u - 0.5) * 0.075 * (1.0 - 0.7 * v) + 0.08 * sin(v * 9.0 + ph + f(i)) * v, 0.02 - (0.62 + 0.22 * f(i % 2)) * v, 0.02) })
+    }
+    k.sheet(28, 7, { u, v =>
+        let q = sin(v * PI * 0.5)
+        let r = 0.36 * (1.0 - 0.13 * beat * v) * power(q, 0.8) * (1.0 + 0.05 * v * v * cos(u * 40.0))
+        v3(cos(PI * u) * r, 0.36 * cos(v * PI * 0.5) - 0.03 * v * abs(sin(u * 20.0)), 0.04 + sin(PI * u) * r * 0.45)
+    })
+    for i in 0..5 { let a = PI * (f(i) + 0.8) / 5.6; k.faint_mark([v3(cos(a) * 0.05, 0.34, 0.08), v3(cos(a) * 0.22, 0.24, 0.16), v3(cos(a) * 0.33, 0.05, 0.19)], 1.3, 13, 0.8) }
+    for i in 0..6 { let x = (f(i) - 2.5) * 0.115; k.mark([v3(x + 0.06 * sin(f(j) * 0.8 + ph + f(i)) * f(j) / 12.0, 0.0 - 1.05 * f(j) / 12.0, 0.06) for j in 0..13], 1.2, 1) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// An octopus resting on the sea floor, arms curling to both sides. Local z = 0 is the wall behind it.
+pub fn Kit.octopus(mut k: Kit, s: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = SKIN
+    k.dye = color
+    for i in 0..8 {
+        let side: f32 = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let q = f(i / 2)
+        let far = 0.40 + 0.16 * q
+        let curl = 0.13 + 0.02 * q
+        let path: Vec<V3> = [v3(side * 0.08, 0.20, 0.12), v3(side * (0.20 + 0.06 * q), 0.10 + 0.03 * q, 0.15), v3(side * far, 0.05 + 0.10 * (3.0 - q) * 0.4, 0.14)]
+        for j in 0..9 { let a = -PI * 0.5 + f(j) / 8.0 * 4.4; let r = curl * (1.0 - 0.085 * f(j)); path.push(v3(side * (far + 0.10 + cos(a) * r), 0.05 + 0.04 * (3.0 - q) + curl + sin(a) * r, 0.14)) }
+        k.tube(curve(path, 3), [mix(0.075, 0.012, power(f(j) / 34.0, 0.8)) for j in 0..34], 8)
+    }
+    let b = k.put(shift(0.0, 0.42, 0.12).then(turn_z(0.22)))
+    k.ball(v3(0.0, 0.08, 0.0), v3(0.17, 0.25, 0.14), 16)
+    k.at = b
+    k.ball(v3(0.0, 0.24, 0.14), v3(0.16, 0.12, 0.13), 12)
+    for m in [1.0f32, -1.0] {
+        k.look = PETAL
+        k.dye = LEMON
+        k.ball(v3(0.085 * m, 0.30, 0.255), v3(0.042, 0.042, 0.03), 9)
+        k.mark([v3(0.085 * m - 0.022, 0.30, 0.292), v3(0.085 * m + 0.022, 0.30, 0.292)], 3.0, 0)
+    }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A wine jar half sunk in the sand.
+pub fn Kit.amphora(mut k: Kit, s: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = PLASTER
+    k.dye = color
+    k.turned(0.0, 0.0, 0.0, [v2(0.05, 0.0), v2(0.12, 0.16), v2(0.25, 0.46), v2(0.29, 0.72), v2(0.20, 0.96), v2(0.085, 1.08), v2(0.080, 1.28), v2(0.135, 1.34), v2(0.13, 1.40), v2(0.07, 1.37)], 18)
+    for m in [1.0f32, -1.0] { k.tube(curve([v3(0.08 * m, 1.26, 0.0), v3(0.24 * m, 1.26, 0.0), v3(0.27 * m, 1.10, 0.0), v3(0.21 * m, 0.94, 0.0)], 4), [0.030], 7) }
+    k.look = GILT
+    k.dye = 0
+    for y in [0.58f32, 0.66] { k.turned(0.0, y, 0.0, [v2(0.275, -0.02), v2(0.298, 0.0), v2(0.285, 0.02)], 18) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// An iron-bound chest standing open, heaped with gold.
+pub fn Kit.chest(mut k: Kit, s: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = HULL
+    k.dye = 0
+    k.box(-0.42, 0.0, 0.0, 0.42, 0.40, 0.46)
+    k.look = GILT
+    for x in [-0.42f32, -0.04, 0.34] { k.box(x, 0.0, 0.0, x + 0.08, 0.41, 0.48) }
+    k.box(-0.43, 0.34, 0.0, 0.43, 0.41, 0.475)
+    let e = k.put(shift(0.0, 0.40, 0.02).then(turn_x(-1.15)))
+    k.look = HULL
+    k.sheet(14, 10, { u, v => let a = PI * v; v3((u - 0.5) * 0.84, 0.0 + sin(a) * 0.20, 0.23 + cos(a) * 0.23) })
+    k.look = GILT
+    for x in [-0.38f32, 0.0, 0.38] { k.tube([v3(x, sin(PI * f(i) / 10.0) * 0.215, 0.23 + cos(PI * f(i) / 10.0) * 0.245) for i in 0..11], [0.028], 5) }
+    k.at = e
+    let d = dice(91)
+    for i in 0..34 { let x = d.sway(0.36); k.ball(v3(x, 0.40 + 0.12 * (1.0 - abs(x) / 0.40) * d.roll(), 0.24 + d.sway(0.18)), v3(0.055, 0.026, 0.055), 8) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// Where one shade of the sea gives way to the next, as a share of its depth.
+fn tide_line(x: f32, b: u64, seed: u32) -> f32 {
+    let base: Vec<f32> = [0.0, 0.15, 0.40, 0.70, 1.0]
+    base[b] + if b == 0 || b == 4 { 0.0 } else { 0.024 * sin(x * 1.3 + f(b) * 2.0) + 0.030 * noise2(x * 0.8, f(b) * 7.0, seed) }
+}
+
+/// The sea cut open along one side of the room, from `x0` to `x1`: bands of green that darken with depth, shafts of sun,
+/// fish, weed and a coral garden on a sandy floor. The cut stands on local z = 0 and faces +z.
+pub fn Kit.sea_face(mut k: Kit, x0: f32, x1: f32, top: f32, floor_: f32, sunny: bool, bare: [V2], seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    let wide = x1 - x0
+    let deep = top - floor_
+    let bands: Vec<u32> = [SURF, SEA, FATHOM, ABYSS]
+    for b in 0..4 {
+        k.look = DEEP
+        k.dye = bands[b]
+        k.sheet(5, (wide * 5.0).to_u64(), { u, v => let x = mix(x0, x1, v); v3(x, top - deep * mix(tide_line(x, b, seed), tide_line(x, b + 1, seed), u), 0.0) })
+    }
+    if sunny {
+        // Sun slants down through the water and fades.
+        let n = (wide / 2.6).to_u64()
+        for i in 0..n {
+            let at = mix(x0 + 0.4, x1 - 2.6, (f(i) + d.span(0.1, 0.6)) / f(n))
+            let w = d.span(0.35, 0.95)
+            let low: u64 = if d.roll() < 0.5 { 3 } else { 4 }
+            for b in 1..low {
+                k.look = DEEP
+                k.dye = bands[b - 1]
+                let lean_: f32 = 0.62
+                k.sheet(5, 6, { u, v =>
+                    let x = at + w * v * (1.0 - 0.12 * f(b))
+                    let y0 = tide_line(x, b, seed)
+                    let y1 = tide_line(x, b + 1, seed)
+                    let t = mix(y0, y1, u)
+                    v3(x + lean_ * deep * (t - 0.15), top - deep * t, 0.002)
+                })
+            }
+        }
+    }
+    // The floor: drifts of sand.
+    k.look = PLASTER
+    for q in 0..2 {
+        let line: Vec<V2> = [v2(x0, floor_ - 0.35), v2(x1, floor_ - 0.35)]
+        let n = (wide * 2.5).to_u64()
+        for i in 0..n + 1 { let x = mix(x1, x0, f(i) / f(n)); line.push(v2(x, floor_ + 0.22 - 0.11 * f(q) + 0.17 * noise2(x * 0.5 + f(q) * 9.0, 1.0, seed + 3) + 0.05 * sin(x * 2.1 + f(q)))) }
+        k.dye = if q == 0 { SAND } else { OCHRE }
+        k.prism(line, 0.0, 0.05 + 0.06 * f(q))
+    }
+    k.dye = 0
+    // Gardens of coral and groves of weed, with open sand between them.
+    let n = (wide / 1.55).to_u64()
+    for i in 0..n {
+        let x = mix(x0 + 0.7, x1 - 0.7, (f(i) + d.span(0.25, 0.75)) / f(n))
+        let kept = false
+        for q in bare { if x > q.x && x < q.y { kept = true } }
+        if kept { continue }
+        let y = floor_ + 0.13
+        if i % 2 == 0 {
+            for j in 0..5 { k.kelp(x + (f(j) - 2.0) * 0.17 + d.sway(0.05), y - 0.1, deep * d.span(0.30, 0.80), d.span(0.10, 0.16), d.pick([GREEN, OLIVE, DEEP_GREEN, EMERALD]), d.seed()) }
+            if d.roll() < 0.7 { k.brain_coral(x + d.sway(0.5), y - 0.02, d.span(0.18, 0.30), d.pick([SALMON, LEMON, PINK])) }
+        } else {
+            k.sea_fan(x + 0.30, y, d.span(0.45, 0.72), d.pick([PINK, WISTERIA, ROSE]), d.seed())
+            k.reef_branch(x - 0.32, y, d.span(0.55, 0.92), d.pick([CORAL, CORAL, YELLOW]), d.seed())
+            if d.roll() < 0.6 { k.sponges(x - 0.02, y, d.span(0.5, 0.8), d.pick([YELLOW, WISTERIA, ORANGE]), d.seed()) }
+        }
+        k.look = ROCK
+        k.stone(x + d.sway(0.6), y - 0.07, 0.04, d.span(0.16, 0.32), d.seed())
+    }
+    // Bubbles, and foam along the surface.
+    for i in 0..(wide * 1.4).to_u64() {
+        let x = mix(x0 + 0.2, x1 - 0.2, d.roll())
+        let y = top - deep * d.span(0.12, 0.8)
+        for j in 0..3 { let r = d.span(0.016, 0.034); let c = v3(x + d.sway(0.05), y + 0.11 * f(j), 0.02); k.mark([c.add(v3(cos(f(q) / 7.0 * TAU) * r, sin(f(q) / 7.0 * TAU) * r, 0.0)) for q in 0..8], 1.3, 1) }
+    }
+    k.look = FOAM
+    k.dye = 0
+    k.cloth((wide * 9.0).to_u64(), 2, 1.0, 0, { _, _ => (FOAM, 0) }, { u, v =>
+        let x = mix(x0, x1, u)
+        v3(x, top + 0.012 - v * (0.055 + 0.045 * power(abs(sin(x * 2.4 + noise2(x, 3.0, seed) * 2.0)), 0.7)), 0.02)
+    })
+    k.look = look
+    k.dye = dye
+}
+
+/// What is left of a drowned chapel: two columns and most of an arch.
+pub fn Kit.sunken_arch(mut k: Kit, half: f32, tall: f32, dye_: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CARVED
+    k.dye = dye_
+    for s in [1.0f32, -1.0] {
+        k.turned(s * half, 0.0, 0.12, [v2(0.20, 0.0), v2(0.20, 0.10), v2(0.12, 0.18), v2(0.11, tall - 0.16), v2(0.18, tall - 0.04), v2(0.18, tall + 0.04)], 12)
+    }
+    let a = arch(half, 1.9, 9)
+    k.bar([v2(q.x, tall + q.y) for q in a], 0.04, 0.17, 0.14, false)
+    let out = arch(half + 0.20, 1.8, 9)
+    k.roll([v2(out[i].x, tall + out[i].y) for i in 0..14], 0.04, 0.06, false)
+    k.buds(v3(half + 0.24, tall + 0.05, 0.1), v3(0.18, tall + arch_rise(half, 1.9) + 0.26, 0.1), v3(0.8, 0.6, 0.0), 0.30, 0.13)
+    let q = arch_rise(half * 0.5, 2.0)
+    k.bar([v2(-half * 0.5 + p.x, tall - q * 0.5 + p.y) for p in arch(half * 0.5, 2.0, 6)], 0.04, 0.09, 0.10, false)
+    k.block(half + 0.55, 0.0, 0.18, 0.34, 0.26, 0.24)
+    k.look = look
+    k.dye = dye
+}
+
+/// Little lamps strung on a cord from `a` to `b`.
+pub fn Kit.festoon(mut k: Kit, a: V3, b: V3, sag: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.mark([slung(a, b, sag, f(i) / 18.0) for i in 0..19], 1.9, 0)
+    let n = umax((b.sub(a).len() / 0.52).to_u64(), 2)
+    for i in 1..n {
+        let p = slung(a, b, sag, f(i) / f(n))
+        k.look = IRON
+        k.dye = 0
+        k.rod(p, p.add(v3(0.0, -0.07, 0.0)), 0.022, 5)
+        k.look = LAMP_GLASS
+        k.ball(p.add(v3(0.0, -0.14, 0.0)), v3(0.072, 0.085, 0.072), 9)
+    }
+    let m = slung(a, b, sag, 0.5)
+    k.lamp(m.add(v3(0.0, -0.2, 0.0)), 1.3, 0.15, 5.0, v3(1.0, 0.68, 0.34))
+    k.look = look
+    k.dye = dye
+}

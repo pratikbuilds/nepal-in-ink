@@ -1,0 +1,478 @@
+/// The high Himalaya: a snow tower over a monastery, a chorten hung with prayer flags, and yaks on the trail.
+namespace city
+
+fn khumbu_peaks() -> Vec<Peak> {
+    [
+        Peak { x: -7.4, z: -7.4, tall: 16.2, r: 9.2, ribs: 3.0, turn: 0.6, steep: 1.18 },
+        Peak { x: -8.9, z: -5.2, tall: 11.4, r: 6.4, ribs: 4.0, turn: 2.1, steep: 1.05 },
+        Peak { x: -9.8, z: 0.4, tall: 8.4, r: 6.2, ribs: 5.0, turn: 1.0, steep: 1.12 },
+        Peak { x: -3.4, z: -9.9, tall: 12.2, r: 7.2, ribs: 4.0, turn: 0.2, steep: 1.12 },
+        Peak { x: 1.8, z: -10.2, tall: 8.6, r: 6.4, ribs: 5.0, turn: 1.7, steep: 1.10 },
+        Peak { x: 7.0, z: -11.0, tall: 5.2, r: 4.8, ribs: 4.0, turn: 0.5, steep: 1.2 },
+        Peak { x: -11.2, z: 5.6, tall: 4.4, r: 4.4, ribs: 4.0, turn: 2.5, steep: 1.2 },
+    ]
+}
+/// How far a point is from a line through several others, seen from above.
+pub fn off_path(path: [V2], x: f32, z: f32) -> f32 {
+    let best: f32 = 1000.0
+    for i in 0..path.len() - 1 {
+        let a = path[i]
+        let e = path[i + 1].sub(a)
+        let q = v2(x - a.x, z - a.y)
+        let t = sat(q.dot(e) / max(e.dot(e), 0.0001))
+        best = min(best, q.sub(e.mul(t)).len())
+    }
+    best
+}
+fn khumbu_stream() -> Vec<V2> { [v2(-2.6, -3.0), v2(0.2, -1.2), v2(1.6, 1.8), v2(4.6, 3.4), v2(6.4, 6.4), v2(8.6, 8.6), v2(12.4, 9.0)] }
+fn khumbu_trail() -> Vec<V2> { [v2(-12.5, 10.3), v2(-7.0, 10.0), v2(-1.0, 10.2), v2(3.2, 9.0), v2(5.0, 7.6), v2(7.8, 5.6), v2(9.4, 1.6), v2(9.0, -3.0)] }
+const MEAD: f32 = 0.30
+fn khumbu_high(x: f32, z: f32) -> f32 {
+    let edge = step(0.0, 1.2, min(12.0 - x, 12.0 - z))
+    let g = MEAD * edge + 0.05 * (1.0 - edge)
+    // The rise the monastery stands on.
+    let dx = x + 5.2
+    let dz = z - 4.6
+    let m = sqrt(dx * dx * 0.8 + dz * dz)
+    g += 1.9 * step(5.2, 3.3, m + noise2(x * 0.6, z * 0.6, 12) * 0.5)
+    let s = off_path(khumbu_stream(), x, z)
+    g = mix(-0.35, g, step(0.45, 1.25, s + noise2(x * 0.8, z * 0.8, 13) * 0.25))
+    // The slopes run out softly into the meadow.
+    let p = highest(khumbu_peaks(), x, z, 41)
+    let t = sat(0.5 + 0.5 * (p - g) / 0.7)
+    let h = mix(g, p, t) + 0.35 * t * (1.0 - t)
+    // The glacier fills the valley between the two highest and breaks up at its snout.
+    let i = off_path(khumbu_ice(), x, z)
+    if i < 1.5 { max(h, mix(h, h + 0.55 + 0.35 * noise2(x * 2.2, z * 2.2, 15), step(1.5, 0.7, i))) } else { h }
+}
+fn khumbu_ice() -> Vec<V2> { [v2(-5.0, -7.6), v2(-4.6, -6.2), v2(-3.7, -5.0), v2(-3.0, -3.9)] }
+/// The ground, but never the bed of the stream.
+fn khumbu_dry(x: f32, z: f32) -> f32 { max(khumbu_high(x, z), MEAD - 0.02) }
+
+/// A monastery: white walls leaning inward, a band of dark red under the roof, and a small golden roof on top.
+pub fn Kit.gompa(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    k.look = STONE
+    k.dye = 0
+    k.box(-3.3, -1.0, -2.7, 3.3, 0.22, 3.2)
+    let storeys: [(f32, f32, f32, f32); 2] = [(2.9, 2.25, 0.2, 2.9), (1.75, 1.45, 3.1, 1.7)]
+    for i in 0..2 {
+        let s = storeys[i]
+        k.look = PLASTER
+        k.dye = WHITE
+        k.taper(0.0, s.2, 0.0, s.0 * 2.0 + 0.24, s.1 * 2.0 + 0.24, s.3 * 0.76, s.0 * 2.0, s.1 * 2.0)
+        k.dye = WINE
+        k.block(0.0, s.2 + s.3 * 0.76, 0.0, s.0 * 2.0 + 0.04, s.3 * 0.24, s.1 * 2.0 + 0.04)
+        k.look = PAINTED
+        k.dye = MUSTARD
+        k.block(0.0, s.2 + s.3 * 0.76 - 0.05, 0.0, s.0 * 2.0 + 0.12, 0.09, s.1 * 2.0 + 0.12)
+        k.look = SLATES
+        k.dye = GRAPHITE
+        k.block(0.0, s.2 + s.3, 0.0, s.0 * 2.0 + 0.30, 0.11, s.1 * 2.0 + 0.30)
+        for q in 0..2 {
+            let half = if q == 0 { s.0 } else { s.1 }
+            let back = k.put(turn_y(f(q) * PI * 0.5).then(shift(0.0, 0.0, if q == 0 { s.1 } else { s.0 })))
+            let n: u64 = if i == 0 { if q == 0 { 5 } else { 3 } } else { if q == 0 { 3 } else { 2 } }
+            // Golden discs on the red band.
+            for j in 0..n + 1 { k.look = GOLD; k.dye = 0; let x = (f(j) / f(n) - 0.5) * half * 1.76; k.ball(v3(x, s.2 + s.3 * 0.88, 0.03), v3(0.14, 0.14, 0.05), 12) }
+            for r in 0..(if i == 0 { 2u64 } else { 1u64 }) { for j in 0..n {
+                let x = ((f(j) + 0.5) / f(n) - 0.5) * half * 1.86
+                if i == 0 && q == 0 && j == 2 && r == 0 { continue }
+                let y = s.2 + if i == 0 { 0.42 + 0.98 * f(r) } else { 0.32 }
+                k.look = VOID
+                k.dye = 0
+                k.prism([v2(x - 0.32, y - 0.07), v2(x + 0.32, y - 0.07), v2(x + 0.25, y + 0.66), v2(x - 0.25, y + 0.66)], -0.02, 0.15)
+                k.look = PAINTED
+                k.dye = AMBER
+                k.box(x - 0.17, y, 0.0, x + 0.17, y + 0.52, 0.17)
+                k.look = WOOD
+                k.dye = CRIMSON
+                k.box(x - 0.018, y, 0.0, x + 0.018, y + 0.52, 0.185)
+                k.box(x - 0.17, y + 0.25, 0.0, x + 0.17, y + 0.285, 0.185)
+                k.look = FLAG
+                k.dye = [COBALT, CRIMSON, EMERALD][j % 3]
+                k.box(x - 0.33, y + 0.66, 0.0, x + 0.33, y + 0.76, 0.26)
+                k.look = CLOTH
+                for c in 0..7 { k.dye = [WHITE, SCARLET, WHITE, COBALT, WHITE, YELLOW, WHITE][c]; let a = x - 0.31 + 0.62 * f(c) / 7.0; k.flat([v3(a, y + 0.50, 0.245), v3(a + 0.085, y + 0.50, 0.245), v3(a + 0.085, y + 0.665, 0.235), v3(a, y + 0.665, 0.235)]) }
+                k.look = PAINTED
+                for c in 0..5 { k.dye = [MUSTARD, EMERALD, COBALT, EMERALD, MUSTARD][c]; k.box(x - 0.30 + 0.135 * f(c), y + 0.76, 0.0, x - 0.24 + 0.135 * f(c), y + 0.81, 0.20) }
+                k.dye = [COBALT, CRIMSON, EMERALD][(j + 1) % 3]
+                k.box(x - 0.37, y + 0.81, 0.0, x + 0.37, y + 0.85, 0.27)
+                k.look = WOOD
+                k.dye = 0
+                k.box(x - 0.24, y - 0.09, 0.0, x + 0.24, y - 0.03, 0.22)
+                for c in 0..3 { k.posy(x - 0.15 + 0.15 * f(c), y + 0.04, 0.215, 0.060, [ORANGE, ROSE, YELLOW][(c + j) % 3], YELLOW) }
+            } }
+            // Beam ends in two rows under the roof, and a frieze of lotus petals.
+            k.look = PAINTED
+            let m = (half * 2.0 / 0.21).to_u64()
+            for j in 0..m { let x = mix(-half, half, (f(j) + 0.5) / f(m)); k.dye = [EMERALD, MUSTARD, COBALT, MUSTARD][j % 4]; k.box(x - 0.045, s.2 + s.3 - 0.10, 0.0, x + 0.045, s.2 + s.3 - 0.01, 0.13); k.dye = if j % 2 == 0 { WHITE } else { SCARLET }; k.box(x - 0.045, s.2 + s.3 * 0.76 - 0.15, 0.0, x + 0.045, s.2 + s.3 * 0.76 - 0.07, 0.10) }
+            k.at = back
+        }
+    }
+    // Paintings either side of the door, prayer wheels along the walls, black cloth with white knots over the porch.
+    let wall = k.put(shift(0.0, 0.0, 2.36))
+    for m in [1.0f32, -1.0] { let e = k.put(shift(2.02 * m, 0.20, 0.36)); k.wheel_row(4); k.at = e }
+    k.at = wall
+    let side = k.put(turn_y(PI * 0.5).then(shift(0.0, 0.20, 3.28)))
+    k.wheel_row(7)
+    k.at = side
+    k.law_wheel(0.0, 2.02, 2.78, 0.82)
+    // The porch: red posts, painted beam, steps.
+    for x in [-0.85f32, 0.85] { k.look = PAINTED; k.dye = CRIMSON; k.block(x, 0.2, 2.95, 0.17, 1.55, 0.17); k.dye = COBALT; k.block(x, 1.60, 2.95, 0.42, 0.16, 0.22) }
+    k.dye = EMERALD
+    k.box(-1.25, 1.75, 2.2, 1.25, 1.92, 3.10)
+    k.look = GOLD
+    k.dye = 0
+    k.box(-1.32, 1.92, 2.2, 1.32, 2.02, 3.18)
+    k.look = PAINTED
+    k.dye = CRIMSON
+    k.box(-0.52, 0.2, 2.2, 0.52, 1.62, 2.42)
+    for m in [1.0f32, -1.0] {
+        k.look = PAINTED
+        k.dye = MUSTARD
+        k.box(m * 0.48 - 0.03, 0.2, 2.40, m * 0.48 + 0.03, 1.62, 2.46)
+        k.dye = EMERALD
+        for r in 0..2 { k.box(m * 0.25 - 0.15, 0.34 + 0.64 * f(r), 2.41, m * 0.25 + 0.15, 0.80 + 0.64 * f(r) - 0.06, 2.435) }
+        k.look = GOLD
+        k.dye = 0
+        k.ball(v3(0.16 * m, 0.95, 2.45), v3(0.07, 0.07, 0.04), 9)
+        for r in 0..4 { for c in 0..2 { k.ball(v3(m * (0.14 + 0.22 * f(c)), 0.40 + 0.34 * f(r), 2.44), v3(0.022, 0.022, 0.018), 6) } }
+        // Lions of snow would stand here; two brass lamps do.
+        k.turned(0.66 * m, 0.2, 3.02, [v2(0.10, 0.0), v2(0.05, 0.05), v2(0.035, 0.36), v2(0.10, 0.42), v2(0.12, 0.50), v2(0.0, 0.47)], 10)
+        k.flame(v3(0.66 * m, 0.74, 3.02), 0.05)
+    }
+    k.look = CLOTH
+    for c in 0..9 { k.dye = if c % 2 == 0 { EBONY } else { NAVY }; let a = -1.20 + 2.40 * f(c) / 9.0; k.veil(2, 2, { u, v => v3(a + 0.267 * u, 1.76 - 0.30 * v, 3.115 + 0.02 * sin(v * 3.0 + f(c))) }) }
+    k.look = PAINTED
+    k.dye = WHITE
+    for c in 0..4 { let x = -0.90 + 0.60 * f(c); k.tube([v3(x + cos(f(j) / 8.0 * TAU) * 0.075, 1.62 + sin(f(j) / 8.0 * TAU) * 0.075, 3.145) for j in 0..9], [0.014], 5); k.mark([v3(x - 0.05, 1.67, 3.16), v3(x + 0.05, 1.57, 3.16)], 1.8, 4) }
+    for c in 0..7 { k.dye = [SCARLET, MUSTARD, COBALT, WHITE, COBALT, MUSTARD, SCARLET][c]; let x = -1.14 + 0.38 * f(c); k.box(x - 0.10, 1.785, 3.09, x + 0.10, 1.885, 3.125) }
+    k.steps(-0.9, 0.9, 0.24, 3.15, 0.28, 2)
+    // A golden roof on top, and banners of victory at the corners.
+    k.tier_roof(4.92, 1.65, 0.42, 0.75, GOLD, 0)
+    k.gajur(0.0, 5.66, 0.0, 0.8)
+    for m in [1.0f32, -1.0] { k.look = GOLD; k.dye = 0; k.turned(2.6 * m, 3.18, 1.95, [v2(0.13, 0.0), v2(0.16, 0.1), v2(0.16, 0.5), v2(0.10, 0.58), v2(0.0, 0.74)], 10)
+        k.turned(2.6 * m, 3.18, -1.95, [v2(0.13, 0.0), v2(0.16, 0.1), v2(0.16, 0.5), v2(0.10, 0.58), v2(0.0, 0.74)], 10)
+        for r in 0..3 { k.look = PAINTED; k.dye = [SCARLET, COBALT, EMERALD][r]; k.turned(2.6 * m, 3.30 + 0.13 * f(r), 1.95, [v2(0.162, 0.0), v2(0.176, 0.02), v2(0.162, 0.05)], 12) }
+        k.prayer_flags(v3(1.55 * m, 5.0, 1.55), v3(2.6 * m, 3.86, 1.95), 0.12) }
+    // The kitchen, lower, against the back wall, with its smoke.
+    k.look = PLASTER
+    k.dye = WHITE
+    k.box(3.0, 0.0, -2.6, 4.5, 1.75, -0.4)
+    k.look = SLATES
+    k.dye = GRAPHITE
+    k.box(2.95, 1.75, -2.75, 4.65, 1.86, -0.25)
+    let kk = k.put(shift(3.75, 0.0, -0.4))
+    k.trim_window(0.0, 0.62, 0.46, 0.56, CRIMSON, true)
+    k.at = kk
+    let ke = k.put(turn_y(PI * 0.5).then(shift(1.5, 0.0, 4.5)))
+    k.trim_window(0.35, 0.62, 0.42, 0.56, COBALT, false)
+    k.look = WOOD
+    k.dye = 0
+    k.box(-0.72, 0.1, 0.0, -0.18, 1.30, 0.06)
+    k.at = ke
+    k.smoke(3.9, 1.9, -1.8, 1.8, 91)
+    k.look = look
+    k.dye = dye
+}
+
+pub fn khumbu() -> Room needs { std.tasks.Tasks } {
+    let k = Kit.new(21)
+    k.island(YELLOW, 57, [v3(1.0, -10.4, -7.4)])
+    k.look = WATER
+    k.ground(-12.0, -12.0, 12.0, 12.0, 0.02)
+    k.massif(-12.0, -12.0, 12.0, 12.0, 0.34, -0.9, { x, z => khumbu_high(x, z) }, { p, n =>
+        let s = off_path(khumbu_stream(), p.x, p.z)
+        if p.y < 1.0 && s < 1.15 { return (ROCK, 0) }
+        if p.y > 0.8 && p.y < 5.4 + 1.6 * noise2(p.x * 1.1, p.z * 1.1, 17) && off_path(khumbu_ice(), p.x, p.z) < 1.0 + 0.3 * noise2(p.x * 1.4, p.z * 1.4, 16) { return (if n.y > 0.72 { SNOW } else { GLACIER }, 0) }
+        if p.y < 0.6 && off_path(khumbu_trail(), p.x, p.z) < 0.55 { return (EARTH, SAND) }
+        let knoll = (p.x + 5.2) * (p.x + 5.2) * 0.8 + (p.z - 4.6) * (p.z - 4.6) < 36.0 && highest(khumbu_peaks(), p.x, p.z, 41) < p.y - 0.3
+        if p.y < 2.6 && (n.y > 0.50 || knoll) { return (GRASS, if noise2(p.x * 0.5, p.z * 0.5, 14) > 0.12 { OCHRE } else { 0 }) }
+        alpine(p, n, 4.9, 2.2)
+    })
+    // Boulders the ice has left behind, along the stream and at the foot of the slopes.
+    let d = dice(88)
+    let st = khumbu_stream()
+    for i in 0..56 {
+        let q = 1 + i % (st.len() - 2)
+        let p = st[q].lerp(st[q + 1], d.roll())
+        let a = d.roll() * TAU
+        let r = d.span(0.75, 1.5)
+        let x = min(p.x + cos(a) * r, 11.6)
+        let z = min(p.y + sin(a) * r, 11.6)
+        k.look = ROCK
+        k.stone(x, max(khumbu_high(x, z), 0.0) - 0.08, z, d.span(0.12, 0.42), d.seed())
+    }
+    k.ripples(5.6, 0.02, 5.0, 1.2, 1.0, 18)
+    k.ripples(9.6, 0.02, 8.8, 1.8, 0.5, 14)
+    let east = k.put(turn_y(PI * 0.5))
+    k.spill(-10.2, -7.7, 12.0, 3.4)
+    k.at = east
+
+    // The monastery on its rise.
+    let top = MEAD + 1.9
+    let g = k.put(shift(-5.3, top - 0.1, 4.3))
+    k.gompa()
+    k.at = g
+    k.darchor(-1.5, top - 0.1, 5.2, 4.6, WHITE)
+    k.darchor(-1.6, top - 0.1, 3.2, 4.6, SCARLET)
+    k.darchor(-8.6, top - 0.3, 7.2, 4.2, YELLOW)
+    // Steps down from its yard to the trail.
+    k.hill_stair([v2(-5.3, 7.7), v2(-5.25, 9.0), v2(-5.0, 9.9)], 1.9, { x, z => khumbu_high(x, z) })
+
+    // The great chorten beside the trail, with lines of flags out to every side.
+    let cx: f32 = 6.9
+    let cz: f32 = 2.2
+    let c = k.put(shift(cx, MEAD - 0.05, cz))
+    k.chorten(1.45)
+    k.at = c
+    let tip = v3(cx, MEAD + 6.0, cz)
+    for q in [v3(-2.2, 6.4, 3.4), v3(0.6, 0.5, 5.6), v3(11.6, 0.6, -2.6), v3(4.2, 4.0, -4.6)] { k.prayer_flags(tip, q, 0.55) }
+    let w = k.put(shift(0.8, MEAD - 0.05, 8.1).then(turn_y(0.14)))
+    k.mani_wall(-2.4, 1.9, 6)
+    k.at = w
+
+    // The village under the peaks.
+    for h in [(9.6f32, -5.9f32, 0.0f32, EMERALD, 5u32), (5.2, -4.9, 0.10, COBALT, 6), (1.8, -5.0, -0.05, EMERALD, 9)] {
+        let y = max(khumbu_high(h.0, h.1 + 1.6), MEAD) - 0.05
+        let b = k.put(shift(h.0, min(y, 1.0), h.1).then(turn_y(h.2)))
+        k.hut(Hut { w: 3.5, d: 2.5, tall: 2.3, rise: 0.75, over: 0.28, wall: STONE, wall_dye: 0, top_dye: 0, roof: SLATES, roof_dye: h.3, trim: if h.3 == COBALT { CRIMSON } else { COBALT }, floors: 2, smoke_: if h.4 == 6 { 2.0 } else { 0.0 }, weighed: true, rail: h.4 == 5, seed: h.4 })
+        if h.4 != 5 { let sb = k.put(shift(0.0, 1.13, 1.28)); k.signboard(-1.1, 1.1, -0.08, if h.4 == 6 { YELLOW } else { SCARLET }, if h.4 == 6 { COBALT } else { WHITE }, h.4); k.at = sb }
+        k.at = b
+    }
+    // Low stone walls round the potato fields.
+    k.look = STONE
+    k.dye = 0
+    for q in [(3.4f32, -1.6f32, 7.4f32, -1.3f32), (7.2, -1.6, 7.5, -3.2)] { let x = q.0; while x < q.2 - 0.05 { k.stone(x, MEAD - 0.1, mix(q.1, q.3, (x - q.0) / (q.2 - q.0)), k.dice.span(0.16, 0.26), k.dice.seed()); x += 0.26 } }
+    for r in 0..5 { for i in 0..9 { k.tuft(v3(3.8 + 0.38 * f(i), MEAD - 0.02, -3.0 + 0.30 * f(r)), 0.22, 4, 0.9, [GREEN, SAGE]) } }
+
+    // Yaks: three on the trail and one grazing above it.
+    let herd: [(f32, f32, f32, u32, bool, f32); 5] = [(-1.4, 10.35, 1.60, UMBER, true, 0.0), (-4.3, 10.25, 1.55, RAVEN, true, 0.0), (-7.3, 10.35, 1.62, CHESTNUT, true, 0.0), (-10.2, 8.9, 0.95, RAVEN, false, 0.7), (-0.4, 5.2, 0.35, UMBER, false, 0.75)]
+    for i in 0..5 {
+        let h = herd[i]
+        let b = k.put(shift(h.0, MEAD - 0.03, h.1).then(turn_y(h.2)))
+        k.yak(h.3, if h.4 { [CRIMSON, COBALT, SCARLET][i % 3] } else { 0 }, h.4, h.5)
+        k.at = b
+    }
+    let green: [u32; 4] = [SAGE, GREEN, OLIVE, DEEP_GREEN]
+    for q in [(-9.3f32, 8.9f32), (-10.6, 8.2), (-1.2, 2.1), (-0.4, 3.0), (10.9, 3.6), (11.2, -0.6), (-9.0, 1.9)] { k.bush(q.0, max(khumbu_high(q.0, q.1), 0.0) - 0.05, q.1, 0.5, 0.7, green, CRIMSON, 8) }
+    for q in [(-0.2f32, 0.6f32, 2.8f32), (-1.6, -0.4, 3.2), (11.0, -8.6, 2.6), (7.6, -7.6, 2.9), (-8.9, 5.2 + 5.4, 0.0)] { if q.2 > 0.0 { k.fir(q.0, max(khumbu_high(q.0, q.1), 0.2), q.1, q.2, q.2 * 0.30, [GREEN, DEEP_GREEN, DEEP_GREEN, TEAL]) } }
+    k.meadow(-11.6, 6.5, 11.6, 11.6, 420, [WISTERIA, YELLOW, WHITE], { x, z => khumbu_high(x, z) })
+    k.meadow(1.0, -2.0, 11.6, 7.0, 300, [WHITE, WISTERIA, YELLOW], { x, z => khumbu_high(x, z) })
+
+    k.khumbu_life()
+
+    let looks = all_looks()
+    looks[WATER.to_u64()] = Look { wash: v3(0.42, 0.80, 0.82), ..looks[WATER.to_u64()] }
+    repaint(mut looks, GRASS, v3(0.72, 0.74, 0.38))
+    repaint(mut looks, STONE, v3(0.86, 0.80, 0.72))
+    let tint = Tint { shade: v3(0.46, 0.34, 0.16), deep: v3(0.60, 0.50, 0.26) }
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks, paints: dyes(), day, hand: Hand { cross: 8 }, tint, left: 18.6, right: 18.6, top: 21.5, bottom: 13.0 }
+}
+
+/// Somebody roped up on the ice, half a meter high.
+fn Kit.mountaineer(mut k: Kit, p: V3, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let b = k.put(shift(p.x, p.y, p.z).then(turn_y(-2.3)))
+    k.look = CLOTH
+    k.dye = color
+    k.tube([v3(0.0, 0.24, 0.0), v3(0.0, 0.36, 0.03), v3(0.0, 0.48, 0.07)], [0.060, 0.082, 0.055], 9)
+    k.tube([v3(0.06, 0.45, 0.07), v3(0.12, 0.40, 0.15), v3(0.11, 0.50, 0.20)], [0.032, 0.026, 0.022], 6)
+    k.tube([v3(-0.06, 0.45, 0.07), v3(-0.12, 0.36, 0.10), v3(-0.10, 0.32, 0.18)], [0.032, 0.026, 0.022], 6)
+    k.dye = NAVY
+    k.tube([v3(0.04, 0.25, 0.0), v3(0.05, 0.14, 0.06), v3(0.05, 0.0, 0.04)], [0.045, 0.036, 0.034], 7)
+    k.tube([v3(-0.04, 0.25, 0.0), v3(-0.05, 0.12, -0.03), v3(-0.05, -0.04, -0.06)], [0.045, 0.036, 0.034], 7)
+    k.dye = YELLOW
+    k.block(0.0, 0.29, -0.09, 0.13, 0.20, 0.09)
+    k.look = PAINTED
+    k.dye = SCARLET
+    k.ball(v3(0.0, 0.56, 0.085), v3(0.052, 0.058, 0.056), 9)
+    k.look = IRON
+    k.rod(v3(0.11, 0.62, 0.22), v3(0.11, 0.38, 0.19), 0.010, 5)
+    k.rod(v3(0.11, 0.61, 0.16), v3(0.11, 0.61, 0.29), 0.012, 5)
+    k.at = b
+    k.look = look
+    k.dye = dye
+}
+
+/// Everything small: the camp, the mill, the fields, the woodpiles, and what people have left beside the trail.
+fn Kit.khumbu_life(mut k: Kit) needs { std.tasks.Tasks } {
+    // Ice towers at the snout of the glacier.
+    let d = dice(301)
+    k.look = GLACIER
+    k.dye = 0
+    let ice = khumbu_ice()
+    for i in 0..46 {
+        let q = i % 3
+        let p = ice[q].lerp(ice[q + 1], d.roll())
+        let x = p.x + d.sway(0.95)
+        let z = p.y + d.sway(0.95)
+        let s = d.span(0.16, 0.42)
+        if khumbu_high(x, z) > 5.2 { continue }
+        k.taper(x, khumbu_high(x, z) - 0.12, z, s, s * d.span(0.7, 1.2), s * d.span(1.2, 2.4), s * 0.5, s * 0.35)
+    }
+    // Three on a rope, on their way up the snow.
+    let line: Vec<V3> = []
+    for t in [0.0f32, 0.36, 0.72] { let x = mix(-3.9, -5.9, t); let z = mix(-7.9, -8.6, t); line.push(v3(x, khumbu_high(x, z), z)) }
+    let up: Vec<V3> = []
+    for t in [0.0f32, 0.34, 0.68] { let x = mix(-6.6, -7.2, t); let z = mix(-3.9, -5.0, t); up.push(v3(x, khumbu_high(x, z), z)) }
+    for i in 0..3 { k.mountaineer(line[i], [ORANGE, SCARLET, YELLOW][i]); k.mountaineer(up[i], [SKYBLUE, ORANGE, EMERALD][i]) }
+    for i in 0..2 { k.mark([slung(line[i].add(v3(0.0, 0.30, 0.0)), line[i + 1].add(v3(0.0, 0.30, 0.0)), 0.08, f(q) / 6.0) for q in 0..7], 1.8, 2); k.mark([slung(up[i].add(v3(0.0, 0.30, 0.0)), up[i + 1].add(v3(0.0, 0.30, 0.0)), 0.08, f(q) / 6.0) for q in 0..7], 1.8, 9) }
+
+    // The bridge that carries the trail over the stream, and upstream the mill that says prayers.
+    let b = k.put(shift(6.45, MEAD + 0.02, 6.55).then(turn_y(0.62)))
+    k.log_bridge(1.35, 1.25)
+    k.prayer_flags(v3(-1.35, 0.95, 0.62), v3(1.35, 0.95, 0.62), 0.16)
+    k.prayer_flags(v3(-1.35, 0.95, -0.62), v3(1.35, 0.95, -0.62), 0.16)
+    k.at = b
+    let m = k.put(shift(2.9, MEAD + 0.32, 2.5).then(turn_y(0.62)))
+    k.prayer_mill(0.92)
+    k.at = m
+    k.foam(3.5, 0.03, 3.4, 0.5, 0.3, 22)
+    k.incense_oven(4.7, MEAD - 0.03, 1.2, 0.85)
+    k.incense_oven(-8.3, MEAD + 1.85, 7.5, 0.95)
+    let h = k.put(shift(-3.4, MEAD + 1.88, 7.25).then(turn_y(0.42)).then(scale(0.86, 0.86, 0.86)))
+    k.long_horns()
+    k.at = h
+
+    // The walkers' camp by the water.
+    k.dome_tent(5.0, MEAD - 0.02, 11.0, 0.5, 0.88, ORANGE, YELLOW)
+    k.dome_tent(7.5, MEAD - 0.02, 11.0, 0.9, 0.84, YELLOW, ORANGE)
+    k.dome_tent(10.6, MEAD - 0.04, 10.7, 1.2, 0.84, SKYBLUE, WHITE)
+    k.camp_fire(9.0, MEAD - 0.02, 10.4)
+    k.packs(3.2, MEAD - 0.02, 11.1, [SCARLET, COBALT, EMERALD])
+    k.prayer_flags(v3(3.0, 1.9, 11.7), v3(6.2, 1.7, 11.7), 0.25)
+    k.look = WOOD
+    k.dye = 0
+    for x in [3.0f32, 6.2] { k.rod(v3(x, 0.2, 11.7), v3(x, 2.0, 11.7), 0.028, 5) }
+    k.sun_panel(8.4, MEAD, 11.6, 0.5, 0.24)
+
+    // The village: woodpiles, panels, washing, tables in the sun, a kiosk.
+    k.wood_stack(7.35, MEAD - 0.03, -4.4, 0.0, 1.0, 0.9, 11)
+    k.wood_stack(3.45, MEAD - 0.03, -3.9, 0.0, 0.9, 0.75, 12)
+    k.wood_stack(-0.5, MEAD, -4.2, 0.2, 1.1, 0.75, 13)
+    k.sun_panel(10.9, MEAD, -3.5, 0.4, 0.34)
+    k.sun_panel(11.45, MEAD, -3.2, 0.4, 0.34)
+    k.washing(v3(7.3, 1.75, -3.5), v3(3.9, 1.7, -3.2), 8)
+    k.look = WOOD
+    for q in [(7.3f32, -3.5f32), (3.9, -3.2)] { k.rod(v3(q.0, 0.2, q.1), v3(q.0, 1.85, q.1), 0.03, 5) }
+    let t = k.put(shift(0.0, MEAD - 0.02, 0.0))
+    k.tavern_table(10.6, -1.7, SCARLET)
+    k.tavern_table(10.9, 0.5, YELLOW)
+    k.at = t
+    k.street_shade(10.6, MEAD, -1.7, 1.0, COBALT)
+    k.signpost(8.2, MEAD - 0.05, 4.4, 0.75, 4, [YELLOW, SCARLET, EMERALD, SKYBLUE])
+    k.signpost(-0.6, MEAD - 0.05, 9.2, 0.75, 2, [YELLOW, COBALT])
+    let kk = k.put(shift(10.7, MEAD - 0.03, 3.2).then(turn_y(0.55)))
+    k.kiosk(2.0, 1.95, SKYBLUE, YELLOW, SLATES, SCARLET, 21)
+    k.at = kk
+    // Fields behind stone walls, green with potatoes and buckwheat.
+    k.field_wall([v2(3.2, -2.9), v2(3.3, -0.7), v2(7.6, -0.5), v2(7.7, -2.9)], 0.42, { x, z => khumbu_dry(x, z) })
+    k.plot(5.5, -1.7, 0.03, 4, 9, 0, { _, _ => MEAD - 0.02 })
+    k.field_wall([v2(9.7, 5.4), v2(11.7, 5.2), v2(11.7, 7.6), v2(9.9, 7.4), v2(9.7, 5.4)], 0.40, { x, z => khumbu_dry(x, z) })
+    for r in 0..5 { for i in 0..6 { k.tuft(v3(10.1 + 0.27 * f(i), MEAD - 0.02, 5.7 + 0.35 * f(r)), 0.32, 5, 0.7, [ROSE, GREEN, CORAL, SAGE]) } }
+    // Stones on stones, flags on sticks, wherever somebody has passed.
+    for q in [(-10.8f32, 9.1f32), (3.3, 7.6), (11.2, 9.6), (-6.2, 11.2), (8.4, 0.2)] { k.look = ROCK; for i in 0..6 { k.stone(q.0 + d.sway(0.03), khumbu_dry(q.0, q.1) - 0.06 + 0.13 * f(i), q.1 + d.sway(0.03), 0.19 - 0.024 * f(i), d.seed()) } }
+    // Little chortens on the shoulder of the hill, with flags between them.
+    let far: Vec<V3> = []
+    for q in [(11.0f32, -8.1f32, 0.44f32), (9.6, -8.9, 0.36), (-10.9, 7.4, 0.52), (-10.2, 3.2, 0.36)] { let y = khumbu_high(q.0, q.1); let c = k.put(shift(q.0, y - 0.12, q.1)); k.chorten(q.2); k.at = c; far.push(v3(q.0, y + q.2 * 4.0, q.1)) }
+    k.prayer_flags(far[0], far[1], 0.25)
+    k.prayer_flags(far[2], v3(-8.6, MEAD + 5.4, 7.2), 0.35)
+    k.prayer_flags(far[3], v3(-8.2, MEAD + 5.4, 4.0), 0.30)
+    // Forest under the slopes: firs, junipers, dwarf rhododendron.
+    let put_: Vec<V3> = []
+    for i in 0..420 {
+        if put_.len() > 30 { break }
+        let x = d.span(-11.6, 11.4)
+        let z = d.span(-11.0, 8.4)
+        let y = khumbu_high(x, z)
+        let p = highest(khumbu_peaks(), x, z, 41)
+        if y < 0.35 || y > 3.6 || p < 0.1 || off_path(khumbu_ice(), x, z) < 1.7 || (x < -1.2 && x > -9.0 && z > 0.8) || (x > 0.0 && z > -6.4) { continue }
+        let q = v3(x, y - 0.08, z)
+        let clear = true
+        for o in put_ { if o.sub(q).len() < 0.85 { clear = false } }
+        if !clear { continue }
+        put_.push(q)
+        let t = d.span(1.4, 2.7) * mix(1.0, 0.6, step(2.0, 3.6, y))
+        k.fir(x, q.y, z, t, t * 0.30, [GREEN, DEEP_GREEN, DEEP_GREEN, TEAL])
+    }
+    let low: [u32; 4] = [SAGE, OLIVE, GREEN, DEEP_GREEN]
+    for q in [(-2.0f32, 8.5f32), (-9.8, 10.9), (3.9, 6.2), (8.9, 7.3), (1.6, 7.0), (-3.6, 9.2), (11.4, 8.9), (4.2, 5.2), (-11.3, 9.6), (7.9, -0.3), (1.4, 11.4), (-3.0, 11.5)] { k.bush(q.0, khumbu_dry(q.0, q.1) - 0.05, q.1, d.span(0.32, 0.5), d.span(0.4, 0.6), low, ROSE, 12) }
+    for i in 0..60 { let x = d.span(-11.6, 11.6); let z = d.span(5.0, 11.7); let y = khumbu_high(x, z); if y < 0.2 || y > 0.6 || off_path(khumbu_trail(), x, z) < 0.6 { continue }; k.look = ROCK; k.dye = 0; k.stone(x, y - 0.07, z, d.span(0.07, 0.20), d.seed()) }
+    k.doko(-1.7, MEAD, 9.0, 1.0, OLIVE)
+    k.doko(4.4, MEAD, 6.4, 1.0, UMBER)
+    k.vessels(-2.6, MEAD + 1.88, 6.4, 5, true, 6)
+}
+
+fn khumbu_folk() -> Stage needs { std.tasks.Tasks } {
+    let s = Stage.new(310)
+    let y = MEAD + 0.02
+    let yard = MEAD + 1.86
+    let driver = s.dress(hatted(hillman(2, CRIMSON, UMBER, UMBER), .Scarf, SCARLET, YELLOW))
+    s.stay(driver, v3(0.9, y, 10.75), 1.3, holding(.Stand, .Cane, UMBER), 12, 3)
+    let walker = s.dress(trekker(1, ORANGE, NAVY, COBALT))
+    s.tour(walker, y, holding(.Stroll, .Cane, UMBER), [go_to(8.2, 5.0), stop_for(9.3, 1.6, -1.2, doing(.Listen), 12, 3, 3), go_to(9.1, -2.4), go_to(9.3, 1.6)])
+    let other = s.dress(trekker(3, SKYBLUE, GRAPHITE, SCARLET))
+    s.stay(other, v3(4.2, y, 7.0), 2.3, doing(.Point), 12, 3)
+    for i in 0..3 {
+        let m = s.dress(monk(i.to_u32() * 2 + 1))
+        if i == 0 { s.stay(m, v3(-3.0, yard, 7.0), 0.6, doing(.Chat), 12, 3) }
+        if i == 1 { s.stay(m, v3(-2.3, yard, 6.8), -1.0, doing(.Folded), 12, 3) }
+        if i == 2 { s.stay(m, v3(-7.4, yard, 7.0), 0.4, Doing { act: .Sweep }, 12, 2) }
+    }
+    let old = s.dress(hillwoman(4, WINE, EMERALD, SCARLET))
+    s.tour(old, y, holding(.Stroll, .Basket, OCHRE), [go_to(-2.2, 9.1), stop_for(2.0, 9.0, 2.9, holding(.Stand, .Basket, OCHRE), 12, 3, 2), go_to(-2.2, 9.1)])
+    let farmer = s.dress(hillwoman(7, NAVY, CRIMSON, YELLOW))
+    s.stay(farmer, v3(5.6, y, -1.9), 0.3, doing(.Plant), 12, 3)
+    let kid = s.dress(child(3, SCARLET, UMBER))
+    s.stay(kid, v3(7.9, y, -4.0), 0.4, doing(.Wave), 12, 2)
+    let dog = Doing { act: .Dog, dye: CHESTNUT, gait: 0.0 }
+    s.rest(dog, v3(2.4, y, 10.6), 0.9, 12, 2)
+    // Two who blow the long horns, two who argue about the scriptures, one who tends the fire of juniper.
+    let h1 = s.dress(monk(8))
+    s.stay(h1, v3(-4.25, yard, 5.85), 0.42, doing(.Listen), 12, 3)
+    let h2 = s.dress(monk(11))
+    s.stay(h2, v3(-3.65, yard, 5.62), 0.42, doing(.Sing), 12, 3)
+    let a1 = s.dress(monk(12))
+    s.stay(a1, v3(-6.9, yard, 7.7), 1.4, doing(.Clap), 12, 2)
+    let a2 = s.dress(monk(14))
+    s.stay(a2, v3(-6.1, yard, 7.75), 2.2, Doing { act: .Sit, high: 0.06 }, 12, 3)
+    // Round the chorten, always with it on the right hand.
+    let p1 = s.dress(hillwoman(9, NAVY, ROSE, WINE))
+    s.tour(p1, y, doing(.Stroll), [go_to(9.1, 3.6), go_to(8.6, 0.4), go_to(5.2, 0.5), go_to(5.0, 4.0), go_to(7.2, 4.6)])
+    // In the camp.
+    let c1 = s.dress(trekker(2, SCARLET, NAVY, WHITE))
+    s.stay(c1, v3(9.8, y, 11.2), -2.4, Doing { act: .Sip, high: 0.28 }, 12, 3)
+    let c2 = s.dress(trekker(1, EMERALD, UMBER, YELLOW))
+    s.stay(c2, v3(8.35, y, 9.95), 0.9, Doing { act: .Talk, high: 0.25 }, 12, 3)
+    let c3 = s.dress(hillman(7, COBALT, UMBER, CRIMSON))
+    s.stay(c3, v3(9.7, y, 9.9), -0.9, doing(.Fan), 12, 3)
+    let c4 = s.dress(trekker(5, YELLOW, GRAPHITE, NAVY))
+    s.stay(c4, v3(6.2, y, 10.6), 0.2, doing(.Spy), 12, 3)
+    // Porters under their loads.
+    let q1 = s.dress(hillman(9, EMERALD, UMBER, SCARLET))
+    s.stay(q1, v3(5.5, y, 8.1), 2.2, holding(.Stand, .Sack, SAND), 12, 3)
+    let q2 = s.dress(hillman(12, OCHRE, NAVY, CORAL))
+    s.stay(q2, v3(-9.2, y, 10.2), 1.55, holding(.Stand, .Crate, HONEY), 12, 3)
+    // The lodge: a host with tea, guests at the tables, children.
+    let l1 = s.dress(hillwoman(6, CRIMSON, WHITE, SKYBLUE))
+    s.stay(l1, v3(9.75, y, -2.5), 0.9, holding(.Stand, .Tray, WHITE), 12, 3)
+    let l2 = s.dress(trekker(6, ROSE, NAVY, WHITE))
+    s.stay(l2, v3(11.45, y, -0.4), -0.6, doing(.Point), 12, 3)
+    let l3 = s.dress(hillman(15, WINE, UMBER, OCHRE))
+    s.stay(l3, v3(10.6, y, 2.75), 0.55, doing(.Sell), 12, 3)
+    let k2 = s.dress(child(6, EMERALD, NAVY))
+    s.stay(k2, v3(8.7, y, -3.4), -1.2, doing(.Clap), 12, 2)
+    let k3 = s.dress(child(5, YELLOW, UMBER))
+    s.stay(k3, v3(2.2, y, -2.9), 0.5, doing(.Leap), 12, 2)
+    let f2 = s.dress(hillman(5, SCARLET, UMBER, WHITE))
+    s.stay(f2, v3(4.3, y, -1.2), 0.9, doing(.Haul), 12, 3)
+    let o = EYE.mul(-14.0)
+    s.glide(Doing { act: .Gull }, [o.go(RIGHT, -9.0).go(UP, 12.6), o.go(RIGHT, -13.0).go(UP, 10.4), o.go(RIGHT, -11.0).go(UP, 8.4), o.go(RIGHT, -7.0).go(UP, 10.6)], 200, 8, 12)
+    s.glide(Doing { act: .Gull }, [o.go(RIGHT, 9.0).go(UP, 13.0), o.go(RIGHT, 13.6).go(UP, 11.4), o.go(RIGHT, 11.6).go(UP, 8.6), o.go(RIGHT, 7.8).go(UP, 11.0)], 220, 8, 12)
+    s
+}

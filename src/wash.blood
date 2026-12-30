@@ -1,0 +1,207 @@
+/// Watercolor: thin glazes that let the paper through. Colors pool at their edges,
+/// settle into the grain of the paper, and never sit exactly inside the lines.
+namespace city
+
+/// Glazes over the sheet at half its size, as how much red, green and blue each dot soaks up.
+pub struct Wash { pub w: u64, pub h: u64, pub d: Vec<V3> }
+
+/// How strongly a glaze soaks up light, from the color it leaves.
+fn soak(c: V3) -> V3 { v3(-std.f32.ln(max(c.x, 0.02)), -std.f32.ln(max(c.y, 0.02)), -std.f32.ln(max(c.z, 0.02))) }
+
+/// Settings for the glazes of one room.
+@derive(Copy)
+pub struct Tint {
+    /// Glaze laid over everything in shade, once for half shade and again for deep shade.
+    pub shade: V3 = V3 { x: 0.34, y: 0.36, z: 0.13 }
+    pub deep: V3 = V3 { x: 0.46, y: 0.50, z: 0.22 }
+    /// How much of each material's own color shows.
+    pub own: f32 = 1.0
+    /// How much lamps and colored glass tint what they shine on.
+    pub lamp: f32 = 0.75
+    /// How colorful the finished washes are: 0 is grey, 1 is the paint straight from the box.
+    pub rich: f32 = 0.78
+}
+
+/// Takes some of the color out of a glaze and leaves its darkness alone.
+@inline
+fn calm(d: V3, rich: f32) -> V3 {
+    let grey = d.x * 0.36 + d.y * 0.42 + d.z * 0.22
+    v3(mix(grey, d.x, rich), mix(grey, d.y, rich), mix(grey, d.z, rich))
+}
+
+/// What the brush needs to know about one dot, before any paint is mixed.
+@derive(Copy)
+struct Bed { light: f32, hue: V3, own: V3, key: u32, look: u32 }
+
+/// Averages over neighbors on the same piece of the same thing, so paint never bleeds from one to another.
+fn soften(a: Vec<Bed>, w: u64, h: u64, r: u64) -> Vec<Bed> needs { std.tasks.Tasks } {
+    let none = Bed { light: 0.0, hue: V3 {}, own: V3 {}, key: 0, look: 0 }
+    let cur = a.clone()
+    for pass in 0..2 {
+        let next = Vec.filled<Bed>(w * h, none)
+        std.tasks.par_for_chunks_mut(mut next, w * 4, { b, mut run =>
+            for i in 0..run.len() {
+                let x = i % w
+                let y = b * 4 + i / w
+                let own = cur[y * w + x]
+                if own.key == 0 { continue }
+                let light: f32 = 0.0
+                let hue = V3 {}
+                let n: f32 = 0.0
+                for q in 0..2 * r + 1 {
+                    let ax = if pass == 0 { x + q } else { x + r }
+                    let ay = if pass == 0 { y + r } else { y + q }
+                    if ax < r || ay < r || ax - r >= w || ay - r >= h { continue }
+                    let c = cur[(ay - r) * w + ax - r]
+                    if c.key != own.key { continue }
+                    // Where the light or its color jumps, the brush stops short.
+                    let dl = c.light - own.light
+                    let dh = c.hue.sub(own.hue)
+                    let k = (1.0 - abs(f(q) - f(r)) / f(r + 1)) / (1.0 + 60.0 * dl * dl + 9.0 * dh.dot(dh))
+                    light += c.light * k
+                    hue = hue.go(c.hue, k)
+                    n += k
+                }
+                run[i] = Bed { light: light / n, hue: hue.mul(1.0 / n), own: own.own, key: own.key, look: own.look }
+            }
+        })
+        cur = next
+    }
+    cur
+}
+
+/// One pass of a loaded brush: covers where `v` is below `at`. Returns cover, with the dried rim in it.
+/// `v` is a slow-changing field and `slope` how fast it changes per dot.
+@inline
+fn glaze(v: f32, at: f32, slope: f32, rim: f32) -> f32 {
+    let d = (at - v) / max(slope, 0.02)
+    if d <= -1.2 { return 0.0 }
+    let body = step(-1.2, 1.2, d)
+    body * (1.0 + rim * std.f32.exp(-max(d, 0.0) * 0.28))
+}
+
+/// Water: pale over the shallows, deep further out, with level dabs of whatever it mirrors laid side by side
+/// with its own color, never stirred into it. `x` and `y` are meters on the sheet.
+fn water_color(own: V3, g: Glow, x: f32, y: f32) -> V3 {
+    let far = step(0.0, 1.9, g.shore + noise2(x * 0.9, y * 1.8, 621) * 0.35)
+    let shallow = soak(v3(0.66, 0.92, 0.82))
+    let c = shallow.lerp(own.mul(1.06), far)
+    let streak = noise2(x * 0.8, y * 7.5, 622) * 0.60 + noise2(x * 2.2, y * 18.0, 623) * 0.40
+    // Bright colors show best in water; grey stone only glints in it.
+    let m = g.mirror
+    let vivid = (max(m.x, max(m.y, m.z)) - min(m.x, min(m.y, m.z))) / max(max(m.x, max(m.y, m.z)), 0.01)
+    if streak < g.hit * mix(0.42, 0.98, step(0.15, 0.7, vivid)) - 0.86 {
+        // Dark things only deepen the water; bright ones lend it some of their color.
+        let fair = step(0.56, 0.74, max(m.x, max(m.y, m.z)))
+        return own.mul(1.45).lerp(soak(m).mul(0.46).add(c.mul(0.34)), fair)
+    }
+    if streak > 0.46 { return c.mul(mix(1.0, 0.42, step(0.46, 0.62, streak))) }
+    c
+}
+
+/// Mixes and lays all the washes of a room.
+pub fn lay_wash(spots: [Spot], glows: [Glow], looks: [Look], paints: [V3], day: Daylight, fr: Frame, tint: Tint, hand: Hand) -> Wash needs { std.tasks.Tasks } {
+    let w = fr.w / 2 * 2
+    let h = fr.h / 2 * 2
+    let key = v3(1.0 / day.sunlight.x, 1.0 / day.sunlight.y, 1.0 / day.sunlight.z)
+    let raw = Vec.filled<Bed>(w * h, Bed { light: 1.0, hue: V3 {}, own: V3 {}, key: 0, look: 0 })
+    std.tasks.par_for_chunks_mut(mut raw, w * 4, { b, mut run =>
+        for i in 0..run.len() {
+            let x = i % w
+            let y = b * 4 + i / w
+            // The brush wanders a dot or two off the line.
+            let gx = noise2(f(x) * 0.0085, f(y) * 0.0085, 71) * 2.8 + noise2(f(x) * 0.045, f(y) * 0.045, 73) * 1.1
+            let gy = noise2(f(x) * 0.0085, f(y) * 0.0085, 72) * 2.8 + noise2(f(x) * 0.045, f(y) * 0.045, 74) * 1.1
+            // Small things are painted more carefully.
+            let here = spots[y * fr.w + x]
+            let loose = if here.deep < 0.0 { 0.45 } else { mix(0.3, 1.0, (here.fine - 0.56) * 2.27) }
+            let sx = umin(max(f(x) + gx * loose, 0.0).to_u64(), fr.w - 1)
+            let sy = umin(max(f(y) + gy * loose, 0.0).to_u64(), fr.h - 1)
+            let s = spots[sy * fr.w + sx]
+            if s.deep < 0.0 { continue }
+            let lk = looks[s.look.to_u64()]
+            let own = soak(color_of(lk, paints, s.dye, s.piece))
+            let mark = hash3(s.part, s.piece, s.look) | 1
+            if lk.glow > 0.0 { run[i] = Bed { light: 9.0, hue: V3 {}, own: own.mul(1.0 + sway(hash(s.piece + 9)) * 0.45), key: mark, look: s.look }; continue }
+            if lk.motley > 0.0 {
+                // One block leans to ochre, the next to rose or slate.
+                let which = if s.piece == 0 { s.part } else { s.piece }
+                let a = sway(hash(which + 41)) * lk.motley
+                let c = sway(hash(which + 43)) * lk.motley
+                let m = own.mul(1.0 + sway(hash(which)) * 0.25 * lk.motley).add(v3(-0.05, 0.03, 0.17).mul(a)).add(v3(0.06, 0.12, 0.02).mul(c))
+                own = v3(max(m.x, 0.0), max(m.y, 0.0), max(m.z, 0.0))
+            }
+            let g = glows[sy * fr.w + sx].plain
+            let light = 1.0 - std.f32.exp(-brightness(g) * lk.pale * hand.gain)
+            if lk.lay == Lay.Water {
+                own = water_color(own, glows[sy * fr.w + sx], (f(x) - fr.cx) / fr.ppm, (f(y) - fr.cy) / fr.ppm)
+                // A shadow deepens the color of water but never greys it.
+                own = own.mul(1.0 + 0.45 * (1.0 - light))
+                light = 1.0
+            }
+            // What color the light itself has, against the plain light that falls everywhere.
+            let l = g.per(key)
+            let top = max(l.x, max(l.y, l.z))
+            let hue = soak(l.mul(1.0 / max(top, 0.0001))).mul(step(0.0, 0.3, light))
+            run[i] = Bed { light, hue, own, key: mark, look: s.look }
+        }
+    })
+    let bed = soften(raw, w, h, 5)
+    let out = Vec.filled<V3>(w * h, V3 {})
+    std.tasks.par_for_chunks_mut(mut out, w * 4, { b, mut run =>
+        for i in 0..run.len() {
+            let ix = i % w
+            let iy = b * 4 + i / w
+            let at = iy * w + ix
+            let q = bed[at]
+            if q.key == 0 { continue }
+            let x = f(ix) * 0.5
+            let y = f(iy) * 0.5
+            // Water pushed back into a drying wash leaves pale blots with hard rims.
+            let pool = cloud2(x * 0.010, y * 0.010, 81, 4)
+            let blot = 1.0 + pool * 0.34 + 0.20 * std.f32.exp(-abs(pool - 0.13) * 60.0) - 0.14 * step(0.13, 0.16, pool)
+            // The mix on the brush drifts warmer and cooler.
+            let drift = cloud2(x * 0.0065, y * 0.0065, 82, 3)
+            let own = v3(q.own.x * (1.0 - drift * 0.22), q.own.y * (1.0 + drift * 0.06), q.own.z * (1.0 + drift * 0.24))
+            if q.light > 8.0 { run[i] = calm(own, tint.rich).mul(0.86 + 0.14 * blot); continue }
+            let right = bed[if ix + 1 < w { at + 1 } else { at }]
+            let down = bed[if iy + 1 < h { at + w } else { at }]
+            let slope = (abs(q.light - min(right.light, 1.0)) + abs(q.light - min(down.light, 1.0))) * 2.0
+            let v = q.light + noise2(x * 0.06, y * 0.06, 84) * 0.012
+            let half = glaze(v, 0.52, slope, 0.35)
+            let deep = glaze(v, 0.27, slope, 0.22)
+            let base = own.mul(tint.own * (0.66 + 0.26 * sat(half) + 0.30 * sat(deep)))
+            let dusk = tint.shade.mul(half).add(tint.deep.mul(deep))
+            let ember = looks[q.look.to_u64()].ember
+            if ember.y > 0.0 { dusk = dusk.lerp(ember.mul(half + 1.35 * deep), step(0.25, 0.9, q.own.y - q.own.x)) }
+            run[i] = calm(base.add(dusk).add(q.hue.mul(tint.lamp)), tint.rich).mul(blot)
+        }
+    })
+    Wash { w: w / 2, h: h / 2, d: halve(out, w, h) }
+}
+
+/// Averages every four dots into one.
+fn halve(a: Vec<V3>, w: u64, h: u64) -> Vec<V3> needs { std.tasks.Tasks } {
+    let hw = w / 2
+    let out = Vec.filled<V3>(hw * (h / 2), V3 {})
+    std.tasks.par_for_chunks_mut(mut out, hw * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = (b * 8 + i / hw) * 2 * w + (i % hw) * 2
+            run[i] = a[at].add(a[at + 1]).add(a[at + w]).add(a[at + w + 1]).mul(0.25)
+        }
+    })
+    out
+}
+
+/// Reads the glaze between its dots.
+@inline
+pub fn Wash.at(q: Wash, x: f32, y: f32) -> V3 {
+    let u = min(max(x * 0.5 - 0.5, 0.0), f(q.w) - 1.001)
+    let v = min(max(y * 0.5 - 0.5, 0.0), f(q.h) - 1.001)
+    let ix = u.to_u64()
+    let iy = v.to_u64()
+    let i = iy * q.w + ix
+    let top = q.d[i].lerp(q.d[i + 1], u - f(ix))
+    let low = q.d[i + q.w].lerp(q.d[i + q.w + 1], u - f(ix))
+    top.lerp(low, v - f(iy))
+}

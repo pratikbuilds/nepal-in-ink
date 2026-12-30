@@ -1,0 +1,145 @@
+/// Folds a finished drawing up small enough to send to a page: the lines as little steps of the pen,
+/// the washes as a picture of the light they let through.
+namespace city
+
+/// Lines are sorted into square patches of the sheet this many dots wide, so the page can skip those out of sight.
+const PATCH: u64 = 256
+/// Pen positions are kept to an eighth of a dot, with room for marks that stray off the edge.
+pub const FINE: f32 = 8.0
+pub const EDGE: f32 = 64.0
+/// Line widths are kept to a twelfth of a dot.
+pub const WIDE: f32 = 12.0
+/// Size of the note at the head of every patch, and at the head of every stroke.
+pub const PATCH_HEAD: u64 = 16
+pub const STROKE_HEAD: u64 = 8
+
+pub fn put16(mut b: Vec<u8>, v: u64) { b.push((v & 255).to_u8()); b.push(((v >> 8) & 255).to_u8()) }
+pub fn put32(mut b: Vec<u8>, v: u64) { put16(mut b, v & 65535); put16(mut b, (v >> 16) & 65535) }
+@inline(always)
+pub fn get16(b: [u8], at: u64) -> u64 { b[at].to_u64() | (b[at + 1].to_u64() << 8) }
+pub fn get32(b: [u8], at: u64) -> u64 { get16(b, at) | (get16(b, at + 2) << 16) }
+
+fn whole(x: f32, most: f32) -> u64 { min(max(x + 0.5, 0.0), most).to_u64() }
+
+/// One stroke in as few bytes as it takes. Long steps are cut into short ones, long strokes into several.
+fn fold(mut b: Vec<u8>, dabs: [Dab], s: Stroke, when: u64) {
+    let xs: Vec<i64> = []
+    let ys: Vec<i64> = []
+    let ws: Vec<u64> = []
+    let from = s.from.to_u64()
+    for i in 0..s.count.to_u64() {
+        let q = dabs[from + i]
+        let x = whole((q.x + EDGE) * FINE, 65535.0).to_i64()
+        let y = whole((q.y + EDGE) * FINE, 65535.0).to_i64()
+        let w = whole(q.w * WIDE, 255.0)
+        if xs.len() > 0 {
+            let n = xs.len() - 1
+            let ax = xs[n]
+            let ay = ys[n]
+            let aw = ws[n].to_i64()
+            let far = std.num.max(std.num.max(x - ax, ax - x), std.num.max(y - ay, ay - y))
+            let hops = (far + 126) / 127
+            for h in 1..hops {
+                xs.push(ax + (x - ax) * h / hops)
+                ys.push(ay + (y - ay) * h / hops)
+                ws.push((aw + (w.to_i64() - aw) * h / hops).to_u64())
+            }
+        }
+        xs.push(x)
+        ys.push(y)
+        ws.push(w)
+    }
+    let at: u64 = 0
+    while at + 1 < xs.len() {
+        let n = umin(xs.len() - at, 255)
+        put16(mut b, xs[at].to_u64())
+        put16(mut b, ys[at].to_u64())
+        b.push(n.to_u8())
+        b.push(s.ink.to_u8())
+        b.push(whole(s.strong * 255.0, 255.0).to_u8())
+        b.push(when.to_u8())
+        for i in 1..n {
+            b.push((xs[at + i] - xs[at + i - 1] + 128).to_u8())
+            b.push((ys[at + i] - ys[at + i - 1] + 128).to_u8())
+        }
+        for i in 0..n { b.push(ws[at + i].to_u8()) }
+        at += n - 1
+    }
+}
+
+/// When a stroke is drawn as the room appears, 0 to 255. Contours come first and climb from the ground up, shadow strokes
+/// follow them, and white and gold come last.
+fn moment(kind: u64, y: f32, h: f32, chance: f32) -> u64 {
+    let climb = 1.0 - sat(y / h)
+    let t = match kind {
+        0 => 0.24 + climb * 0.42 + chance * 0.20
+        1 => climb * 0.44 + chance * 0.10
+        2 => 0.10 + climb * 0.44 + chance * 0.12
+        3 => 0.30 + climb * 0.44 + chance * 0.14
+        _ => 0.84 + chance * 0.15
+    }
+    whole(t * 255.0, 255.0)
+}
+
+/// All lines of a room, patch by patch, every kind over the one before.
+pub fn fold_lines(d: Drawn) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let across = d.fr.w / PATCH + 1
+    let down = d.fr.h / PATCH + 1
+    let dabs = d.lines.dabs
+    for kind in 0..5 {
+        let from = d.kinds[kind]
+        let to = if kind == 4 { d.lines.strokes.len() } else { d.kinds[kind + 1] }
+        let piles: Vec<Vec<u32>> = []
+        for i in 0..across * down { piles.push([]) }
+        for i in from..to {
+            let s = d.lines.strokes[i]
+            let m = dabs[(s.from + s.count / 2).to_u64()]
+            let px = umin(max(m.x, 0.0).to_u64() / PATCH, across - 1)
+            let py = umin(max(m.y, 0.0).to_u64() / PATCH, down - 1)
+            piles[py * across + px].push(i.to_u32())
+        }
+        let luck = dice(77 + kind.to_u32())
+        for pile in piles {
+            if pile.len() == 0 { continue }
+            let body: Vec<u8> = []
+            let x0: f32 = 1.0e9
+            let y0: f32 = 1.0e9
+            let x1: f32 = -1.0e9
+            let y1: f32 = -1.0e9
+            for i in pile {
+                let s = d.lines.strokes[i.to_u64()]
+                for q in s.from.to_u64()..(s.from + s.count).to_u64() {
+                    let a = dabs[q]
+                    x0 = min(x0, a.x - a.w)
+                    y0 = min(y0, a.y - a.w)
+                    x1 = max(x1, a.x + a.w)
+                    y1 = max(y1, a.y + a.w)
+                }
+                fold(mut body, dabs, s, moment(kind, dabs[s.from.to_u64()].y, f(d.fr.h), luck.roll()))
+            }
+            put32(mut out, body.len())
+            put16(mut out, whole(x0 + EDGE - 1.0, 65535.0))
+            put16(mut out, whole(y0 + EDGE - 1.0, 65535.0))
+            put16(mut out, whole(x1 + EDGE + 1.0, 65535.0))
+            put16(mut out, whole(y1 + EDGE + 1.0, 65535.0))
+            put32(mut out, kind)
+            for q in body { out.push(q) }
+        }
+    }
+    out
+}
+
+/// The light a wash lets through, as a picture.
+pub fn wash_picture(w: Wash) -> image.Image needs { std.tasks.Tasks } {
+    let out = Vec.filled<u8>(w.d.len() * 4, 255)
+    std.tasks.par_for_chunks_mut(mut out, 65536, { b, mut run =>
+        for i in 0..run.len() / 4 {
+            let d = w.d[b * 16384 + i]
+            run[i * 4] = (to_screen(std.f32.exp(-d.x)) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 1] = (to_screen(std.f32.exp(-d.y)) * 255.0 + 0.5).to_u8()
+            run[i * 4 + 2] = (to_screen(std.f32.exp(-d.z)) * 255.0 + 0.5).to_u8()
+        }
+    })
+    image.Image { w: w.w.to_u32(), h: w.h.to_u32(), pixels: out }
+}

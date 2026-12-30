@@ -1,0 +1,489 @@
+/// Durbar Square in Kathmandu: palace, pagodas on their high steps, a stone god, rickshaws, pigeons and vegetables.
+namespace city
+
+const TOWER_AT: V2 = V2 { x: -0.8, y: 0.2 }
+
+pub fn durbar() -> Room needs { std.tasks.Tasks } {
+    let k = Kit.new(93)
+    k.island(CRIMSON, 77, [])
+    k.look = EARTH
+    k.ground(-12.0, -12.0, 12.0, 12.0, 0.0)
+    k.look = BRICK
+    k.dye = 0
+    k.pavers(-12.0, -12.0, 11.9, 11.9, 0.0, 0.80, 8, { x, z => if abs(x - TOWER_AT.x) < 4.2 && abs(z - TOWER_AT.y) < 4.2 { 0.0 } else { 1.0 } })
+
+    // The old palace along the far right side: brick, then the white wing with its columns.
+    let p1 = k.put(shift(-1.2, 0.05, -10.2))
+    k.town(Town { w: 6.4, d: 3.0, floors: 3, high: 1.75, wall: BRICK, wall_dye: 0, carved: true, tiled: true, seed: 41 })
+    k.at = p1
+    let p2 = k.put(shift(7.0, 0.05, -10.2))
+    k.look = PLASTER
+    k.dye = WHITE
+    k.box(-4.6, 0.0, -1.5, 4.6, 6.4, 1.1)
+    k.box(-4.8, 0.0, 1.0, 4.8, 0.7, 2.1)
+    k.box(-4.8, 5.3, 1.0, 4.8, 6.0, 2.0)
+    k.look = KERB
+    k.dye = 0
+    k.box(-4.95, 5.95, -1.6, 4.95, 6.12, 2.15)
+    k.look = PLASTER
+    k.dye = WHITE
+    k.prism([v2(-1.9, 6.1), v2(1.9, 6.1), v2(0.0, 7.2)], 1.5, 2.05)
+    // The crest in the gable, a garland under it.
+    k.look = GILT
+    k.dye = 0
+    k.prism(ring2(0.0, 6.52, 0.24, 16), 2.04, 2.10)
+    k.look = PAINTED
+    k.dye = CRIMSON
+    k.prism(ring2(0.0, 6.52, 0.17, 14), 2.09, 2.13)
+    k.look = PLASTER
+    k.dye = CREAM
+    for m in [1.0f32, -1.0] { k.tube([slung(v3(m * 0.30, 6.52, 2.08), v3(m * 1.15, 6.30, 2.08), 0.12, f(i) / 8.0) for i in 0..9], [0.035], 6); k.prism([v2(m * 1.95, 6.08), v2(m * 0.0, 7.26), v2(m * 0.0, 7.14), v2(m * 1.75, 6.08)], 2.04, 2.14) }
+    for i in 0..9 {
+        let x = -4.45 + 8.9 * f(i) / 8.0
+        k.look = PLASTER
+        k.dye = WHITE
+        k.block(x, 0.7, 1.68, 0.50, 0.10, 0.50)
+        k.block(x, 0.80, 1.68, 0.42, 0.12, 0.42)
+        k.turned(x, 0.92, 1.68, [v2(0.22, 0.0), v2(0.24, 0.06), v2(0.20, 0.12), v2(0.20, 0.2), v2(0.165, 3.75), v2(0.20, 3.82), v2(0.17, 3.88), v2(0.25, 4.12), v2(0.25, 4.2)], 14)
+        k.block(x, 5.08, 1.68, 0.54, 0.10, 0.54)
+        // Leaves of the capital.
+        for q in 0..8 { let a = f(q) / 8.0 * TAU; k.tube([v3(x + cos(a) * 0.17, 4.82, 1.68 + sin(a) * 0.17), v3(x + cos(a) * 0.24, 4.98, 1.68 + sin(a) * 0.24), v3(x + cos(a) * 0.27, 4.94, 1.68 + sin(a) * 0.27)], [0.035, 0.04, 0.02], 5) }
+        for m in 0..6 { let a = -0.4 + 0.42 * f(m); k.mark([v3(x + sin(a) * 0.205, 1.25, 1.68 + cos(a) * 0.205), v3(x + sin(a) * 0.180, 4.55, 1.68 + cos(a) * 0.180)], 1.2, 0) }
+        if i < 8 { for g in 0..2 {
+            let y = 1.2 + 2.2 * f(g)
+            let c = x + 0.555
+            k.look = PLASTER
+            k.dye = CREAM
+            k.box(c - 0.40, y - 0.10, 1.06, c + 0.40, y - 0.02, 1.24)
+            for m in [1.0f32, -1.0] { k.box(c + m * 0.36 - 0.05, y - 0.02, 1.08, c + m * 0.36 + 0.05, y + 1.50, 1.16) }
+            k.box(c - 0.44, y + 1.48, 1.08, c + 0.44, y + 1.56, 1.24)
+            if g == 0 { k.prism([v2(c - 0.44, y + 1.56), v2(c + 0.44, y + 1.56), v2(c, y + 1.80)], 1.08, 1.20) } else { k.prism([v2(c + cos(f(q) / 8.0 * PI) * 0.42, y + 1.56 + sin(f(q) / 8.0 * PI) * 0.20) for q in 0..9], 1.08, 1.20) }
+            k.look = VOID
+            k.dye = 0
+            k.box(c - 0.29, y, 1.09, c + 0.29, y + 1.46, 1.115)
+            // Green shutters with slats, some open.
+            for m in [1.0f32, -1.0] {
+                k.look = PAINTED
+                k.dye = EMERALD
+                if (i + g) % 3 == 1 { k.box(c + m * 0.31 - 0.02, y, 1.10, c + m * 0.31 + 0.02, y + 1.44, 1.38) }
+                else { k.box(c + m * 0.15 - 0.135, y, 1.10, c + m * 0.15 + 0.135, y + 1.44, 1.145); k.dye = DEEP_GREEN; for q in 0..11 { k.box(c + m * 0.15 - 0.10, y + 0.08 + 0.12 * f(q), 1.14, c + m * 0.15 + 0.10, y + 0.13 + 0.12 * f(q), 1.165) } }
+            }
+            if g == 1 { k.look = IRON; k.dye = 0; for q in 0..7 { let e = c - 0.36 + 0.12 * f(q); k.rod(v3(e, y - 0.02, 1.42), v3(e, y + 0.42, 1.42), 0.012, 4) }; k.rod(v3(c - 0.38, y + 0.42, 1.42), v3(c + 0.38, y + 0.42, 1.42), 0.018, 5); k.look = PLASTER; k.dye = CREAM; k.box(c - 0.40, y - 0.08, 1.08, c + 0.40, y - 0.02, 1.46) }
+        } }
+    }
+    // Moulding with little blocks, then a balustrade with urns along the roof.
+    k.look = PLASTER
+    k.dye = WHITE
+    k.dentils(4.8, 5.80, 2.0, 0.21, 0.10)
+    for i in 0..44 { let x = -4.75 + 9.5 * f(i) / 43.0; if abs(x) < 1.95 { continue }; k.turned(x, 6.12, 1.98, [v2(0.045, 0.0), v2(0.028, 0.06), v2(0.060, 0.18), v2(0.028, 0.32), v2(0.045, 0.38)], 7) }
+    for m in [1.0f32, -1.0] { k.box(m * 3.38 - 1.42, 6.50, 1.88, m * 3.38 + 1.42, 6.60, 2.08); for i in 0..4 { let x = m * (2.05 + 0.90 * f(i)); k.look = PLASTER; k.dye = WHITE; k.block(x, 6.1, 1.98, 0.20, 0.52, 0.20); k.look = CASK; k.dye = 0; k.turned(x, 6.62, 1.98, [v2(0.07, 0.0), v2(0.04, 0.05), v2(0.13, 0.20), v2(0.11, 0.28), v2(0.0, 0.28)], 9); k.posy(x, 6.90, 1.98, 0.13, [CRIMSON, ORANGE, ROSE][i % 3], YELLOW) } }
+    k.look = JHINGATI
+    k.dye = 0
+    k.sheet(16, 4, { u, v => v3(mix(-4.6, 4.6, u), 6.42 + 0.95 * v, mix(1.5, -0.2, v)) })
+    // Its end wall, seen from the right.
+    let side = k.put(shift(4.6, 0.0, -0.2).then(turn_y(PI * 0.5)))
+    k.look = PLASTER
+    k.dye = WHITE
+    k.flat([v3(-1.7, 6.40, 0.0), v3(1.3, 6.40, 0.0), v3(0.0, 7.38, 0.0)])
+    for g in 0..2 { for i in 0..2 {
+        let c = -0.62 + 1.15 * f(i)
+        let y = 1.2 + 2.2 * f(g)
+        k.look = PLASTER
+        k.dye = CREAM
+        k.box(c - 0.46, y - 0.10, 0.0, c + 0.46, y - 0.02, 0.14)
+        k.box(c - 0.46, y + 1.48, 0.0, c + 0.46, y + 1.57, 0.14)
+        for m in [1.0f32, -1.0] { k.box(c + m * 0.39 - 0.05, y - 0.02, 0.0, c + m * 0.39 + 0.05, y + 1.50, 0.07) }
+        k.look = VOID
+        k.dye = 0
+        k.box(c - 0.32, y, 0.0, c + 0.32, y + 1.46, 0.03)
+        for m in [1.0f32, -1.0] { k.look = PAINTED; k.dye = EMERALD; k.box(c + m * 0.165 - 0.15, y, 0.02, c + m * 0.165 + 0.15, y + 1.44, 0.05); k.dye = DEEP_GREEN; for q in 0..11 { k.box(c + m * 0.165 - 0.11, y + 0.08 + 0.12 * f(q), 0.045, c + m * 0.165 + 0.11, y + 0.13 + 0.12 * f(q), 0.07) } }
+    } }
+    k.look = PLASTER
+    k.dye = CREAM
+    k.box(-1.35, 3.05, 0.0, 1.35, 3.15, 0.09)
+    for i in 0..9 { for m in [-1.24f32, 1.24] { k.box(m - 0.13, 0.10 + 0.70 * f(i), 0.0, m + 0.13, 0.62 + 0.70 * f(i), 0.05) } }
+    k.at = side
+    k.at = p2
+
+    // The tower of nine storeys over the palace.
+    let t = k.put(shift(-6.7, 0.05, -9.7))
+    k.look = BRICK
+    k.dye = 0
+    k.box(-2.0, 0.0, -2.0, 2.0, 6.6, 2.0)
+    k.look = WOOD
+    k.dye = UMBER
+    for y in [2.15f32, 4.35] { k.box(-2.08, y, -2.08, 2.08, y + 0.14, 2.08) }
+    for q in 0..2 { let b = k.put(turn_y(f(q) * PI * 0.5).then(shift(0.0, 0.0, 2.0))); for g in 0..3 { for i in 0..3 { k.newar_window(-1.2 + 1.2 * f(i), 0.75 + 2.2 * f(g), 0.56, 0.92) } }; k.at = b }
+    let t2 = k.put(shift(0.0, 6.6, 0.0))
+    k.pagoda(1.55, 1.70, 3, 0.85, JHINGATI, 0, BRICK, 0)
+    k.at = t2
+    k.at = t
+
+    // The house of the living goddess, on the left.
+    let ku = k.put(shift(-10.3, 0.05, -2.6).then(turn_y(PI * 0.5)))
+    k.town(Town { w: 6.6, d: 2.9, floors: 3, high: 1.62, wall: BRICK, wall_dye: 0, carved: true, tiled: true, seed: 43 })
+    // Its great window, all gold.
+    let kw = k.put(shift(0.0, 0.0, 1.45))
+    k.bay_window(0.0, 3.34, 1.55, 0.74, true)
+    k.at = kw
+    // Skulls and flowers carved over the door, lamps on the step.
+    for i in 0..9 { k.look = PAINTED; k.dye = [WHITE, CRIMSON, WHITE, EMERALD][i % 4]; k.ball(v3(-1.0 + 0.25 * f(i), 1.70, 1.53), v3(0.055, 0.060, 0.045), 7) }
+    for i in 0..11 { k.look = CASK; k.dye = 0; let x = -1.0 + 0.2 * f(i); k.turned(x, 0.05, 1.98, [v2(0.035, 0.0), v2(0.06, 0.04), v2(0.0, 0.03)], 7); k.flame(v3(x, 0.12, 1.98), 0.045) }
+    for m in [1.0f32, -1.0] { let l = k.put(shift(1.05 * m, 0.05, 2.15)); k.look = STONE; k.dye = 0; k.box(-0.36, 0.0, -0.45, 0.36, 0.42, 0.45); let l2 = k.put(shift(0.0, 0.42, 0.0).then(scale(0.62, 0.62, 0.62))); k.lion(PAINTED, WHITE, 5); k.at = l2; k.at = l }
+    k.at = ku
+    // Houses of the town beyond it.
+    // The house of Shiva and Parvati: they lean out of the middle window and watch the square.
+    let ho = k.put(shift(-10.5, 0.05, 2.9).then(turn_y(PI * 0.5)))
+    k.look = BRICK
+    k.dye = 0
+    k.box(-1.9, 0.0, -1.4, 1.9, 0.72, 2.35)
+    k.look = KERB
+    k.box(-1.96, 0.70, -1.4, 1.96, 0.80, 2.42)
+    k.look = BRICK
+    k.dentils(1.9, 0.60, 2.35, 0.19, 0.06)
+    let hs = k.put(shift(0.0, 0.0, 0.0))
+    k.steps(-0.60, 0.60, 0.80, 2.42, 0.24, 4)
+    k.at = hs
+    let h3 = k.put(shift(0.0, 0.78, 0.0))
+    k.town(Town { w: 3.4, d: 2.6, floors: 2, high: 1.95, wall: BRICK, wall_dye: 0, carved: true, tiled: true, seed: 45 })
+    for m in [1.0f32, -1.0] {
+        let p = k.put(shift(0.24 * m, 1.95 + 0.52 + 0.42, 1.62))
+        k.look = PAINTED
+        k.dye = if m > 0.0 { WHITE } else { AMBER }
+        k.ball(v3(0.0, 0.10, 0.0), v3(0.17, 0.20, 0.11), 9)
+        k.ball(v3(0.0, 0.39, 0.03), v3(0.105, 0.125, 0.105), 10)
+        k.tube([v3(0.15 * m, 0.18, 0.02), v3(0.24 * m, 0.02, 0.12), v3(0.05 * m, -0.05, 0.20)], [0.05, 0.042, 0.035], 6)
+        k.dye = if m > 0.0 { ORANGE } else { CRIMSON }
+        k.ball(v3(0.0, 0.03, 0.02), v3(0.175, 0.13, 0.115), 9)
+        k.look = GOLD
+        k.dye = 0
+        k.turned(0.0, 0.46, 0.03, [v2(0.12, 0.0), v2(0.10, 0.07), v2(0.04, 0.16), v2(0.0, 0.22)], 10)
+        for e in [1.0f32, -1.0] { k.mark([v3(0.025 * e, 0.41, 0.137), v3(0.060 * e, 0.415, 0.125)], 2.6, 0) }
+        k.mark([v3(-0.025, 0.335, 0.132), v3(0.025, 0.335, 0.132)], 2.2, 2)
+        k.at = p
+    }
+    k.at = h3
+    for m in [1.0f32, -1.0] { let l = k.put(shift(1.15 * m, 0.80, 2.0).then(scale(0.60, 0.60, 0.60))); k.lion(PAINTED, IVORY, 7); k.at = l }
+    k.at = ho
+    let ho2 = k.put(shift(-10.4, 0.05, 6.1).then(turn_y(PI * 0.5)))
+    k.town(Town { w: 3.0, d: 2.8, floors: 3, wall_dye: YELLOW, trim: COBALT, shop: SCARLET, trade: 1, balcony: 2, cafe: true, seed: 46 })
+    k.at = ho2
+
+    // The great temple on its steps.
+    let m = k.put(shift(TOWER_AT.x, 0.05, TOWER_AT.y))
+    k.plinth(4.7, 8, 0.42, 0.36, BRICK, 0)
+    k.steps(-0.85, 0.85, 3.38, 1.98, 0.19, 15)
+    let m2 = k.put(shift(0.0, 3.36, 0.0))
+    k.pagoda(1.42, 2.45, 3, 1.00, JHINGATI, 0, BRICK, 0)
+    k.at = m2
+    for i in 0..2 { for s in [1.0f32, -1.0] {
+        let z = if i == 0 { 5.30f32 } else { 3.45 }
+        let y = if i == 0 { 0.55f32 } else { 2.30 }
+        k.look = STONE
+        k.dye = 0
+        k.box(1.38 * s - 0.42, 0.0, z - 0.62, 1.38 * s + 0.42, y - 0.10, z + 0.62)
+        k.look = KERB
+        k.box(1.38 * s - 0.48, y - 0.12, z - 0.68, 1.38 * s + 0.48, y, z + 0.68)
+        let l = k.put(shift(1.38 * s, y, z).then(scale(0.74, 0.74, 0.74)))
+        k.lion(PAINTED, CREAM, 5 + i.to_u32())
+        k.at = l
+    } }
+    k.at = m
+
+    // An eight-sided temple of Krishna on the right.
+    let kr = k.put(shift(8.3, 0.05, -1.2))
+    k.look = STONE
+    k.dye = 0
+    for i in 0..3 { let w = 2.3 - 0.34 * f(i); k.turned(0.0, 0.26 * f(i), 0.0, [v2(w, 0.0), v2(w, 0.25), v2(0.0, 0.25)], 8) }
+    k.look = BRICK
+    k.turned(0.0, 0.76, 0.0, [v2(0.95, 0.0), v2(0.95, 1.7), v2(0.0, 1.7)], 8)
+    for i in 0..8 { let a = (f(i) + 0.0) / 8.0 * TAU; k.look = WOOD; k.dye = UMBER; k.rod(v3(cos(a) * 1.38, 0.76, sin(a) * 1.38), v3(cos(a) * 1.38, 2.40, sin(a) * 1.38), 0.085, 8) }
+    k.dye = 0
+    let caps: [(f32, f32, f32); 3] = [(2.38, 2.15, 1.05), (3.72, 1.55, 0.72), (4.72, 1.02, 0.06)]
+    for i in 0..3 {
+        let c = caps[i]
+        k.look = WOOD
+        k.dye = UMBER
+        k.turned(0.0, c.0 - 0.12, 0.0, [v2(c.1 * 0.96, 0.0), v2(c.1, 0.12)], 8)
+        k.look = JHINGATI
+        k.dye = 0
+        k.turned(0.0, c.0, 0.0, [v2(c.1, 0.0), v2(mix(c.1, c.2, 0.5), (c.1 - c.2) * 0.34), v2(c.2, (c.1 - c.2) * 0.86)], 8)
+        if i < 2 { k.look = BRICK; k.turned(0.0, c.0 + (c.1 - c.2) * 0.80, 0.0, [v2(c.2, 0.0), v2(c.2, 0.62)], 8) }
+    }
+    k.gajur(0.0, 5.50, 0.0, 0.62)
+    // Bells and a painted board on every eave, arches between the pillars, a flute-playing god in each open side.
+    for i in 0..3 {
+        let c = caps[i]
+        for q in 0..8 {
+            let a = f(q) / 8.0 * TAU
+            let b = f(q + 1) / 8.0 * TAU
+            let p = v3(cos(a) * c.1, c.0, sin(a) * c.1)
+            let e = v3(cos(b) * c.1, c.0, sin(b) * c.1)
+            if p.add(e).dot(EYE) > 0.5 { continue }
+            let n = (c.1 * 4.2).to_u64()
+            for m in 0..n {
+                let g = p.lerp(e, (f(m) + 0.5) / f(n))
+                k.look = GOLD
+                k.dye = 0
+                k.taper(g.x, g.y - 0.28, g.z, 0.07, 0.07, 0.10, 0.03, 0.03)
+                k.look = JHINGATI
+                k.ball(g.add(v3(0.0, 0.03, 0.0)), v3(0.075, 0.05, 0.075), 6)
+                k.look = PAINTED
+                k.dye = [CRIMSON, MUSTARD, EMERALD][m % 3]
+                k.ball(g.mul(0.985).add(v3(0.0, -0.045, 0.0)), v3(0.055, 0.035, 0.055), 5)
+            }
+            k.look = GOLD
+            k.dye = 0
+            k.tube([p.mul(0.96), p.add(v3(0.0, 0.06, 0.0)), p.add(p.mul(0.07)).add(v3(0.0, 0.24, 0.0))], [0.045, 0.045, 0.01], 6)
+        }
+    }
+    for q in 0..8 {
+        let a = (f(q) + 0.5) / 8.0 * TAU
+        let o = v3(cos(a), 0.0, sin(a))
+        if o.dot(EYE) > 0.35 { continue }
+        let b = k.put(shift(o.x * 1.27, 0.76, o.z * 1.27).then(turn_y(PI * 0.5 - a)))
+        k.look = WOOD
+        k.dye = RUST
+        for m in [1.0f32, -1.0] { k.prism([v2(m * 0.46, 1.62), v2(m * 0.46, 1.05), v2(m * 0.38, 1.30), v2(m * 0.20, 1.45), v2(0.0, 1.52), v2(0.0, 1.62)], -0.03, 0.03) }
+        k.at = b
+        let d = k.put(shift(o.x * 0.88, 0.76, o.z * 0.88).then(turn_y(PI * 0.5 - a)))
+        if q % 2 == 0 { k.newar_door(0.36, 0.92, GOLD, 0) } else { k.newar_window(0.0, 0.42, 0.28, 0.62) }
+        k.at = d
+        for i in 0..3 { k.look = CASK; k.dye = 0; let t = o.mul(1.95).add(v3(-o.z, 0.0, o.x).mul(0.32 * (f(i) - 1.0))); k.turned(t.x, 0.51, t.z, [v2(0.035, 0.0), v2(0.065, 0.045), v2(0.0, 0.03)], 7); k.flame(v3(t.x, 0.59, t.z), 0.05) }
+    }
+    k.at = kr
+
+    // The king on his column, kneeling before the palace.
+    let co = k.put(shift(6.6, 0.05, 5.4))
+    k.look = STONE
+    k.dye = 0
+    k.block(0.0, 0.0, 0.0, 1.5, 0.3, 1.5)
+    k.block(0.0, 0.3, 0.0, 1.1, 0.3, 1.1)
+    k.look = CARVED
+    k.turned(0.0, 0.6, 0.0, [v2(0.32, 0.0), v2(0.32, 0.3), v2(0.22, 0.42), v2(0.20, 3.9), v2(0.34, 4.05)], 16)
+    k.look = GOLD
+    k.turned(0.0, 4.62, 0.0, [v2(0.30, 0.0), v2(0.62, 0.22), v2(0.66, 0.34), v2(0.0, 0.34)], 18)
+    let kg = k.put(shift(0.0, 4.96, 0.0).then(turn_y(0.5)).then(scale(1.25, 1.25, 1.25)))
+    k.look = GOLD
+    k.dye = 0
+    // He kneels with folded hands under the hood of a snake.
+    k.turned(0.0, 0.22, -0.12, [v2(0.20, 0.0), v2(0.16, 0.18), v2(0.21, 0.42), v2(0.10, 0.54), v2(0.07, 0.60)], 14)
+    for m in [1.0f32, -1.0] {
+        k.tube(curve([v3(0.12 * m, 0.24, -0.12), v3(0.17 * m, 0.16, 0.26), v3(0.15 * m, 0.07, -0.26)], 4), [0.12, 0.09, 0.06], 9)
+        k.tube(curve([v3(0.20 * m, 0.66, -0.12), v3(0.27 * m, 0.42, 0.02), v3(0.02 * m, 0.52, 0.24)], 4), [0.065, 0.052, 0.040], 8)
+    }
+    k.ball(v3(0.0, 0.92, -0.10), v3(0.12, 0.14, 0.12), 12)
+    k.turned(0.0, 0.98, -0.10, [v2(0.15, 0.0), v2(0.13, 0.08), v2(0.06, 0.18), v2(0.0, 0.28)], 12)
+    k.prism([v2(-0.12, 0.42), v2(0.12, 0.42), v2(0.26, 0.82), v2(0.30, 1.12), v2(0.16, 1.42), v2(0.0, 1.50), v2(-0.16, 1.42), v2(-0.30, 1.12), v2(-0.26, 0.82)], -0.36, -0.30)
+    k.at = kg
+    k.at = co
+
+    // The Golden Gate of the palace, and Hanuman in red beside it under his parasol.
+    let gg = k.put(shift(1.4, 0.05, -8.70))
+    k.look = STONE
+    k.dye = 0
+    k.box(-1.35, 0.0, -0.1, 1.35, 0.16, 0.55)
+    k.look = BRICK
+    k.box(-1.15, 0.16, -0.1, 1.15, 2.60, 0.10)
+    let gd = k.put(shift(0.0, 0.16, 0.10))
+    k.newar_door(1.05, 1.75, GOLD, 0)
+    k.at = gd
+    k.at = gg
+    for m in [1.0f32, -1.0] { let l = k.put(shift(1.4 + 1.55 * m, 0.05, -7.75)); k.look = STONE; k.dye = 0; k.box(-0.36, 0.0, -0.48, 0.36, 0.45, 0.48); let l2 = k.put(shift(0.0, 0.45, 0.0).then(scale(0.62, 0.62, 0.62))); k.lion(PAINTED, if m > 0.0 { YELLOW } else { SKYBLUE }, 8); k.at = l2; k.at = l }
+    let hn = k.put(shift(-1.7, 0.05, -7.6))
+    k.look = STONE
+    k.dye = 0
+    k.block(0.0, 0.0, 0.0, 0.90, 0.35, 0.90)
+    k.block(0.0, 0.35, 0.0, 0.66, 0.75, 0.66)
+    k.look = CLOTH
+    k.dye = CRIMSON
+    k.turned(0.0, 1.10, 0.0, [v2(0.36, 0.0), v2(0.30, 0.45), v2(0.20, 0.72), v2(0.0, 0.76)], 14)
+    k.look = PAINTED
+    k.dye = SCARLET
+    k.ball(v3(0.0, 1.95, 0.02), v3(0.17, 0.18, 0.16), 11)
+    k.look = GOLD
+    k.dye = 0
+    for y in [1.12f32, 1.32, 1.52] { k.turned(0.0, y, 0.0, [v2(0.355 - 0.10 * (y - 1.12), 0.0), v2(0.375 - 0.10 * (y - 1.12), 0.02), v2(0.355 - 0.10 * (y - 1.12), 0.04)], 14) }
+    k.turned(0.0, 2.08, 0.02, [v2(0.16, 0.0), v2(0.10, 0.10), v2(0.0, 0.20)], 10)
+    k.at = hn
+    k.street_shade(-1.7, 0.45, -7.95, 0.72, YELLOW)
+    // The great bell.
+    let be = k.put(shift(10.3, 0.05, -5.4).then(turn_y(PI * 0.5)))
+    k.great_bell(0.86)
+    k.at = be
+    // Cables, tea, a pottery seller, a brass seller, a man with a fruit bicycle.
+    k.wire_pole(-8.2, 8.0, 5.6, [v3(-8.9, 4.3, 5.4), v3(-9.0, 4.7, 2.2), v3(-8.8, 5.0, -0.8)])
+    let te = k.put(shift(-10.9, 0.07, 10.6).then(turn_y(0.2)))
+    k.tea_stand(COBALT)
+    k.at = te
+    k.plank_bench(-9.6, 11.3, 0.1, 1.4, CRIMSON)
+    for i in 0..5 { k.vessels(-6.9 + 0.75 * f(i % 3), 0.07, 6.2 + 0.7 * f(i / 3), 6, false, 60 + i.to_u32()) }
+    k.vessels(-4.6, 0.07, 6.9, 7, true, 9)
+    let bt = k.put(shift(11.0, 0.07, 6.4).then(turn_y(PI * 0.5)))
+    k.brass_table(1.8)
+    k.at = bt
+    let fb = k.put(shift(10.6, 0.07, 11.0).then(turn_y(0.3)))
+    k.fruit_bicycle(EMERALD, 8)
+    k.at = fb
+    for q in [(-1.75f32, 9.2f32, ORANGE), (-5.9, 10.9, GREEN), (0.75, 11.2, SCARLET), (4.6, -7.4, YELLOW)] { k.doko(q.0, 0.07, q.1, 0.9, q.2) }
+    // A small shrine of Ganesh in the middle of the traffic, bright with powder and lamps.
+    let ga = k.put(shift(3.1, 0.05, 6.9))
+    k.look = STONE
+    k.dye = 0
+    k.block(0.0, 0.0, 0.0, 1.25, 0.18, 1.25)
+    let ga2 = k.put(shift(0.0, 0.18, 0.0))
+    k.pagoda(0.40, 0.95, 1, 0.36, GOLD, 0, BRICK, 0)
+    k.at = ga2
+    k.at = ga
+    // Kala Bhairava, black with a crown of skulls, on a painted slab.
+    let bh = k.put(shift(-6.9, 0.05, 8.9).then(turn_y(0.42)))
+    k.look = STONE
+    k.dye = 0
+    k.box(-1.9, 0.0, -0.7, 1.9, 0.55, 0.9)
+    k.look = PAINTED
+    k.dye = CRIMSON
+    k.prism([v2(-1.55, 0.55), v2(1.55, 0.55), v2(1.55, 2.9), v2(0.9, 3.55), v2(0.0, 3.85), v2(-0.9, 3.55), v2(-1.55, 2.9)], -0.30, 0.05)
+    // Flames all round the slab, then the god: black, six-armed, with a crown of gold and skulls.
+    k.look = GOLD
+    k.dye = 0
+    for i in 0..21 { let a = -0.42 + f(i) / 20.0 * (PI + 0.84); let c = v2(cos(a) * 1.34, 2.10 + sin(a) * 1.42); let o = v2(cos(a), sin(a)); k.prism([v2(c.x - o.y * 0.12, c.y + o.x * 0.12), v2(c.x - o.x * 0.08, c.y - o.y * 0.08), v2(c.x + o.y * 0.12, c.y - o.x * 0.12), v2(c.x + o.x * 0.20, c.y + o.y * 0.20)], 0.04, 0.10) }
+    k.look = PAINTED
+    k.dye = RAVEN
+    for s in [1.0f32, -1.0] {
+        k.tube(curve([v3(0.22 * s, 1.42, 0.16), v3(0.66 * s, 1.12, 0.32), v3(0.62 * s, 0.62, 0.22)], 4), [0.25, 0.17, 0.12], 10)
+        k.ball(v3(0.72 * s, 0.62, 0.32), v3(0.20, 0.08, 0.14), 9)
+        k.tube(curve([v3(0.42 * s, 2.18, 0.14), v3(0.92 * s, 2.14, 0.24), v3(1.10 * s, 2.72, 0.22)], 4), [0.15, 0.12, 0.09], 9)
+        k.tube(curve([v3(0.42 * s, 2.10, 0.14), v3(0.98 * s, 1.84, 0.26), v3(1.16 * s, 2.06, 0.32)], 4), [0.14, 0.11, 0.08], 9)
+        k.tube(curve([v3(0.40 * s, 2.02, 0.18), v3(0.72 * s, 1.62, 0.36), v3(0.26 * s, 1.74, 0.56)], 4), [0.14, 0.11, 0.08], 9)
+    }
+    k.ball(v3(0.0, 1.62, 0.14), v3(0.46, 0.42, 0.34), 16)
+    k.ball(v3(0.0, 2.06, 0.14), v3(0.54, 0.34, 0.30), 16)
+    k.ball(v3(0.0, 2.64, 0.26), v3(0.50, 0.42, 0.34), 18)
+    // A skirt of tiger skin, and chains of gold.
+    k.dye = ORANGE
+    k.turned(0.0, 1.06, 0.14, [v2(0.62, 0.0), v2(0.54, 0.22), v2(0.44, 0.38)], 18)
+    k.look = GOLD
+    k.dye = 0
+    for q in [(0.40f32, 0.30f32), (0.52, 0.56)] { k.tube([v3(cos(PI + f(i) / 12.0 * PI) * q.0, 2.30 + sin(PI + f(i) / 12.0 * PI) * q.1, 0.42 + 0.10 * sin(f(i) / 12.0 * PI)) for i in 0..13], [0.045], 7) }
+    k.turned(0.0, 1.42, 0.14, [v2(0.47, 0.0), v2(0.50, 0.05), v2(0.47, 0.10)], 18)
+    for s in [1.0f32, -1.0] { k.ball(v3(0.54 * s, 2.52, 0.26), v3(0.09, 0.15, 0.09), 9); k.ball(v3(1.10 * s, 2.62, 0.22), v3(0.13, 0.05, 0.13), 9); k.ball(v3(0.62 * s, 0.76, 0.24), v3(0.16, 0.05, 0.16), 9) }
+    k.look = PAINTED
+    k.dye = WHITE
+    for s in [1.0f32, -1.0] { k.ball(v3(0.19 * s, 2.72, 0.545), v3(0.125, 0.085, 0.05), 11) }
+    k.ball(v3(0.0, 2.48, 0.56), v3(0.22, 0.075, 0.05), 11)
+    k.dye = SCARLET
+    k.ball(v3(0.0, 2.48, 0.59), v3(0.19, 0.035, 0.04), 9)
+    k.ball(v3(0.0, 2.90, 0.53), v3(0.045, 0.085, 0.03), 8)
+    k.dye = MUSTARD
+    k.ball(v3(0.0, 2.62, 0.60), v3(0.075, 0.06, 0.05), 8)
+    k.look = VOID
+    k.dye = 0
+    for s in [1.0f32, -1.0] { k.ball(v3(0.17 * s, 2.72, 0.588), v3(0.050, 0.055, 0.020), 8) }
+    k.look = GOLD
+    k.turned(0.0, 2.92, 0.22, [v2(0.46, 0.0), v2(0.50, 0.10), v2(0.40, 0.20), v2(0.26, 0.36), v2(0.12, 0.50), v2(0.0, 0.66)], 18)
+    k.look = PAINTED
+    k.dye = WHITE
+    for i in 0..5 { let a = mix(-1.0, 1.0, f(i) / 4.0); k.ball(v3(sin(a) * 0.48, 3.08, 0.22 + cos(a) * 0.48), v3(0.085, 0.095, 0.08), 9) }
+    for i in 0..5 { k.candle(-1.2 + 0.55 * f(i), 0.55, 0.66, 0.05, 0.10, if i % 2 == 0 { 0.6 } else { 0.0 }) }
+    k.at = bh
+
+    // The market on the bricks.
+    let mats: [(f32, f32, f32, u64); 7] = [(-2.6, 7.2, 0.1, 0), (0.0, 7.5, -0.1, 0), (1.3, 9.0, 0.15, 1), (-3.4, 10.4, 0.0, 1), (-0.8, 10.7, 0.1, 0), (9.6, 4.0, 1.5, 0), (10.6, 1.6, 1.6, 2)]
+    for i in 0..7 { let q = mats[i]; k.street_mat(q.0, q.1, q.2, q.3, 30 + i.to_u32() * 3) }
+    k.street_shade(-1.3, 0.05, 6.3, 1.05, COBALT)
+    k.street_shade(2.5, 0.05, 8.5, 1.0, SCARLET)
+    k.street_shade(-2.1, 0.05, 11.1, 1.0, EMERALD)
+    let r1 = k.put(shift(8.4, 0.07, 9.2).then(turn_y(0.62)))
+    k.rickshaw(EMERALD, SCARLET)
+    k.at = r1
+    let r2 = k.put(shift(5.4, 0.07, 10.4).then(turn_y(0.40)))
+    k.rickshaw(COBALT, YELLOW)
+    k.at = r2
+    let cow = k.put(shift(-3.7, 0.06, 8.75).then(turn_y(1.5)))
+    k.buffalo(OCHRE, true, 0.2)
+    k.at = cow
+
+    let looks = all_looks()
+    let tint = Tint { shade: v3(0.44, 0.31, 0.15), deep: v3(0.58, 0.44, 0.24) }
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks, paints: dyes(), day, hand: Hand { cross: 8 }, tint, left: 18.6, right: 18.6, top: 24.6, bottom: 13.0 }
+}
+
+/// Sitting height and place on step `i` of the great temple, on its front (`side` 0) or right.
+fn on_step(i: u64, along: f32, side: u64) -> V3 {
+    let y = 0.05 + 0.42 * f(i)
+    let out_ = 4.7 - 0.36 * f(i) + 0.14
+    if side == 0 { v3(TOWER_AT.x + along, y, TOWER_AT.y + out_) } else { v3(TOWER_AT.x + out_, y, TOWER_AT.y + along) }
+}
+fn durbar_folk() -> Stage needs { std.tasks.Tasks } {
+    let s = Stage.new(1010)
+    // On the steps, where one sits to watch the square.
+    let sit = Doing { act: .Sit, high: 0.42 }
+    let seats: [(u64, f32, u64, u64); 7] = [(2, -2.6, 0, 0), (2, -1.9, 0, 1), (4, 2.0, 0, 0), (1, 3.0, 0, 1), (3, 0.6, 1, 0), (3, -0.1, 1, 1), (5, -1.5, 1, 0)]
+    let vests: [u32; 7] = [NAVY, CRIMSON, EMERALD, WINE, COBALT, ORANGE, UMBER]
+    for i in 0..7 {
+        let q = seats[i]
+        let w = if q.3 == 0 { s.dress(hillman(i.to_u32() * 3 + 1, vests[i], CREAM, [CRIMSON, COBALT, WHITE, CORAL, SCARLET, TEAL, ROSE][i])) } else { s.dress(hillwoman(i.to_u32() * 2 + 1, vests[i], [YELLOW, TEAL, CRIMSON, MUSTARD, ROSE, EMERALD, WHITE][i], ORANGE)) }
+        s.stay(w, on_step(q.0, q.1, q.2), if q.2 == 0 { 0.1 } else { 1.5 }, if i % 3 == 1 { Doing { act: .Talk, high: 0.42 } } else { sit }, 12, 3)
+    }
+    // The sellers sit behind their goods.
+    let low = Doing { act: .Sit, high: 0.05 }
+    let spots: [(f32, f32, f32); 5] = [(-2.6, 6.35, 0.1), (0.3, 6.65, -0.1), (1.3, 8.15, 0.1), (-3.4, 9.6, 0.0), (8.75, 4.0, 1.5)]
+    for i in 0..5 { let w = s.dress(hillwoman(i.to_u32() + 21, [CRIMSON, EMERALD, COBALT, ROSE, WINE][i], [TEAL, YELLOW, ORANGE, NAVY, MUSTARD][i], [YELLOW, ROSE, WHITE, YELLOW, TEAL][i])); let q = spots[i]; s.stay(w, v3(q.0, 0.07, q.1), q.2, low, 12, 3) }
+    // More of them higher up: someone reads, someone sleeps, someone feeds the pigeons.
+    let more: [(u64, f32, u64); 8] = [(5, 2.2, 0), (6, -2.0, 0), (1, -3.4, 0), (3, -2.9, 0), (1, 1.9, 1), (2, -2.6, 1), (4, 1.6, 1), (0, 3.3, 1)]
+    for i in 0..8 {
+        let q = more[i]
+        let n = i.to_u32() + 100
+        let w = if i % 3 == 0 { s.dress(trekker(n, [CORAL, TEAL, YELLOW][i / 3], [SAND, UMBER, NAVY][i / 3], [WHITE, CRIMSON, SAND][i / 3])) } else if i % 3 == 1 { s.dress(hillwoman(n, [EMERALD, SCARLET, NAVY][i / 3], [ROSE, YELLOW, CORAL][i / 3], [YELLOW, WHITE, TEAL][i / 3])) } else { s.dress(hillman(n, [OLIVE, WINE, COBALT][i / 3], [CREAM, WHITE, SAND][i / 3], [CRIMSON, YELLOW, WHITE][i / 3])) }
+        let acts: Vec<Act> = [.Read, .Talk, .Ponder, .Sip, .Doze, .Cheer, .Write, .Sit]
+        let act = acts[i]
+        s.stay(w, on_step(q.0, q.1, q.2), if q.2 == 0 { 0.0 } else { 1.57 }, Doing { act, high: 0.42 }, 12, 3)
+    }
+    // A band of drums, cymbals and a flute goes round the shrine of Ganesh.
+    let band: [(f32, f32, u64); 5] = [(4.6, 6.9, 0), (4.9, 7.8, 0), (5.7, 7.2, 1), (6.0, 8.1, 2), (5.5, 8.6, 0)]
+    for i in 0..5 { let q = band[i]; let w = s.dress(hillman(i.to_u32() * 2 + 120, UMBER, WHITE, [CRIMSON, SCARLET, CRIMSON, SCARLET, CRIMSON][i])); s.stay(w, v3(q.0, 0.07, q.1), 0.9 + 0.15 * sin(f(i) * 2.0), if q.2 == 0 { holding(.Drum, .Nothing, [CRIMSON, OCHRE, EMERALD, OCHRE, OCHRE][i]) } else if q.2 == 1 { doing(.Clap) } else { doing(.Flute) }, 12, 2) }
+    // Those who trade and those who look.
+    let trade: [(f32, f32, f32, u64); 10] = [(-10.9, 9.95, 0.2, 0), (-9.3, 11.35, 0.2, 1), (-9.9, 11.4, 0.4, 2), (10.35, 6.4, 1.57, 0), (11.5, 11.4, -2.6, 3), (-6.3, 7.4, 0.3, 4), (1.4, -7.3, 3.1, 5), (-1.6, -6.7, 3.1, 6), (9.3, -3.8, 2.2, 3), (3.4, 5.75, 3.1, 5)]
+    for i in 0..10 {
+        let q = trade[i]
+        let n = i.to_u32() + 140
+        let w = if i % 2 == 0 { s.dress(hillman(n, [EMERALD, WINE, NAVY, CRIMSON, OLIVE][i / 2], [CREAM, NAVY, WHITE, SAND, CREAM][i / 2], [CRIMSON, WHITE, COBALT, YELLOW, CORAL][i / 2])) } else { s.dress(hillwoman(n, [ROSE, COBALT, CRIMSON, EMERALD, SCARLET][i / 2], [NAVY, ORANGE, TEAL, YELLOW, WHITE][i / 2], [YELLOW, WHITE, ORANGE, ROSE, YELLOW][i / 2])) }
+        let d = if q.3 == 0 { doing(.Sell) } else if q.3 == 1 { Doing { act: .Sip, high: 0.43 } } else if q.3 == 2 { Doing { act: .Talk, high: 0.43 } } else if q.3 == 3 { doing(.Chat) } else if q.3 == 4 { Doing { act: .Sit, high: 0.05 } } else if q.3 == 5 { doing(.Folded) } else { holding(.Stand, .Flowers, ORANGE) }
+        s.stay(w, v3(q.0, 0.07, q.1), q.2, d, 12, 3)
+    }
+    let bal = s.dress(hillman(160, CORAL, NAVY, YELLOW))
+    s.stay(bal, v3(8.6, 0.07, 3.2), 0.7, holding(.Stand, .Balloons, CRIMSON), 12, 3)
+    let feeder = s.dress(hillwoman(161, WINE, YELLOW, WHITE))
+    s.stay(feeder, v3(5.1, 0.07, 0.6), 1.2, doing(.Feed), 12, 3)
+    let kidk = s.dress(child(6, CRIMSON, NAVY))
+    s.stay(kidk, v3(-9.35, 4.62, 6.9), 0.9, holding(.Stand, .Kite, SCARLET), 12, 3)
+    let guard = s.dress(hillman(163, NAVY, NAVY, RAVEN))
+    s.stay(guard, v3(3.3, 0.07, -8.2), 0.2, doing(.Stand), 12, 3)
+    // Going across the square.
+    let a = s.dress(hillwoman(31, SCARLET, EMERALD, YELLOW))
+    s.tour(a, 0.07, holding(.Stroll, .Basket, OCHRE), [go_to(-5.0, 11.2), stop_for(0.6, 9.0, 3.0, holding(.Stand, .Basket, OCHRE), 12, 3, 3), go_to(2.4, 10.3), go_to(-1.0, 9.6)])
+    let b = s.dress(hillman(33, UMBER, WHITE, CRIMSON))
+    s.tour(b, 0.07, doing(.Stroll), [go_to(9.6, 7.6), go_to(9.4, 5.2), go_to(5.2, 3.6), stop_for(5.0, -5.8, 2.9, doing(.Listen), 12, 3, 3), go_to(6.0, 3.0)])
+    let c = s.dress(trekker(2, CORAL, SAND, WHITE))
+    s.tour(c, 0.07, doing(.Stroll), [go_to(-7.2, 4.6), stop_for(-7.4, -2.4, -1.5, doing(.Spy), 12, 3, 3), go_to(-6.6, -5.0), go_to(-6.6, 4.0)])
+    let porter = s.dress(hillman(35, OLIVE, UMBER, CORAL))
+    s.tour(porter, 0.07, holding(.Stroll, .Sack, SAND), [go_to(11.0, -4.6), go_to(4.8, -6.6), go_to(-4.0, -6.9), go_to(4.8, -6.2)])
+    let driver = s.dress(hillman(36, SKYBLUE, NAVY, YELLOW))
+    s.stay(driver, v3(9.9, 0.07, 8.3), 0.6, doing(.Wave), 12, 2)
+    let driver2 = s.dress(hillman(38, CORAL, GRAPHITE, WHITE))
+    s.stay(driver2, v3(7.0, 0.07, 10.7), 0.9, doing(.Stand), 12, 3)
+    let pray = s.dress(hillwoman(40, ORANGE, CRIMSON, YELLOW))
+    s.stay(pray, v3(-6.2, 0.07, 10.3), -2.7, doing(.Folded), 12, 3)
+    let holy = s.dress(sadhu(1))
+    s.stay(holy, v3(-8.9, 0.07, 9.8), 0.7, Doing { act: .Sit, high: 0.05 }, 12, 3)
+    let kid = s.dress(child(2, YELLOW, CRIMSON))
+    s.tour(kid, 0.07, doing(.Dash), [go_to(10.6, 11.0), go_to(1.6, 11.2), go_to(1.4, 10.4), go_to(10.4, 10.4)])
+    s.rest(Doing { act: .Doves, high: 12.0, far: 1.6, dye: 5 }, v3(5.8, 0.07, 1.7), 0.0, 24, 2)
+    s.rest(Doing { act: .Doves, high: 9.0, far: 1.2, dye: 5 }, v3(4.6, 0.07, -3.6), 0.0, 24, 2)
+    s.rest(Doing { act: .Doves, high: 7.0, far: 0.9, dye: 4 }, v3(8.8, 0.07, 6.4), 0.0, 24, 2)
+    s.rest(Doing { act: .Dog, dye: CHESTNUT, gait: 0.0 }, v3(-5.4, 0.07, 5.8), 0.8, 12, 2)
+    let o = EYE.mul(-13.0)
+    for i in 0..5 { let r = f(i) * 0.7; s.glide(Doing { act: .Dove }, [o.go(RIGHT, 3.0 + r).go(UP, 11.6 + r * 0.5), o.go(RIGHT, 7.6 + r).go(UP, 12.6), o.go(RIGHT, 10.6).go(UP, 10.0 + r * 0.6), o.go(RIGHT, 5.6 + r).go(UP, 9.6)], 88 + 6 * i, 10, 8) }
+    s
+}

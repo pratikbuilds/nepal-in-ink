@@ -1,0 +1,411 @@
+/// Who is in a room, where they are and what they do. Everybody follows a track of their own, one entry for every
+/// twelfth of a second, that closes into a loop.
+namespace city
+
+/// Something done, with the few measures it needs. Heights and distances are real meters.
+@derive(Copy)
+pub struct Doing {
+    pub act: Act = .Stand
+    /// Which leg carries the weight, 1 or -1, and so which way things lean.
+    pub side: f32 = 1.0
+    /// How high the seat, the table or the thing worked on is.
+    pub high: f32 = 0.45
+    pub far: f32 = 0.0
+    pub gait: f32 = 1.0
+    pub hold: Prop = .Nothing
+    pub dye: u32 = CRIMSON
+}
+
+/// One moment to be drawn.
+@derive(Copy)
+pub struct Shot {
+    /// Which of the people of the stage, which moving part of the room (`part` 1), or which of the movers (`part` 2).
+    pub who: u32
+    pub part: u32 = 0
+    pub doing: Doing = Doing {}
+    pub t: f32 = 0.0
+    /// On the way from one thing to another: `k` of the way to `next` at `t2`.
+    pub next: Doing = Doing {}
+    pub t2: f32 = 0.0
+    pub k: f32 = 0.0
+    /// Which way they face: 0 looks along z, a quarter turn along x.
+    pub turn: f32 = 0.0
+    pub at: V3 = V3 {}
+}
+
+@derive(Copy)
+pub struct Beat { pub cel: u32, pub at: V3 }
+
+pub struct Actor {
+    pub shots: Vec<Shot>
+    pub track: Vec<Beat>
+    /// Stays in one place: drawn there once and for all, in the light of the room and behind its things.
+    pub fixed: bool
+    pub ppm: f32
+    /// Pushes it forward or back in the order of drawing, in meters toward the eye.
+    pub near: f32 = 0.0
+    /// In the air or in the water: it carries no shadow.
+    pub airy: bool = false
+    /// So small that it is either hidden or not.
+    pub mote: bool = false
+}
+
+pub struct Stage {
+    pub folk: Vec<Who>
+    pub actors: Vec<Actor>
+    pub seed: u32
+    /// Everybody keeps the same time, as an orchestra does. Otherwise each begins somewhere else in their loop.
+    pub together: bool = false
+    pub movers: Movers = Movers {}
+}
+
+pub fn Stage.new(seed: u32) -> Stage { Stage { folk: [], actors: [], seed } }
+pub fn Stage.who(mut s: Stage, body: Body, wear: Wear) -> u32 needs { std.tasks.Tasks } {
+    s.folk.push(somebody(body, wear, s.seed + s.folk.len().to_u32() * 13 + 5))
+    s.folk.len().to_u32() - 1
+}
+
+/// Finds a shot among those already planned, or plans it.
+fn plan(mut shots: Vec<Shot>, s: Shot) -> u32 {
+    for i in 0..shots.len() {
+        let o = shots[i]
+        if o.who == s.who && o.part == s.part && o.doing.same(s.doing) && o.next.same(s.next) && abs(o.t - s.t) + abs(o.t2 - s.t2) + abs(o.k - s.k) < 0.0005 && abs(o.turn - s.turn) < 0.004 && o.at.sub(s.at).len() < 0.001 { return i.to_u32() }
+    }
+    shots.push(s)
+    shots.len().to_u32() - 1
+}
+fn Doing.same(a: Doing, b: Doing) -> bool { a.act == b.act && a.hold == b.hold && a.dye == b.dye && a.side == b.side && abs(a.high - b.high) + abs(a.far - b.far) + abs(a.gait - b.gait) < 0.0001 }
+
+/// Somebody who stays where they are. The loop has `cels` drawings, each held for `hold` twelfths of a second.
+pub fn Stage.stay(mut s: Stage, who: u32, at: V3, turn: f32, doing: Doing, cels: u64, hold: u64) {
+    let shots = [Shot { who, doing, t: f(i) / f(cels), turn, at } for i in 0..cels]
+    let track: Vec<Beat> = []
+    for i in 0..cels { for q in 0..hold { track.push(Beat { cel: i.to_u32(), at }) } }
+    s.enter(shots, track)
+}
+/// The same with several things to do in turn: each with its drawings, how long each is held and how often it is repeated.
+pub fn Stage.busy(mut s: Stage, who: u32, at: V3, turn: f32, list: [(Doing, u64, u64, u64)]) {
+    let shots: Vec<Shot> = []
+    let track: Vec<Beat> = []
+    for i in 0..list.len() {
+        let a = list[i]
+        let b = list[(i + 1) % list.len()]
+        for r in 0..a.3 { for c in 0..a.1 {
+            let cel = plan(mut shots, Shot { who, doing: a.0, t: f(c) / f(a.1), turn, at })
+            for q in 0..a.2 { track.push(Beat { cel, at }) }
+        } }
+        if list.len() > 1 { for q in 1..3 {
+            let cel = plan(mut shots, Shot { who, doing: a.0, next: b.0, k: step(0.0, 1.0, f(q) / 3.0), turn, at })
+            track.push(Beat { cel, at })
+        } }
+    }
+    s.enter(shots, track)
+}
+/// Puts somebody who stays in place on the stage, a little ahead of the others.
+fn Stage.enter(mut s: Stage, move shots: Vec<Shot>, track: Vec<Beat>) {
+    let n = track.len()
+    let from: u64 = if s.together { 0 } else { hash(s.seed + s.actors.len().to_u32() * 31).to_u64() % n }
+    s.actors.push(Actor { shots, track: [track[(i + from) % n] for i in 0..n], fixed: true, ppm: 180.0 })
+}
+/// The last one on the stage does everything `n` twelfths of a second later, so that a crowd does not move as one.
+pub fn Stage.late(mut s: Stage, n: u64) {
+    let i = s.actors.len() - 1
+    let m = s.actors[i].track.len()
+    s.actors[i].track = [s.actors[i].track[(q + m - n % m) % m] for q in 0..m]
+}
+/// Somebody who dances on the spot: two leaps, then `spins` turns on the toes.
+pub fn Stage.pirouette(mut s: Stage, who: u32, at: V3, turn: f32, spins: u64) {
+    let shots: Vec<Shot> = []
+    let track: Vec<Beat> = []
+    let leap = Doing { act: .Leap }
+    let spin = Doing { act: .Twirl }
+    for r in 0..2 { for i in 0..12 { for _ in 0..2 { track.push(Beat { cel: plan(mut shots, Shot { who, doing: leap, t: f(i) / 12.0, turn, at }), at }) } } }
+    for q in 1..3 { track.push(Beat { cel: plan(mut shots, Shot { who, doing: leap, next: spin, k: f(q) / 3.0, turn, at }), at }) }
+    for r in 0..spins { for i in 0..12 { track.push(Beat { cel: plan(mut shots, Shot { who, doing: spin, t: f(i) / 12.0, turn: turn + f(i) / 12.0 * TAU, at }), at }) } }
+    for q in 1..3 { track.push(Beat { cel: plan(mut shots, Shot { who, doing: spin, next: leap, k: f(q) / 3.0, turn, at }), at }) }
+    s.enter(shots, track)
+}
+/// A moving part of the room, `ppm` dots to the meter.
+pub fn Stage.part(mut s: Stage, i: u32, at: V3, cels: u64, hold: u64, ppm: f32) {
+    let shots = [Shot { who: i, part: 1, t: f(q) / f(cels), at } for q in 0..cels]
+    let track: Vec<Beat> = []
+    for c in 0..cels { for q in 0..hold { track.push(Beat { cel: c.to_u32(), at }) } }
+    s.actors.push(Actor { shots, track, fixed: true, ppm })
+}
+
+/// Somebody on the way. They steer from place to place, put one foot before the other in step with the ground they cover,
+/// and stop here and there.
+pub struct Route { who: u32, shots: Vec<Shot>, track: Vec<Beat>, walk: Doing, at: V3, turn: f32, phase: u64, pace: f32, afoot: bool }
+
+/// The parts of a journey: going somewhere, or doing something there.
+@derive(Copy)
+pub struct Leg {
+    pub to: V3
+    pub stop: bool = false
+    pub turn: f32 = 0.0
+    pub doing: Doing = Doing {}
+    pub cels: u64 = 0
+    pub hold: u64 = 0
+    pub times: u64 = 0
+}
+pub fn go_to(x: f32, z: f32) -> Leg { Leg { to: v3(x, 0.0, z) } }
+/// Stops there, turns to face `turn` and does something, over and over.
+pub fn stop_for(x: f32, z: f32, turn: f32, doing: Doing, cels: u64, hold: u64, times: u64) -> Leg { Leg { to: v3(x, 0.0, z), stop: true, turn, doing, cels, hold, times } }
+
+/// The shorter way round from one heading to another.
+fn round_to(from: f32, to: f32) -> f32 {
+    let d = to - from
+    d - std.f32.floor(d / TAU + 0.5) * TAU
+}
+
+/// Dots to the meter for whoever is on the way. They need a little less than those who stay to be looked at.
+const AFOOT: f32 = 136.0
+/// Twelve drawings make two steps.
+const PACE: u64 = 12
+
+fn Route.push(mut r: Route, s: Shot) {
+    let cel = plan(mut r.shots, s)
+    r.track.push(Beat { cel, at: r.at })
+}
+fn Route.head(r: Route) -> V3 { v3(sin(r.turn), 0.0, cos(r.turn)) }
+
+fn Route.do(mut r: Route, leg: Leg) {
+    let still = if is_beast(r.walk.act) { Doing { gait: 0.0, ..r.walk } } else { Doing { act: .Stand, hold: r.walk.hold, dye: r.walk.dye, side: r.walk.side } }
+    let gone = v3(leg.to.x - r.at.x, 0.0, leg.to.z - r.at.z)
+    if gone.len() > r.pace * 2.0 {
+        // Off we go: the first step is a short one.
+        if !r.afoot {
+            let to = std.f32.atan2(gone.x, gone.z)
+            let d = round_to(r.turn, to)
+            let hops = (abs(d) / 0.55 + 0.99).to_u64()
+            for q in 0..hops {
+                r.turn += d / f(hops)
+                r.push(Shot { who: r.who, doing: still, next: r.walk, t2: 0.25, k: if q % 2 == 0 { 0.35 } else { 0.15 }, turn: r.turn })
+            }
+            r.phase = 3
+            r.push(Shot { who: r.who, doing: still, next: r.walk, t2: f(r.phase) / f(PACE), k: 0.6, turn: r.turn })
+            r.at = r.at.go(r.head(), r.pace * 0.6)
+            r.afoot = true
+        }
+        // Steer until the way ahead is straight.
+        for hop in 0..40 {
+            let w = v3(leg.to.x - r.at.x, 0.0, leg.to.z - r.at.z)
+            let d = round_to(r.turn, std.f32.atan2(w.x, w.z))
+            if abs(d) < 0.02 || w.len() < r.pace * 1.5 { break }
+            r.turn += min(max(d, -0.30), 0.30)
+            r.at = r.at.go(r.head(), r.pace)
+            r.phase = (r.phase + 1) % PACE
+            r.push(Shot { who: r.who, doing: r.walk, t: f(r.phase) / f(PACE), turn: r.turn })
+        }
+        let w = v3(leg.to.x - r.at.x, 0.0, leg.to.z - r.at.z)
+        let far = w.len()
+        if far > r.pace * 0.5 {
+            r.turn = r.turn + round_to(r.turn, std.f32.atan2(w.x, w.z))
+            let n = umax((far / r.pace + 0.5).to_u64(), 1)
+            let from = r.at
+            for q in 1..n + 1 {
+                r.at = from.lerp(v3(leg.to.x, r.at.y, leg.to.z), f(q) / f(n))
+                r.phase = (r.phase + 1) % PACE
+                r.push(Shot { who: r.who, doing: r.walk, t: f(r.phase) / f(PACE), turn: r.turn })
+            }
+        }
+    }
+    if leg.stop {
+        if r.afoot { r.push(Shot { who: r.who, doing: r.walk, t: f((r.phase + 1) % PACE) / f(PACE), next: still, k: 0.55, turn: r.turn }) }
+        r.afoot = false
+        let d = round_to(r.turn, leg.turn)
+        let hops = (abs(d) / 0.55 + 0.99).to_u64()
+        for q in 0..hops {
+            r.turn += d / f(hops)
+            r.push(Shot { who: r.who, doing: still, next: r.walk, t2: 0.75, k: if q % 2 == 0 { 0.30 } else { 0.10 }, turn: r.turn })
+        }
+        r.turn = leg.turn
+        for q in 1..3 { r.push(Shot { who: r.who, doing: still, next: leg.doing, k: f(q) / 3.0, turn: r.turn }) }
+        for i in 0..leg.times { for c in 0..leg.cels { for q in 0..leg.hold {
+            r.push(Shot { who: r.who, doing: leg.doing, t: f(c) / f(leg.cels), turn: r.turn })
+        } } }
+        for q in 1..3 { r.push(Shot { who: r.who, doing: leg.doing, next: still, k: f(q) / 3.0, turn: r.turn }) }
+    }
+}
+
+/// Sends somebody round the legs of a journey for ever. It ends where it began, so the last leg leads into the first.
+pub fn Stage.tour(mut s: Stage, who: u32, y: f32, walk_: Doing, legs: [Leg]) {
+    let size = if is_beast(walk_.act) { 1.0 } else { s.folk[who.to_u64()].body.tall / 1.75 }
+    let pace = stride_of(walk_, size) / f(PACE)
+    let last = legs[legs.len() - 1]
+    let r = Route { who, shots: [], track: [], walk: walk_, at: v3(last.to.x, y, last.to.z), turn: last.turn, phase: 0, pace, afoot: !last.stop }
+    // Once round to find the rhythm, and again until the feet meet at the seam.
+    for l in legs { r.do(l) }
+    for again in 0..14 {
+        r.track.clear()
+        r.shots.clear()
+        let from = r.phase
+        for l in legs { r.do(l) }
+        if last.stop || r.phase == from { break }
+        let off = (r.phase + PACE - from) % PACE
+        let n = f(r.track.len())
+        r.pace = r.pace * if off <= PACE / 2 { n / (n - f(off)) } else { n / (n + f(PACE - off)) }
+    }
+    s.actors.push(Actor { shots: r.shots, track: r.track, fixed: false, ppm: AFOOT })
+}
+/// Somebody else who goes wherever the last one on the stage goes, `gap` meters to their left (to their right if below 0),
+/// and does `stop` wherever they stop to do something.
+pub fn Stage.beside(mut s: Stage, who: u32, gap: f32, walk_: Doing, stop: Doing) {
+    let n = s.actors.len() - 1
+    let first = s.actors[n].shots[0].who
+    let act = Doing {}
+    for q in s.actors[n].shots { if q.k == 0.0 && (q.doing.act == Act.Stroll || q.doing.act == Act.Dash) { act = q.doing } }
+    // As long a stride as the other's.
+    let one = s.folk[first.to_u64()].body.tall / 1.75
+    let two = if is_beast(walk_.act) { 1.0 } else { s.folk[who.to_u64()].body.tall / 1.75 }
+    let mine = Doing { gait: stride_of(act, one) / stride_of(Doing { gait: 1.0, ..walk_ }, two), ..walk_ }
+    let shots: Vec<Shot> = []
+    let still = if is_beast(walk_.act) { Doing { gait: 0.0, ..walk_ } } else { Doing { act: .Stand, hold: walk_.hold, dye: walk_.dye, side: -1.0 } }
+    for q in s.actors[n].shots {
+        let a = if q.doing.act == act.act { mine } else if q.doing.act == Act.Stand { still } else { stop }
+        let b = if q.k == 0.0 { Doing {} } else if q.next.act == act.act { mine } else if q.next.act == Act.Stand { still } else { stop }
+        shots.push(Shot { who, doing: a, next: b, ..q })
+    }
+    let track: Vec<Beat> = []
+    for q in s.actors[n].track {
+        let turn = shots[q.cel.to_u64()].turn
+        track.push(Beat { cel: q.cel, at: q.at.add(v3(cos(turn), 0.0, -sin(turn)).mul(gap)) })
+    }
+    s.actors.push(Actor { shots, track, fixed: false, ppm: AFOOT })
+}
+
+/// Somebody who runs after the last one on the stage, `late` twelfths of a second behind.
+pub fn Stage.chase(mut s: Stage, who: u32, late: u64, run: Doing) {
+    s.beside(who, 0.0, run, run)
+    let n = s.actors.len() - 1
+    let m = s.actors[n].track.len()
+    s.actors[n].track = [s.actors[n].track[(i + m - late % m) % m] for i in 0..m]
+}
+
+/// Something that flies or swims along a closed line of points, turning as it goes. `loops` is how many times it runs through
+/// its own movement on the way round.
+pub fn Stage.glide(mut s: Stage, doing: Doing, path: [V3], beats: u64, loops: u64, cels: u64) {
+    let shots: Vec<Shot> = []
+    let track: Vec<Beat> = []
+    for i in 0..beats {
+        let t = f(i) / f(beats)
+        let at = on_ring(path, t)
+        let way = on_ring(path, t + 0.6 / f(beats)).sub(on_ring(path, t - 0.6 / f(beats)))
+        // Sixteen directions are enough.
+        let turn = std.f32.floor(std.f32.atan2(way.x, way.z) / TAU * 16.0 + 0.5) * TAU / 16.0
+        let u = t * f(loops)
+        u = std.f32.floor((u - std.f32.floor(u)) * f(cels) + 0.01) / f(cels)
+        let cel = plan(mut shots, Shot { who: 0, doing, t: u, turn })
+        track.push(Beat { cel, at })
+    }
+    s.actors.push(Actor { shots, track, fixed: false, ppm: 180.0, airy: true })
+}
+/// A flock of `n` doves on a closed line of points, one a little behind the other and none quite on the line.
+pub fn Stage.flock(mut s: Stage, ring: [V3], n: u64, beats: u64, flaps: u64) {
+    for i in 0..n {
+        let d = dice((i * 41 + n * 7 + beats).to_u32())
+        let late = 0.030 * f(i) + d.span(0.0, 0.016)
+        let aside = v3(d.sway(0.75), d.sway(0.70), d.sway(0.75))
+        let path = [on_ring(ring, f(q) / 10.0 - late).add(aside) for q in 0..10]
+        s.glide(Doing { act: .Dove }, path, beats, flaps + i % 3, 8)
+    }
+}
+/// A couple waltzing along a closed line of points, `turns` times round each other on the way. Each turn has `cels` drawings.
+pub fn Stage.waltz(mut s: Stage, man: u32, lady: u32, path: [V3], turns: u64, cels: u64) {
+    for side in 0..2 {
+        let shots: Vec<Shot> = []
+        let track: Vec<Beat> = []
+        let m: f32 = if side == 0 { 1.0 } else { -1.0 }
+        for i in 0..turns * cels {
+            let a = f(i % cels) / f(cels) * TAU
+            let u = f(i % cels) / f(cels) * 2.0
+            let c = on_ring(path, f(i) / f(turns * cels))
+            let at = c.add(v3(sin(a), 0.0, cos(a)).mul(-0.215 * m))
+            let cel = plan(mut shots, Shot { who: if side == 0 { man } else { lady }, doing: Doing { act: if side == 0 { .Lead } else { .Follow } }, t: u - std.f32.floor(u), turn: if side == 0 { a } else { a + PI } })
+            track.push(Beat { cel, at })
+        }
+        s.actors.push(Actor { shots, track, fixed: false, ppm: AFOOT })
+    }
+}
+/// Beasts that stay in one place.
+pub fn Stage.rest(mut s: Stage, doing: Doing, at: V3, turn: f32, cels: u64, hold: u64) { s.stay(0, at, turn, doing, cels, hold) }
+
+/// A point on a smooth closed line through `p`, at `t` of its way round.
+fn on_ring(p: [V3], t: f32) -> V3 {
+    let n = p.len()
+    let u = (t - std.f32.floor(t)) * f(n)
+    let i = umin(u.to_u64(), n - 1)
+    let q = u - f(i)
+    let a = p[(i + n - 1) % n]
+    let b = p[i]
+    let c = p[(i + 1) % n]
+    let d = p[(i + 2) % n]
+    let q2 = q * q
+    let q3 = q2 * q
+    a.mul(-0.5 * q3 + q2 - 0.5 * q).go(b, 1.5 * q3 - 2.5 * q2 + 1.0).go(c, -1.5 * q3 + 2.0 * q2 + 0.5 * q).go(d, 0.5 * q3 - 0.5 * q2)
+}
+
+/// Models one shot. Those who walk are drawn at the origin and carried along by the page.
+pub fn build_shot(stage: Stage, room: str, shot: Shot, mut k: Kit) needs { std.tasks.Tasks } {
+    let s = shot
+    if s.part > 0 {
+        // These were thought out for drawings of 90 dots to the meter, people for twice that.
+        let fine = k.fine
+        k.fine = fine * 2.0
+        if s.part == 1 { move_part(room, mut k, s.who.to_u64(), s.t, stage) } else { k.play(stage.movers, s.who.to_u64(), s.t) }
+        k.fine = fine
+        return
+    }
+    let spot_ = shift(s.at.x, s.at.y, s.at.z).then(turn_y(s.turn))
+    if s.doing.act == Act.Streak || s.doing.act == Act.Glint || s.doing.act == Act.Splash || s.doing.act == Act.Petal || s.doing.act == Act.Flame {
+        // Tiny things keep to the sheet, whichever way they go.
+        let fine = k.fine
+        k.fine = fine * 2.0
+        k.beast(s.doing, s.t, shift(s.at.x, s.at.y, s.at.z))
+        k.fine = fine
+        return
+    }
+    if is_beast(s.doing.act) { if s.k > 0.5 { k.beast(s.next, s.t2, spot_) } else { k.beast(s.doing, s.t, spot_) }; return }
+    let who = stage.folk[s.who.to_u64()]
+    // Whoever twirls goes once round in every loop.
+    if s.doing.act == Act.Twirl && s.k == 0.0 { s = Shot { turn: s.turn + s.t * TAU, doing: s.doing, ..s } }
+    if s.k == 0.0 { k.somebody(stage, s.who, s.doing, s.t, shift(s.at.x, s.at.y, s.at.z).then(turn_y(s.turn))); return }
+    let p = pose_of(s.doing, s.t, who.body)
+    if s.k > 0.0 { p = between(who.body, p, pose_of(s.next, s.t2, who.body), s.k) }
+    let q = k.person(who, p, shift(s.at.x, s.at.y, s.at.z).then(turn_y(s.turn)))
+    let big = who.body.tall / 1.75
+    let back = k.put(shift(s.at.x, s.at.y, s.at.z).then(turn_y(s.turn)).then(scale(big, big, big)))
+    let d = if s.k > 0.5 { s.next } else { s.doing }
+    k.prop(d, if s.k > 0.5 { s.t2 } else { s.t }, q, who)
+    k.at = back
+}
+
+/// One of the people of the stage doing something at `place`, for those who ride in or on a moving part.
+pub fn Kit.somebody(mut k: Kit, stage: Stage, i: u32, d: Doing, t: f32, place: Xf) {
+    let who = stage.folk[i.to_u64()]
+    let q = k.person(who, pose_of(d, t, who.body), place)
+    let big = who.body.tall / 1.75
+    let back = k.put(place.then(scale(big, big, big)))
+    k.prop(d, t, q, who)
+    k.at = back
+}
+
+/// Halfway between two poses. Hands travel straight from where they are to where they will be.
+fn between(b: Body, a: Pose, z: Pose, k: f32) -> Pose {
+    let u = stand_up(b, a)
+    let v = stand_up(b, z)
+    let arms: [Arm2; 2] = [Arm2 {}; 2]
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let e = u.elbow[i].sub(u.shoulder[i].lerp(u.wrist[i], 0.5)).lerp(v.elbow[i].sub(v.shoulder[i].lerp(v.wrist[i], 0.5)), k)
+        let to = u.wrist[i].lerp(v.wrist[i], k)
+        let one = if i == 0 { a.left } else { a.right }
+        let two = if i == 0 { z.left } else { z.right }
+        arms[i] = reach(to, v3(e.x * s, e.y, e.z), u.hand[i].y.lerp(v.hand[i].y, k), u.hand[i].z.lerp(v.hand[i].z, k), if k < 0.5 { one.grip } else { two.grip })
+    }
+    Pose {
+        hips: a.hips.lerp(z.hips, k), hip_turn: a.hip_turn.lerp(z.hip_turn, k), chest: a.chest.lerp(z.chest, k), head: a.head.lerp(z.head, k),
+        foot_l: a.foot_l.lerp(z.foot_l, k), foot_r: a.foot_r.lerp(z.foot_r, k), tip: a.tip.lerp(z.tip, k), out_: a.out_.lerp(z.out_, k),
+        knees: a.knees.lerp(z.knees, k), left: arms[0], right: arms[1], wind: a.wind.lerp(z.wind, k), beat: mix(a.beat, z.beat, k),
+    }
+}

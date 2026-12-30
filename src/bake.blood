@@ -1,0 +1,104 @@
+/// Draws the rooms and writes them to files.
+///
+///     bake ROOM OUT.png [dots per meter] [zoom] [beat] [side]   one room, with everybody where they are at that beat,
+///                                                      and with a side on a square sheet that many dots wide.
+///                                                      OUT.png,OUT.jpg writes both, the second small enough for a post
+///     bake sheet OUT.png [dots per meter] [zoom] [beat] all rooms on one sheet
+///     bake page FOLDER [ROOM ...]                      the rooms for the page, all of them or the ones named
+///     bake cast FOLDER ROOM ...                        the people and moving parts of those rooms
+///     bake loading FOLDER DOTS ZOOM                    what the page shows while it loads
+///     bake ink FOLDER INK.wasm                         the inking code for the page
+///     bake strip OUT.png DOTS ZOOM ROOM NUMBER [FROM] [COUNT]   what one of the people or moving parts does, drawing by drawing
+namespace city.bake
+
+fn number(s: str, other: f32) -> f32 { (std.num.parse_f32(s) ?? other) }
+fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(s)? }
+
+fn write_text(path: str, s: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(path, std.bytes.of_str(s))? }
+
+/// Writes a picture the way the file's name ends. A JPEG is as fine as it can be under five million bytes, the most X takes.
+fn keep(done: image.Image, to: str) needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    if to.ends_with(".jpg") {
+        let fine: u32 = 95
+        let bytes = image.jpeg_encode(done, fine)?
+        while bytes.len() > 4950000 && fine > 50 { fine -= 3; bytes = image.jpeg_encode(done, fine)? }
+        std.sys.Fs.write(to, bytes)?
+    } else {
+        std.sys.Fs.write(to, image.png_encode(done)?)?
+    }
+}
+
+pub fn main() fails { std.sys.IoError, image.Error } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let t0 = std.perf.now_ns()
+        let args = std.os.args()
+        let what = args[0]
+        let out = args[1]
+        let ppm = if args.len() > 2 { number(args[2], 90.0) } else { 90.0 }
+        let zoom = if args.len() > 3 { number(args[3], 1.0) } else { 1.0 }
+        if what == "sheet" {
+            let (px, w) = city.whole_sheet(ppm, zoom, 3.0, (if args.len() > 4 { number(args[4], 0.0) } else { 0.0 }).to_u64())
+            std.sys.Fs.write(out, image.png_encode(city.picture(px, w))?)?
+            say("sheet $w x ${px.len() / w}")?
+        } else if what == "page" {
+            // The list of rooms, then a file for each. They are scripts, so the page also works straight from the disk.
+            let list = "city.sheet(["
+            for p in city.places() {
+                let .Some(room) = city.make(p.name) else { continue }
+                let fr = room.frame(90.0)
+                let at = p.at()
+                list.push("\n  { name: '${p.name}', x: ${at.x * 90.0 - fr.cx}, y: ${at.y * 90.0 - fr.cy}, w: ${fr.w}, h: ${fr.h}, turn: ${(p.i + p.j) * 10.0 + city.abs(p.i - p.j)} },")
+                if args.len() > 2 { let asked = false; for a in args { if a == p.name { asked = true } }; if !asked { continue } }
+                room.ghosts = city.ghosts_of(p.name, city.crew(p.name, room))
+                let d = city.draw(room, 90.0)
+                let lines = city.fold_lines(d)
+                let small = std.compress.deflate.deflate(lines)
+                let wash = image.jpeg_encode(city.wash_picture(d.wash), 90)?
+                say("${p.name}: ${d.lines.strokes.len()} strokes, ${lines.len() / 1024} KB of lines folded to ${small.len() / 1024}, washes ${wash.len() / 1024}\n")?
+                write_text("$out/${p.name}.js", "city.room('${p.name}', ${lines.len()}, '${std.enc.base64_str(small, .Standard)}', '${std.enc.base64_str(wash, .Standard)}')\n")?
+            }
+            write_text("$out/rooms.js", "$list\n])\n")?
+        } else if what == "cast" {
+            for a in 2..args.len() {
+                let name = args[a]
+                let .Some(room) = city.make(name) else { continue }
+                let stage = city.crew(name, room)
+                if stage.actors.len() == 0 { continue }
+                let c = city.fold_cast(name, room, stage)
+                let small = std.compress.deflate.deflate(c.bytes)
+                say("$name: ${stage.actors.len()} on stage, ${c.cels} cels, ${c.beats} beats, ${c.blocks} blocks of veil, ${c.bytes.len() / 1024} KB folded to ${small.len() / 1024}, ${(std.perf.now_ns() - t0) / 1000000} ms\n")?
+                write_text("$out/$name-cast.js", "city.cast('$name', ${c.bytes.len()}, '${std.enc.base64_str(small, .Standard)}')\n")?
+            }
+        } else if what == "strip" {
+            let .Some(room) = city.make(args[4]) else { return }
+            let crew_ = city.crew(args[4], room)
+            for i in 0..crew_.actors.len() { let a = crew_.actors[i]; if a.shots[0].part == 1 { say("$i is part ${a.shots[0].who}, ")? } }
+            let (px, w, h) = city.film_strip(args[4], room, crew_, number(args[5], 0.0).to_u64(), zoom, if args.len() > 6 { number(args[6], 0.0).to_u64() } else { 0 }, if args.len() > 7 { number(args[7], 1.0).to_u64() } else { 1000 })
+            std.sys.Fs.write(out, image.png_encode(image.Image { w: w.to_u32(), h: h.to_u32(), pixels: px })?)?
+            say("$w x $h")?
+        } else if what == "loading" {
+            // The rose window the page shows while it loads, once as a sketch and once finished.
+            let .Some(room) = city.make("icon") else { return }
+            let d = city.draw(room, ppm)
+            let (thin, w) = city.sketch_sheet(d, zoom, 0)
+            let (full, _) = city.lone_sheet(d, zoom, 0)
+            std.sys.Fs.write("$out/rose-sketch.jpg", image.jpeg_encode(city.picture(thin, w), 76)?)?
+            std.sys.Fs.write("$out/rose.jpg", image.jpeg_encode(city.picture(full, w), 80)?)?
+            say("$w x $w")?
+        } else if what == "ink" {
+            // The compiled Blood code for the page, wrapped the same way.
+            let code = std.sys.Fs.read(args[2])?
+            write_text("$out/ink.js", "city.ink('${std.enc.base64_str(code, .Standard)}')\n")?
+        } else {
+            let .Some(room) = city.make(what) else { say("no room called $what\n")?; return }
+            city.people_in(what, mut room, (if args.len() > 4 { number(args[4], 0.0) } else { 0.0 }).to_u64(), ppm)
+            let tris = room.kit.tris.len()
+            let d = city.draw(room, ppm)
+            let (px, w) = city.lone_sheet(d, zoom, if args.len() > 5 { number(args[5], 0.0).to_u64() } else { 0 })
+            let done = city.picture(px, w)
+            for to in out.split(",") { keep(done, to)? }
+            say("$w x ${px.len() / w}, tris $tris strokes ${d.lines.strokes.len()} dabs ${d.lines.dabs.len()}")?
+        }
+        say(", ${(std.perf.now_ns() - t0) / 1000000} ms\n")?
+    }
+}

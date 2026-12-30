@@ -1,0 +1,244 @@
+/// Cloth and feathers: sheets that fall in folds, with borders and embroidery that follow every bend.
+namespace city
+
+/// A smooth curve through a few points, read off at `x`.
+pub fn through(p: [V2], x: f32) -> f32 {
+    let n = p.len()
+    if x <= p[0].x { return p[0].y }
+    if x >= p[n - 1].x { return p[n - 1].y }
+    let i: u64 = 0
+    while x > p[i + 1].x { i += 1 }
+    let a = p[i]
+    let b = p[i + 1]
+    let h = b.x - a.x
+    let d = (b.y - a.y) / h
+    let before = if i > 0 { (a.y - p[i - 1].y) / (a.x - p[i - 1].x) } else { d }
+    let after = if i + 2 < n { (p[i + 2].y - b.y) / (p[i + 2].x - b.x) } else { d }
+    // Level off where the curve turns back, so it never overshoots.
+    let m0 = if before * d <= 0.0 { 0.0 } else { (before + d) * 0.5 }
+    let m1 = if after * d <= 0.0 { 0.0 } else { (after + d) * 0.5 }
+    let t = (x - a.x) / h
+    let t2 = t * t
+    let t3 = t2 * t
+    a.y * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * h * (t3 - 2.0 * t2 + t) + b.y * (3.0 * t2 - 2.0 * t3) + m1 * h * (t3 - t2)
+}
+pub fn power(t: f32, p: f32) -> f32 { std.f32.pow(max(t, 0.0), p) }
+
+/// Folds side by side: broad rounded backs with narrow valleys between, no two alike. `s` counts folds.
+pub fn pleat(s: f32, seed: u32) -> f32 {
+    let c = std.f32.floor(s)
+    let t = s - c
+    let h = hash2(cell(c), seed)
+    let top = 0.5 + 0.17 * sway(hash(h + 9))
+    let q = if t < top { t / top * 0.5 } else { 0.5 + (t - top) / (1.0 - top) * 0.5 }
+    power(sin(PI * q), 0.85) * (0.52 + 0.80 * unit(h))
+}
+
+/// A sheet whose look may change from place to place, as at a border: `paint` answers with a look and a dye.
+/// Where the reverse shows it takes the look `lining` instead, unless that is 0; `turn` is 1 or -1 and says which side is which.
+pub fn Kit.cloth(mut k: Kit, nu: u64, nv: u64, turn: f32, lining: u32, paint: (f32, f32) -> (u32, u32), at: (f32, f32) -> V3) {
+    let look = k.look
+    let dye = k.dye
+    let _ = k.fresh()
+    let w = nu + 1
+    let pts = Vec.with_capacity<V3>(w * (nv + 1))
+    for j in 0..nv + 1 { for i in 0..w { pts.push(at(f(i) / f(nu), f(j) / f(nv))) } }
+    let nor = Vec.with_capacity<V3>(w * (nv + 1))
+    let us = Vec.with_capacity<V2>(w * (nv + 1))
+    for j in 0..nv + 1 {
+        let run: f32 = 0.0
+        for i in 0..w {
+            let i0 = if i > 0 { i - 1 } else { i }
+            let i1 = if i < nu { i + 1 } else { i }
+            let j0 = if j > 0 { j - 1 } else { j }
+            let j1 = if j < nv { j + 1 } else { j }
+            nor.push(pts[j * w + i1].sub(pts[j * w + i0]).cross(pts[j1 * w + i].sub(pts[j0 * w + i])).norm())
+            if i > 0 { run += pts[j * w + i].sub(pts[j * w + i - 1]).len() }
+            let rise = if j > 0 { us[(j - 1) * w + i].y + pts[j * w + i].sub(pts[(j - 1) * w + i]).len() } else { 0.0 }
+            us.push(v2(run, rise))
+        }
+    }
+    for j in 0..nv { for i in 0..nu {
+        let c = paint((f(i) + 0.5) / f(nu), (f(j) + 0.5) / f(nv))
+        k.look = c.0
+        k.dye = c.1
+        let a = j * w + i
+        let b = a + 1
+        let e = a + w
+        let g = e + 1
+        if lining > 0 && c.0 != GILT {
+            let n = pts[g].sub(pts[a]).cross(pts[e].sub(pts[b]))
+            if k.at.normal(n).dot(EYE) * turn > 0.0 { k.look = lining; k.dye = 0 }
+        }
+        k.tri(pts[a], pts[b], pts[g], nor[a], nor[b], nor[g], us[a], us[b], us[g])
+        k.tri(pts[a], pts[g], pts[e], nor[a], nor[g], nor[e], us[a], us[g], us[e])
+    } }
+    k.look = look
+    k.dye = dye
+}
+
+/// A bent skin that carries its own grain: `grain` says how far along and up the boards a point lies.
+/// Places where the skin folds onto itself, as above a rail, are left out.
+pub fn Kit.skin(mut k: Kit, nu: u64, nv: u64, paint: (f32, f32) -> (u32, u32), grain: (f32, f32) -> V2, at: (f32, f32) -> V3) {
+    let look = k.look
+    let dye = k.dye
+    let _ = k.fresh()
+    let w = nu + 1
+    let pts = Vec.with_capacity<V3>(w * (nv + 1))
+    for j in 0..nv + 1 { for i in 0..w { pts.push(at(f(i) / f(nu), f(j) / f(nv))) } }
+    let nor = Vec.with_capacity<V3>(w * (nv + 1))
+    for j in 0..nv + 1 { for i in 0..w {
+        let i0 = if i > 0 { i - 1 } else { i }
+        let i1 = if i < nu { i + 1 } else { i }
+        let j0 = if j > 0 { j - 1 } else { 0 }
+        let j1 = if j > 0 { j } else { 1 }
+        nor.push(pts[j * w + i1].sub(pts[j * w + i0]).cross(pts[j1 * w + i].sub(pts[j0 * w + i])).norm())
+    } }
+    for j in 0..nv { for i in 0..nu {
+        let a = j * w + i
+        let b = a + 1
+        let e = a + w
+        let g = e + 1
+        let u0 = f(i) / f(nu)
+        let u1 = f(i + 1) / f(nu)
+        let v0 = f(j) / f(nv)
+        let v1 = f(j + 1) / f(nv)
+        let c = paint((u0 + u1) * 0.5, (v0 + v1) * 0.5)
+        k.look = c.0
+        k.dye = c.1
+        let ga = grain(u0, v0)
+        let gb = grain(u1, v0)
+        let gg = grain(u1, v1)
+        let ge = grain(u0, v1)
+        if pts[b].sub(pts[a]).cross(pts[g].sub(pts[a])).len() > 0.00001 { k.tri(pts[a], pts[b], pts[g], nor[a], nor[b], nor[g], ga, gb, gg) }
+        if pts[g].sub(pts[a]).cross(pts[e].sub(pts[a])).len() > 0.00001 { k.tri(pts[a], pts[g], pts[e], nor[a], nor[g], nor[e], ga, gg, ge) }
+    } }
+    k.look = look
+    k.dye = dye
+}
+
+/// Where a place on a sheet is and which way it faces: `z` toward `seen`, `x` along `u`.
+pub fn seat_on(at: (f32, f32) -> V3, u: f32, v: f32, seen: V3, out_: f32) -> Xf {
+    let p = at(u, v)
+    let a = at(u + 0.002, v).sub(at(u - 0.002, v))
+    let b = at(u, v + 0.002).sub(at(u, v - 0.002))
+    let n = a.cross(b).norm()
+    if n.dot(seen) < 0.0 { n = n.mul(-1.0) }
+    let x = a.norm()
+    Xf { o: p.go(n, out_), x, y: n.cross(x), z: n }
+}
+
+/// One feather. Its barbs slant from the shaft, its tip draws to a soft point; `face_` is the side it shows.
+/// `tips` colors the end, and the band before it, or leaves them plain at 0.
+pub fn Kit.quill(mut k: Kit, root: V3, way: V3, face_: V3, long: f32, wide: f32, bow: V3, sharp: f32, tips: (u32, u32), shaft: f32) {
+    let _ = k.fresh()
+    let own = k.dye
+    let nv = umax(9, umin((long * 11.0).to_u64(), 34))
+    let nu: u64 = 6
+    let y = way.norm()
+    let z = face_.go(y, -face_.dot(y)).norm()
+    let x = y.cross(z)
+    let e = max(1.0 - wide * 2.3 / long, 0.42)
+    let pts: Vec<V3> = []
+    let nor: Vec<V3> = []
+    let us: Vec<V2> = []
+    for j in 0..nv + 1 {
+        // Every row of the mesh is one barb: it leaves the shaft and slants toward the tip.
+        let barb = long * (1.0 - power(1.0 - f(j) / f(nv), 1.30))
+        for i in 0..nu + 1 {
+            let s = f(i) / f(nu) * 2.0 - 1.0
+            let t = min((barb + abs(s) * wide * 1.05) / long, 1.0)
+            let w = wide * (0.46 + 0.54 * step(0.0, 0.30, t)) * if t > e { power(cos((t - e) / (1.0 - e) * PI * 0.5), sharp) } else { 1.0 }
+            pts.push(root.go(y, long * t).go(bow, long * t * t).go(x, w * s).go(z, wide * 0.17 * (1.0 - s * s)))
+            nor.push(z.go(x, s * 0.42).go(y, 0.10 * t).norm())
+            us.push(v2(w * s, barb))
+        }
+    }
+    let n = nu + 1
+    for j in 0..nv {
+        let g = (us[j * n].y + us[j * n + n].y) * 0.5 / long
+        k.dye = if g > 0.80 && tips.0 > 0 { tips.0 } else if g > 0.72 && tips.1 > 0 { tips.1 } else { own }
+        for i in 0..nu {
+            let a = j * n + i
+            let b = a + 1
+            let c = a + n
+            let d = c + 1
+            k.tri(pts[a], pts[b], pts[d], nor[a], nor[b], nor[d], us[a], us[b], us[d])
+            k.tri(pts[a], pts[d], pts[c], nor[a], nor[d], nor[c], us[a], us[d], us[c])
+        }
+    }
+    k.dye = own
+    if shaft > 0.0 {
+        let line: Vec<V3> = []
+        for j in 0..9 {
+            let t = 0.04 + f(j) / 8.0 * 0.88
+            line.push(root.go(y, long * t).go(bow, long * t * t).go(z, wide * 0.18 + 0.004))
+        }
+        k.mark(line, shaft, 11)
+    }
+}
+
+/// A great open wing. `bones` runs along the leading edge from shoulder to tip. `turns` gives each feather's angle on the
+/// way, 0 hanging straight down and PI/2 pointing straight out; `sizes` its length. Six rows, then small down over the arm.
+pub fn Kit.open_wing(mut k: Kit, bones: [V3], face_: V3, turns: [V2], sizes: [V2], arm: V2, tips: (u32, u32), seed: u32) {
+    let d = dice(seed)
+    let edge = curve(bones, 14)
+    let last = edge.len() - 1
+    let look = k.look
+    let run: Vec<f32> = [0.0]
+    for i in 1..last + 1 { run.push(run[i - 1] + edge[i].sub(edge[i - 1]).len()) }
+    let total = run[last]
+    let z = face_.norm()
+    let up = v3(0.0, 1.0, 0.0).go(z, -z.y).norm()
+    let out_ = up.cross(z)
+    let side: f32 = if edge[last].sub(edge[0]).dot(out_) > 0.0 { 1.0 } else { -1.0 }
+    // Feathers, share of the full length, half width, lift, sharpness.
+    let rows: Vec<(u64, f32, f32, f32, f32)> = [
+        (36, 1.0, 0.176, 0.0, 0.80), (35, 0.545, 0.158, 0.075, 0.66), (36, 0.375, 0.136, 0.135, 0.60),
+        (38, 0.265, 0.112, 0.185, 0.56), (42, 0.182, 0.090, 0.225, 0.52), (48, 0.122, 0.072, 0.258, 0.50)]
+    for r in 0..rows.len() {
+        let row = rows[r]
+        for i in 0..row.0 {
+            let s = 0.015 + 0.985 * (f(i) + if r % 2 == 1 { 0.5 } else { 0.0 }) / (f(row.0) - 0.5)
+            if s > 1.0 { continue }
+            let at = s * total
+            let j: u64 = 0
+            while j + 1 < last && run[j + 1] < at { j += 1 }
+            let p = edge[j].lerp(edge[j + 1], (at - run[j]) / max(run[j + 1] - run[j], 0.0001))
+            let a = through(turns, s) + d.sway(0.022)
+            let way = up.mul(-cos(a)).go(out_, side * sin(a))
+            let l = through(sizes, s) * row.1 * d.span(0.955, 1.045)
+            let across = way.cross(z)
+            let face2 = z.go(across, -0.13 * side)
+            let bow = way.cross(z).mul(-side * 0.055).go(z, 0.075 * row.1)
+            k.look = if r < 3 { PLUME } else { DOWN }
+            k.quill(p.go(way, -0.05).go(z, row.3 * mix(1.0, 0.34, s) - 0.10 * mix(1.0, 0.5, s) + 0.012 * f(i % 2)), way, face2, l, row.2 * d.span(0.95, 1.05) * mix(0.86, 1.0, step(0.0, 0.25, s)), bow, row.4,
+                if r < 2 { tips } else { (0, 0) }, if r == 0 { 1.9 } else if r < 4 { 1.35 } else { 0.0 })
+        }
+    }
+    // The arm itself, clad in down.
+    k.look = DOWN
+    k.tube(edge, [mix(arm.x, arm.y, run[i] / total) for i in 0..last + 1], 12)
+    let n = (total / 0.072).to_u64()
+    for q in 0..6 {
+        let beta = 1.62 - 0.40 * f(q)
+        for i in 0..n {
+            let s = (f(i) + 0.5 * f(q % 2) + d.sway(0.2)) / f(n)
+            if s < 0.0 || s > 1.0 { continue }
+            let at = s * total
+            let j: u64 = 0
+            while j + 1 < last && run[j + 1] < at { j += 1 }
+            let p = edge[j].lerp(edge[j + 1], (at - run[j]) / max(run[j + 1] - run[j], 0.0001))
+            let t = edge[j + 1].sub(edge[j]).norm()
+            let a = through(turns, s)
+            let way = up.mul(-cos(a)).go(out_, side * sin(a))
+            let lead = t.cross(z).norm()
+            if lead.dot(way) > 0.0 { lead = lead.mul(-1.0) }
+            let rad = mix(arm.x, arm.y, s)
+            let o = lead.mul(cos(beta)).go(z, sin(beta))
+            let down = lead.mul(-sin(beta)).go(z, cos(beta)).go(t, 0.85).norm()
+            k.quill(p.go(o, rad * 0.97).go(down, -0.05), down.go(o, 0.10), o, d.span(0.19, 0.25), d.span(0.050, 0.062), o.mul(-0.12), 0.52, (0, 0), 0.0)
+        }
+    }
+    k.look = look
+}

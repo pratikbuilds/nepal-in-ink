@@ -1,0 +1,147 @@
+/// People, the bones: a skeleton that takes poses. Everything is measured on somebody 1.75 m tall, standing at the
+/// origin and looking along +z, with the left hand at +x; others are the same, scaled. The body is 7.5 heads high.
+namespace city
+
+/// An arm. Either it hangs from the shoulder at some angles, or the hand goes to a place.
+@derive(Copy)
+pub struct Arm2 {
+    pub free: bool = true
+    /// Forward, out to the side, and how far the elbow is bent. Radians.
+    pub swing: f32 = 0.0
+    pub wide: f32 = 0.10
+    pub bend: f32 = 0.20
+    /// Where the wrist goes and which way the elbow points.
+    pub to: V3 = V3 {}
+    pub elbow: V3 = V3 { x: 0.0, y: -0.6, z: -0.8 }
+    /// Which way the fingers point and the palm looks. Left at nothing, they follow the arm.
+    pub along: V3 = V3 {}
+    pub palm: V3 = V3 {}
+    /// 0 loose, 1 closed round something, 2 held flat.
+    pub grip: u32 = 0
+}
+
+/// What a body is doing at one moment. Side 0 is the left, at +x.
+@derive(Copy)
+pub struct Pose {
+    /// How far the hips have moved from where they are in standing.
+    pub hips: V3 = V3 {}
+    /// Turning, leaning forward and tipping sideways: of the hips, of the chest on them, of the head on the chest.
+    pub hip_turn: V3 = V3 {}
+    pub chest: V3 = V3 {}
+    pub head: V3 = V3 {}
+    /// Where the ankles are, how far the toes point up, and how far the feet turn out.
+    pub foot_l: V3 = V3 { x: 0.085, y: 0.085, z: -0.02 }
+    pub foot_r: V3 = V3 { x: -0.085, y: 0.085, z: -0.02 }
+    pub tip: V2 = V2 {}
+    pub out_: V2 = V2 { x: 0.18, y: 0.18 }
+    /// Which way the knees bend.
+    pub knees: V3 = V3 { z: 1.0 }
+    pub left: Arm2 = Arm2 {}
+    pub right: Arm2 = Arm2 {}
+    /// Which way cloth is blown or left behind, in meters at the hem, and a running number for its ripples.
+    pub wind: V3 = V3 {}
+    pub beat: f32 = 0.0
+}
+
+/// A hand that goes to a place.
+pub fn reach(to: V3, elbow: V3, along: V3, palm: V3, grip: u32) -> Arm2 { Arm2 { free: false, to, elbow, along, palm, grip } }
+/// An arm that hangs or swings.
+pub fn hang(swing: f32, wide: f32, bend: f32) -> Arm2 { Arm2 { swing, wide, bend } }
+
+/// How a body is made.
+@derive(Copy)
+pub struct Body {
+    pub tall: f32 = 1.75
+    pub woman: bool = false
+    /// 0.9 thin, 1 as most, 1.35 stout.
+    pub girth: f32 = 1.0
+    /// 0 a small child, 1 grown up. Children have shorter legs and larger heads for their height.
+    pub grown: f32 = 1.0
+}
+pub fn Body.leg(b: Body) -> f32 { mix(0.90, 1.0, b.grown) }
+/// Height of the middle of the head's sphere of bone above the neck, and the size of a head.
+pub fn Body.head_size(b: Body) -> f32 { mix(0.300, 0.246, b.grown) * if b.woman { 0.97 } else { 1.0 } }
+pub fn Body.shoulder(b: Body) -> f32 { mix(0.90, 1.0, b.grown) * if b.woman { 0.146 } else { 0.170 * mix(1.0, b.girth, 0.3) } }
+
+/// Every joint of a posed body, in its own directions.
+pub struct Bones {
+    pub hips: Xf
+    pub chest: Xf
+    pub head: Xf
+    pub neck: V3
+    pub shoulder: [V3; 2]
+    pub elbow: [V3; 2]
+    pub wrist: [V3; 2]
+    pub hand: [Xf; 2]
+    pub hip: [V3; 2]
+    pub knee: [V3; 2]
+    pub ankle: [V3; 2]
+    pub foot: [Xf; 2]
+}
+
+pub fn tilt(v: V3) -> Xf { turn_y(v.x).then(turn_x(v.y)).then(turn_z(v.z)) }
+
+/// The joint in the middle of a limb from `a` that wants to end at `b` and bends toward `way`, and where it really ends.
+fn hinge(a: V3, b: V3, l1: f32, l2: f32, way: V3) -> (V3, V3) {
+    let d = b.sub(a)
+    let far = max(d.len(), 0.0001)
+    let dir = d.mul(1.0 / far)
+    let r = min(max(far, abs(l1 - l2) + 0.02), (l1 + l2) * 0.998)
+    let q = (l1 * l1 - l2 * l2 + r * r) / (2.0 * r)
+    let side = way.go(dir, -way.dot(dir)).norm()
+    (a.go(dir, q).go(side, sqrt(l1 * l1 - q * q)), a.go(dir, r))
+}
+
+pub const UPPER_ARM: f32 = 0.285
+pub const FOREARM: f32 = 0.245
+const THIGH: f32 = 0.445
+const SHIN: f32 = 0.415
+/// Height of the hips in standing, and of the waist above them.
+pub const HIPS: f32 = 0.95
+pub const WAIST: f32 = 0.13
+
+pub fn stand_up(b: Body, p: Pose) -> Bones {
+    let leg = b.leg()
+    let hips = shift(p.hips.x, HIPS * leg + p.hips.y, p.hips.z).then(tilt(p.hip_turn))
+    let chest = hips.then(shift(0.0, WAIST, 0.0)).then(tilt(p.chest)).then(shift(0.0, -WAIST, 0.0))
+    let neck = chest.point(v3(0.0, 0.515, -0.012))
+    let size = b.head_size()
+    let head = chest.then(shift(0.0, 0.535, -0.005)).then(tilt(p.head)).then(shift(0.0, size * 0.50 + 0.012, size * 0.05))
+    let shoulder: [V3; 2] = [V3 {}; 2]
+    let elbow: [V3; 2] = [V3 {}; 2]
+    let wrist: [V3; 2] = [V3 {}; 2]
+    let hand: [Xf; 2] = [Xf {}; 2]
+    let hip: [V3; 2] = [V3 {}; 2]
+    let knee: [V3; 2] = [V3 {}; 2]
+    let ankle: [V3; 2] = [V3 {}; 2]
+    let foot: [Xf; 2] = [Xf {}; 2]
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let arm = if i == 0 { p.left } else { p.right }
+        shoulder[i] = chest.point(v3(b.shoulder() * s, 0.418, -0.008))
+        if arm.free {
+            let down = chest.dir(v3(sin(arm.wide) * s, -cos(arm.wide) * cos(arm.swing), cos(arm.wide) * sin(arm.swing))).norm()
+            elbow[i] = shoulder[i].go(down, UPPER_ARM)
+            // The forearm folds forward, and a little across the body.
+            let fore = chest.dir(v3(-0.22 * s, 0.0, 1.0))
+            fore = fore.go(down, -fore.dot(down)).norm()
+            wrist[i] = elbow[i].go(down, FOREARM * cos(arm.bend)).go(fore, FOREARM * sin(arm.bend))
+        } else {
+            let got = hinge(shoulder[i], arm.to, UPPER_ARM, FOREARM, v3(arm.elbow.x * s, arm.elbow.y, arm.elbow.z))
+            elbow[i] = got.0
+            wrist[i] = got.1
+        }
+        let along = if arm.along.dot(arm.along) > 0.01 { arm.along.norm() } else { wrist[i].sub(elbow[i]).norm() }
+        let palm = if arm.palm.dot(arm.palm) > 0.01 { arm.palm } else { chest.dir(v3(-s, 0.0, -0.35)) }
+        hand[i] = bone(wrist[i], wrist[i].add(along), palm, -s)
+        hip[i] = hips.point(v3(0.088 * s, -0.02, 0.0))
+        let at = if i == 0 { p.foot_l } else { p.foot_r }
+        let got = hinge(hip[i], v3(at.x, at.y, at.z), THIGH * leg, SHIN * leg, v3(p.knees.x * s, p.knees.y, p.knees.z))
+        knee[i] = got.0
+        ankle[i] = got.1
+        let tip = if i == 0 { p.tip.x } else { p.tip.y }
+        let turn = if i == 0 { p.out_.x } else { -p.out_.y }
+        foot[i] = Xf { o: got.1, ..turn_y(p.hip_turn.x * 0.5 + turn).then(turn_x(-tip)) }
+    }
+    Bones { hips, chest, head, neck, shoulder, elbow, wrist, hand, hip, knee, ankle, foot }
+}

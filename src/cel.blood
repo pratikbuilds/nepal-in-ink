@@ -1,0 +1,413 @@
+/// Moving drawings: a small picture of somebody or something at one moment, cut out along its outline, as film cartoons
+/// were made. The page lays them over the finished room, twelve a second.
+namespace city
+
+pub struct Cel {
+    /// Size in dots, and where its corner lies from the foot of the thing it shows.
+    pub w: u64
+    pub h: u64
+    pub ox: f32
+    pub oy: f32
+    /// Dots to the meter.
+    pub ppm: f32
+    /// The strokes, one after the other, folded as in pack.blood.
+    pub lines: Vec<u8>
+    /// What the brush covers, in cells of `cell` dots: runs of a count and a color, 0 for nothing.
+    pub cell: u64
+    pub cw: u64
+    pub ch: u64
+    pub cover: Vec<u8>
+    /// Red, green and blue of color 1 and on.
+    pub paints: Vec<u8>
+    /// Which cells are covered, for working out what hides it.
+    pub there: Vec<bool>
+}
+
+/// Where things lie on the sheet, in meters: left, top, right, bottom.
+fn extent(tris: [Tri], dots: [V3], anchor: V3) -> (f32, f32, f32, f32) {
+    let e = (1.0e9f32, 1.0e9f32, -1.0e9f32, -1.0e9f32)
+    for t in tris { for p in [t.a, t.b, t.c] { e = widen(e, p.sub(anchor)) } }
+    for p in dots { e = widen(e, p.sub(anchor)) }
+    if e.0 > e.2 { return (0.0, 0.0, 0.0, 0.0) }
+    e
+}
+@inline
+fn widen(e: (f32, f32, f32, f32), q: V3) -> (f32, f32, f32, f32) {
+    let x = q.dot(RIGHT)
+    let y = -q.dot(UP)
+    (min(e.0, x), min(e.1, y), max(e.2, x), max(e.3, y))
+}
+
+/// The depth of the room wherever nothing of a cel lies in front of it, so that loose lines vanish behind things too.
+fn beyond(sc: Scene, spots: [Spot], fr: Frame) -> Vec<Spot> needs { std.tasks.Tasks } {
+    let out = Vec.with_capacity<Spot>(spots.len())
+    for s in spots { out.push(s) }
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 8, { b, mut rows =>
+        for i in 0..rows.len() {
+            if rows[i].deep >= 0.0 { continue }
+            let hit = sc.all.meet(fr.world(f(i % fr.w) + 0.5, f(b * 8 + i / fr.w) + 0.5), EYE, 0.0, 400.0)
+            if hit.t >= 0.0 { rows[i] = Spot { deep: hit.t, ..rows[i] } }
+        }
+    })
+    out
+}
+
+/// A frame just large enough, whose dots fall on the dots of the room.
+fn frame_for(e: (f32, f32, f32, f32), anchor: V3, ppm: f32, step_: f32) -> (Frame, f32, f32) {
+    let margin: f32 = 6.0
+    let ox = std.f32.floor((e.0 * ppm - margin) / step_) * step_
+    let oy = std.f32.floor((e.1 * ppm - margin) / step_) * step_
+    let w = (std.f32.floor((e.2 * ppm + margin - ox) / step_ + 1.0) * step_).to_u64()
+    let h = (std.f32.floor((e.3 * ppm + margin - oy) / step_ + 1.0) * step_).to_u64()
+    (Frame { w, h, ppm, cx: -ox - anchor.dot(RIGHT) * ppm, cy: -oy + anchor.dot(UP) * ppm }, ox, oy)
+}
+
+/// Keeps the strokes that lie on the thing itself, and lifts the pen where the room comes before it.
+fn trim(d: Drawing, cover: [u8], fr: Frame) -> Drawing {
+    let out = Drawing.new()
+    let run: Vec<Dab> = []
+    for s in d.strokes {
+        run.clear()
+        for i in s.from.to_u64()..(s.from + s.count).to_u64() {
+            let q = d.dabs[i]
+            let x = umin(max(q.x, 0.0).to_u64(), fr.w - 1)
+            let y = umin(max(q.y, 0.0).to_u64(), fr.h - 1)
+            if cover[y * fr.w + x] == 2 {
+                if run.len() >= 2 { out.stroke(run, s.ink, s.strong, s.when) }
+                run.clear()
+            } else { run.push(q) }
+        }
+        if run.len() >= 2 { out.stroke(run, s.ink, s.strong, s.when) }
+    }
+    out
+}
+
+/// Pen positions in a cel are kept to a quarter of a dot, widths to an eighth.
+pub const CEL_FINE: f32 = 4.0
+pub const CEL_WIDE: f32 = 8.0
+
+/// Leaves out every point of a stroke that the ones around it already imply.
+fn lean(dabs: [Dab], s: Stroke, mut out: Vec<Dab>) {
+    out.clear()
+    let from = s.from.to_u64()
+    let n = s.count.to_u64()
+    let keep = Vec.filled<bool>(n, false)
+    keep[0] = true
+    keep[n - 1] = true
+    let todo: Vec<(u64, u64)> = [(0, n - 1)]
+    while (try todo.pop()).ok() is .Some(q) {
+        if q.1 < q.0 + 2 { continue }
+        let a = dabs[from + q.0]
+        let z = dabs[from + q.1]
+        let run = v2(z.x - a.x, z.y - a.y)
+        let l2 = max(run.dot(run), 0.0001)
+        let worst: f32 = 1.0
+        let pick: u64 = 0
+        for i in q.0 + 1..q.1 {
+            let c = dabs[from + i]
+            let t = sat(((c.x - a.x) * run.x + (c.y - a.y) * run.y) / l2)
+            let off = v2(a.x + run.x * t - c.x, a.y + run.y * t - c.y).len() / 0.30 + abs(mix(a.w, z.w, t) - c.w) / 0.45
+            if off > worst { worst = off; pick = i }
+        }
+        if pick > 0 { keep[pick] = true; todo.push((q.0, pick)); todo.push((pick, q.1)) }
+    }
+    for i in 0..n { if keep[i] { out.push(dabs[from + i]) } }
+}
+
+/// All strokes of a cel, like things together: how many points, which ink, how strong; where each begins, counted from
+/// where the last one did; then the steps of the pen and its widths.
+fn fold_all(d: Drawing) -> Vec<u8> {
+    let counts: Vec<u8> = []
+    let inks: Vec<u8> = []
+    let strongs: Vec<u8> = []
+    let low: Vec<u8> = []
+    let high: Vec<u8> = []
+    let sx: Vec<u8> = []
+    let sy: Vec<u8> = []
+    let ws: Vec<u8> = []
+    let px: i64 = 0
+    let py: i64 = 0
+    let some: Vec<Dab> = []
+    for s in d.strokes {
+        lean(d.dabs, s, mut some)
+        let long: f32 = 0.0
+        for i in 1..some.len() { long += v2(some[i].x - some[i - 1].x, some[i].y - some[i - 1].y).len() }
+        if long < 1.6 { continue }
+        let xs: Vec<i64> = []
+        let ys: Vec<i64> = []
+        let wides: Vec<i64> = []
+        for q in some {
+            let x = ((q.x + EDGE) * CEL_FINE + 0.5).to_i64()
+            let y = ((q.y + EDGE) * CEL_FINE + 0.5).to_i64()
+            let w = min(q.w * CEL_WIDE + 0.5, 255.0).to_i64()
+            if xs.len() > 0 {
+                let n = xs.len() - 1
+                let ax = xs[n]
+                let ay = ys[n]
+                let aw = wides[n]
+                let far = std.num.max(std.num.max(x - ax, ax - x), std.num.max(y - ay, ay - y))
+                let hops = (far + 126) / 127
+                for h in 1..hops { xs.push(ax + (x - ax) * h / hops); ys.push(ay + (y - ay) * h / hops); wides.push(aw + (w - aw) * h / hops) }
+            }
+            xs.push(x)
+            ys.push(y)
+            wides.push(w)
+        }
+        let at: u64 = 0
+        while at + 1 < xs.len() {
+            let n = umin(xs.len() - at, 255)
+            counts.push(n.to_u8())
+            inks.push(s.ink.to_u8())
+            strongs.push(((s.strong * 16.0 + 0.5).to_u64()).to_u8())
+            let dx = (xs[at] - px + 32768).to_u64()
+            let dy = (ys[at] - py + 32768).to_u64()
+            low.push((dx & 255).to_u8())
+            low.push((dy & 255).to_u8())
+            high.push((dx >> 8).to_u8())
+            high.push((dy >> 8).to_u8())
+            px = xs[at]
+            py = ys[at]
+            ws.push(wides[at].to_u8())
+            for i in 1..n {
+                sx.push((xs[at + i] - xs[at + i - 1] + 128).to_u8())
+                sy.push((ys[at + i] - ys[at + i - 1] + 128).to_u8())
+                ws.push(wides[at + i].to_u8())
+            }
+            at += n - 1
+        }
+    }
+    let out: Vec<u8> = []
+    put16(mut out, counts.len())
+    put16(mut out, sx.len())
+    for part in [counts, inks, strongs, low, high, sx, sy, ws] { for q in part { out.push(q) } }
+    out
+}
+
+/// Opens strokes folded by `fold_all`.
+pub fn open_all(b: [u8]) -> Drawing {
+    let d = Drawing.new()
+    let n = get16(b, 0)
+    let m = get16(b, 2)
+    let ink = 4 + n
+    let strong = ink + n
+    let low = strong + n
+    let high = low + n * 2
+    let sx = high + n * 2
+    let sy = sx + m
+    let ws = sy + m
+    let x: i64 = 0
+    let y: i64 = 0
+    let step_: u64 = 0
+    let wide: u64 = 0
+    for i in 0..n {
+        x += (b[low + i * 2].to_u64() | (b[high + i * 2].to_u64() << 8)).to_i64() - 32768
+        y += (b[low + i * 2 + 1].to_u64() | (b[high + i * 2 + 1].to_u64() << 8)).to_i64() - 32768
+        let from = d.dabs.len().to_u32()
+        let ax = x
+        let ay = y
+        let count = b[4 + i].to_u64()
+        for q in 0..count {
+            if q > 0 {
+                ax += b[sx + step_].to_i64() - 128
+                ay += b[sy + step_].to_i64() - 128
+                step_ += 1
+            }
+            d.dabs.push(Dab { x: ax.to_f32() / CEL_FINE - EDGE, y: ay.to_f32() / CEL_FINE - EDGE, w: b[ws + wide].to_f32() / CEL_WIDE })
+            wide += 1
+        }
+        d.strokes.push(Stroke { from, count: count.to_u32(), ink: b[ink + i].to_u32(), strong: b[strong + i].to_f32() / 16.0, when: 0.0 })
+    }
+    d
+}
+
+/// Packs cells into runs.
+fn runs(cells: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i < cells.len() {
+        let n: u64 = 1
+        while i + n < cells.len() && n < 255 && cells[i + n] == cells[i] { n += 1 }
+        out.push(n.to_u8())
+        out.push(cells[i])
+        i += n
+    }
+    out
+}
+
+/// Light spread over the neighbors on the same part, so few rays are enough and the pen does not stutter.
+fn even_out(a: Vec<Glow>, spots: [Spot], fr: Frame) -> Vec<Glow> needs { std.tasks.Tasks } {
+    let cur = a.clone()
+    for pass in 0..2 {
+        let next = Vec.filled<Glow>(cur.len(), Glow {})
+        std.tasks.par_for_chunks_mut(mut next, fr.w * 8, { b, mut run =>
+            for i in 0..run.len() {
+                let at = b * 8 * fr.w + i
+                let s = spots[at]
+                if s.deep < 0.0 { continue }
+                let x = at % fr.w
+                let y = at / fr.w
+                let c = V3 {}
+                let plain = V3 {}
+                let n: f32 = 0.0
+                for q in 0..5 {
+                    let ax = if pass == 0 { x + q } else { x + 2 }
+                    let ay = if pass == 0 { y + 2 } else { y + q }
+                    if ax < 2 || ay < 2 || ax >= fr.w + 2 || ay >= fr.h + 2 { continue }
+                    let j = (ay - 2) * fr.w + ax - 2
+                    if spots[j].deep < 0.0 || spots[j].part != s.part { continue }
+                    let k: f32 = if q == 2 { 3.0 } else if q == 1 || q == 3 { 2.0 } else { 1.0 }
+                    c = c.go(cur[j].c, k)
+                    plain = plain.go(cur[j].plain, k)
+                    n += k
+                }
+                run[i] = Glow { c: c.mul(1.0 / n), plain: plain.mul(1.0 / n), ..cur[at] }
+            }
+        })
+        cur = next
+    }
+    cur
+}
+
+/// Draws one cel. `kit` holds only what moves; `sc` is what it stands in, which lights it and, if it `hides`, covers it.
+pub fn draw_cel(sc: Scene, kit: Kit, anchor: V3, ppm: f32, hides: bool, hand: Hand, tint: Tint, rays: u64) -> Cel needs { std.tasks.Tasks } {
+    let g = guest(kit.tris.clone())
+    let (fr, ox, oy) = frame_for(extent(kit.tris, kit.dots, anchor), anchor, ppm, 2.0)
+    let cover: Vec<u8> = []
+    let spots = look_at_guest(sc, g, fr, hides, mut cover)
+    let glows = even_out(light_all(sc, g, fr, spots, rays), spots, fr)
+    let tone = tones(spots, glows, sc.looks, hand)
+    let lines = Drawing.new()
+    lines.append(hatch(spots, tone, sc.looks, fr, hand))
+    let edge = edges(spots, fr)
+    lines.append(outline(edge, spots, tone, sc.looks, fr))
+    lines.append(creases(spots, tone, sc.looks, fr))
+    if kit.marks.len() > 0 { if hides { lines.append(loose_marks(kit, beyond(sc, spots, fr), tone, fr)) } else { lines.append(loose_marks(kit, spots, tone, fr)) } }
+    lines.append(heighten(edge, spots, glows, tone, sc.looks, fr, 1.0))
+    let kept = trim(lines, cover, fr)
+    // The paint: flat colors in three depths of shade. A cell of two by two dots is in if at least half of it is.
+    let cw = fr.w / 2
+    let ch = fr.h / 2
+    let cells = Vec.filled<u8>(cw * ch, 0)
+    let there = Vec.filled<bool>(cw * ch, false)
+    let light = Vec.filled<f32>(cw * ch, 1.0)
+    let pick = Vec.filled<u32>(cw * ch, 0)
+    let key = v3(1.0 / sc.day.sunlight.x, 1.0 / sc.day.sunlight.y, 1.0 / sc.day.sunlight.z)
+    for i in 0..cw * ch {
+        let at = i / cw * 2 * fr.w + i % cw * 2
+        let n: u64 = 0
+        let sum: f32 = 0.0
+        for q in [at, at + 1, at + fr.w, at + fr.w + 1] {
+            if cover[q] != 1 { continue }
+            n += 1
+            pick[i] = q.to_u32()
+            sum += brightness(glows[q].plain) * sc.looks[spots[q].look.to_u64()].pale
+        }
+        if n < 2 { continue }
+        there[i] = true
+        light[i] = 1.0 - std.f32.exp(-sum / f(n) * hand.gain)
+    }
+    let paints: Vec<u8> = []
+    let keys: Vec<u32> = []
+    for i in 0..cw * ch {
+        if !there[i] { continue }
+        let q = pick[i].to_u64()
+        let s = spots[q]
+        let lk = sc.looks[s.look.to_u64()]
+        // Light, evened out over the neighbors on the same piece.
+        let sum: f32 = 0.0
+        let n: f32 = 0.0
+        for dy in 0..5 { for dx in 0..5 {
+            let x = i % cw + dx
+            let y = i / cw + dy
+            if x < 2 || y < 2 || x >= cw + 2 || y >= ch + 2 { continue }
+            let j = (y - 2) * cw + x - 2
+            if !there[j] || spots[pick[j].to_u64()].part != s.part { continue }
+            sum += light[j]
+            n += 1.0
+        } }
+        let l = sum / n
+        let own = soak(color_of(lk, sc.paints, s.dye, s.piece))
+        let c = if lk.glow > 0.0 { calm(own, tint.rich) } else {
+            let half: f32 = if l < 0.58 { 1.0 } else if l < 0.68 { 0.5 } else { 0.0 }
+            let deep: f32 = if l < 0.33 { 1.0 } else if l < 0.43 { 0.5 } else { 0.0 }
+            // Lamps and colored glass tint what they shine on, in a few steps.
+            let hue = V3 {}
+            if hides && sc.day.lamps.len() > 0 {
+                let g = glows[q].plain.per(key)
+                hue = soak(g.mul(1.0 / max(max(g.x, max(g.y, g.z)), 0.0001))).mul(step(0.0, 0.3, l) * tint.lamp * 0.7)
+                hue = v3((hue.x * 4.0 + 0.3).to_u64().to_f32() * 0.25, (hue.y * 4.0 + 0.3).to_u64().to_f32() * 0.25, (hue.z * 4.0 + 0.3).to_u64().to_f32() * 0.25)
+            }
+            calm(own.mul(tint.own * (0.70 + 0.26 * half + 0.30 * deep)).add(tint.shade.mul(half)).add(tint.deep.mul(deep)).add(hue), tint.rich)
+        }
+        let r = shade_of(c.x)
+        let gr = shade_of(c.y)
+        let b = shade_of(c.z)
+        let k = (r << 16) | (gr << 8) | b
+        let at: u64 = keys.len()
+        for q in 0..keys.len() { if keys[q] == k { at = q; break } }
+        if at == keys.len() {
+            if keys.len() < 254 { keys.push(k); paints.push(r.to_u8()); paints.push(gr.to_u8()); paints.push(b.to_u8()) } else {
+                // The box is full: take the nearest color in it.
+                let best: u32 = 0xffffffff
+                for q in 0..keys.len() {
+                    let o = keys[q]
+                    let far = gap(o >> 16, r) + gap((o >> 8) & 255, gr) + gap(o & 255, b)
+                    if far < best { best = far; at = q }
+                }
+            }
+        }
+        cells[i] = (at + 1).to_u8()
+    }
+    Cel { w: fr.w, h: fr.h, ox, oy, ppm, lines: fold_all(kept), cell: 2, cw, ch, cover: runs(cells), paints, there }
+}
+fn gap(a: u32, b: u32) -> u32 { if a > b { a - b } else { b - a } }
+/// The light a glaze lets through, in steps small enough not to show.
+fn shade_of(d: f32) -> u32 { umin(((to_screen(std.f32.exp(-d)) * 255.0 / 4.0 + 0.5).to_u64()) * 4, 255).to_u32() }
+
+/// The shadow something throws on level ground, at the height of its foot.
+pub fn draw_shade(sc: Scene, kit: Kit, anchor: V3, ppm: f32, hand: Hand) -> Cel needs { std.tasks.Tasks } {
+    let g = guest(kit.tris.clone())
+    let sun = sc.day.sun
+    let flat: Vec<Tri> = []
+    for t in kit.tris { flat.push(Tri { a: t.a.go(sun, -(t.a.y - anchor.y) / sun.y), b: t.b.go(sun, -(t.b.y - anchor.y) / sun.y), c: t.c.go(sun, -(t.c.y - anchor.y) / sun.y), ..t }) }
+    let (fr, ox, oy) = frame_for(extent(flat, [], anchor), anchor, ppm, 4.0)
+    let dark = Vec.filled<f32>(fr.w * fr.h, 0.0)
+    std.tasks.par_for_chunks_mut(mut dark, fr.w * 8, { b, mut rows =>
+        for i in 0..rows.len() {
+            let o = fr.world(f(i % fr.w) + 0.5, f(b * 8 + i / fr.w) + 0.5)
+            let p = o.go(EYE, (anchor.y + 0.004 - o.y) / EYE.y)
+            let d = dice((b * 8 * fr.w + i).to_u32())
+            let n: f32 = 0.0
+            for q in 0..4 { if g.tree.blocked(p, sun.add(v3(d.sway(sc.day.soft), d.sway(sc.day.soft), d.sway(sc.day.soft))).norm(), 0.0, 60.0) { n += 0.25 } }
+            rows[i] = n
+        }
+    })
+    let up = v3(0.0, 1.0, 0.0)
+    let spots = Vec.with_capacity<Spot>(fr.w * fr.h)
+    let tone = Vec.with_capacity<f32>(fr.w * fr.h)
+    for i in 0..fr.w * fr.h {
+        let o = fr.world(f(i % fr.w) + 0.5, f(i / fr.w) + 0.5)
+        let t = (anchor.y - o.y) / EYE.y
+        let p = o.go(EYE, t)
+        spots.push(Spot { deep: t, n: up, flat: up, grain: v2(p.x, p.z), part: 1, look: PLASTER, dye: 0, piece: 0, seam: 9.0, round: false, fine: 1.0 })
+        tone.push(dark[i] * 0.80)
+    }
+    // The strokes match those on the floors of the rooms, seen through a thinner wash.
+    let laid = hatch_set(spots, tone, sc.looks, fr, hand, 1)
+    let lines = Drawing.new()
+    for q in laid.dabs { lines.dabs.push(Dab { w: q.w * 0.82, ..q }) }
+    for q in laid.strokes { lines.strokes.push(Stroke { ink: 0, strong: q.strong * 0.85, ..q }) }
+    let cell: u64 = 4
+    let cw = fr.w / cell
+    let ch = fr.h / cell
+    let cells = Vec.filled<u8>(cw * ch, 0)
+    let there = Vec.filled<bool>(cw * ch, false)
+    for y in 0..ch { for x in 0..cw {
+        let n: f32 = 0.0
+        for q in 0..cell * cell { n += dark[(y * cell + q / cell) * fr.w + x * cell + q % cell] }
+        let v = (n / f(cell * cell) * 8.0 + 0.4).to_u64()
+        cells[y * cw + x] = v.to_u8()
+        there[y * cw + x] = v > 0
+    } }
+    Cel { w: fr.w, h: fr.h, ox, oy, ppm, lines: fold_all(lines), cell, cw, ch, cover: runs(cells), paints: [], there }
+}

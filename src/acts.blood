@@ -1,0 +1,389 @@
+/// Everything people do. A pose for every act at every moment `t` of its loop, which runs from 0 to 1 and closes.
+namespace city
+
+@derive(Copy, std.Eq)
+pub enum Act {
+    // On their feet.
+    Stand, Listen, Folded, Chat, Wave, Clap, Point, Sing, Bow, Fan
+    // On the way.
+    Stroll, Dash
+    // On a seat, `high` meters up. On the ground if it is very low.
+    Sit, Read, Talk, Cheer, Sip, Write, Ponder, Doze
+    // Music.
+    Violin, Cello, Flute, Lute, Harp, Drum, Conduct
+    // Work. `far` is the height of the table, or how far down the water is.
+    Paint, Water, Plant, Sweep, Fish, Haul, Knead, Hammer, Sell, Peer, Spy, Row
+    // The rest.
+    Kneel, Feed, Juggle, Twirl, Lead, Follow, Leap, Ride
+    // Animals.
+    Dog, Cat, Dove, Doves, Gull, Swan, Duck, Moth, Parrot, Owl, Koi, Tome, Fry, Turtle
+    // Tiny things.
+    Flame, Streak, Glint, Splash, Petal
+}
+
+/// An arm that goes to a place, the elbow out and down.
+fn arm_to(x: f32, y: f32, z: f32, grip: u32) -> Arm2 { reach(v3(x, y, z), v3(0.65, -0.75, -0.25), V3 {}, V3 {}, grip) }
+/// The same, with the fingers and the palm told where to point.
+fn arm_so(x: f32, y: f32, z: f32, along: V3, palm: V3, grip: u32) -> Arm2 { reach(v3(x, y, z), v3(0.65, -0.75, -0.25), along, palm, grip) }
+/// Leans and turns on top of what a pose does already.
+fn Pose.lean(p: Pose, chest: V3, head: V3) -> Pose { Pose { chest: p.chest.add(chest), head: p.head.add(head), ..p } }
+/// Moves both hands along with the hips, for poses of the arms that were thought out on somebody standing.
+fn Pose.lift(p: Pose) -> Pose {
+    let up = v3(0.0, p.hips.y, 0.0)
+    Pose { left: if p.left.free { p.left } else { Arm2 { to: p.left.to.add(up), ..p.left } }, right: if p.right.free { p.right } else { Arm2 { to: p.right.to.add(up), ..p.right } }, ..p }
+}
+/// Rises and falls between 0 and 1.
+fn heave(t: f32) -> f32 { 0.5 - 0.5 * cos(t * TAU) }
+/// Up at `a`, down again at `b`, in soft steps `w` long.
+fn between_(t: f32, a: f32, b: f32, w: f32) -> f32 { step(a, a + w, t) * step(b, b - w, t) }
+
+/// Kneeling on both knees.
+fn kneeling(t: f32) -> Pose {
+    let b = sin(t * TAU)
+    Pose {
+        hips: v3(0.0, -0.440, 0.0), chest: v3(0.0, 0.03 + 0.012 * b, 0.0),
+        foot_l: v3(0.085, 0.075, -0.415), foot_r: v3(-0.085, 0.075, -0.415), tip: v2(-1.25, -1.25), out_: v2(0.05, 0.05), knees: v3(0.0, -0.75, 0.6), beat: t * TAU,
+    }
+}
+/// Down on one knee, bent over something on the ground.
+fn crouching(t: f32) -> Pose {
+    let b = sin(t * TAU)
+    Pose {
+        hips: v3(0.0, -0.470, 0.0), hip_turn: v3(0.0, 0.18, 0.0), chest: v3(0.0, 0.40 + 0.03 * b, 0.0), head: v3(0.05 * b, 0.12, 0.0),
+        foot_l: v3(0.120, 0.085, 0.300), foot_r: v3(-0.100, 0.080, -0.380), tip: v2(0.0, -1.15), out_: v2(0.12, 0.05), knees: v3(0.10, 0.15, 1.0), beat: t * TAU,
+    }
+}
+
+/// On a seat `high` up when `far` says so, otherwise on their feet.
+fn perhaps_seated(d: Doing, t: f32, high: f32) -> Pose { if d.high > 0.2 && d.far > 0.5 { seated(t, high) } else { stand(t, d.side) } }
+
+pub fn pose_of(d: Doing, t: f32, b: Body) -> Pose {
+    let s = 1.75 / b.tall
+    let high = d.high * s
+    let far = d.far * s
+    let w = sin(t * TAU)
+    let w2 = sin(t * TAU * 2.0)
+    let p = match d.act {
+        .Stand => stand(t, d.side)
+        .Stroll => stroll(t, d.gait)
+        .Dash => dash(t)
+        .Folded => folded(t, d.side)
+        .Chat => chatting(t, d.side)
+        .Wave => waving(t, d.side)
+        .Clap => clapping(t, stand(t, d.side))
+        .Listen => {
+            // Hands behind the back, nodding now and then.
+            let nod = between_(t, 0.15, 0.45, 0.08) * sin(t * TAU * 5.0)
+            stand(t, d.side).lean(V3 {}, v3(-0.05, 0.05 * nod + 0.03, 0.04 * w)).arms(
+                reach(v3(0.030, 0.980, -0.165), v3(0.9, 0.0, -0.5), v3(-0.9, -0.3, 0.0), v3(0.0, 0.2, -1.0), 0),
+                reach(v3(-0.050, 0.960, -0.160), v3(0.9, 0.0, -0.5), v3(0.9, -0.3, 0.0), v3(0.0, 0.2, -1.0), 0))
+        }
+        .Point => {
+            let up = between_(t, 0.10, 0.85, 0.12)
+            stand(t, d.side).lean(v3(-0.18 * up, 0.0, 0.0), v3(-0.12 * up, -0.10 * up, 0.0)).arms(
+                arm_so(0.165, 0.985, 0.020, v3(-0.5, -0.3, 0.6), v3(0.0, 0.2, 1.0), 2),
+                arm_so(mix(-0.20, -0.36, up), mix(1.00, 1.56, up) + 0.015 * w2, mix(0.24, 0.40, up), v3(-0.35, 0.35 * up, 0.85), v3(0.3, -0.9, 0.0), 2))
+        }
+        .Sing => {
+            let q = stand(t, d.side)
+            Pose { chest: v3(0.10 * w, -0.05 - 0.02 * w2, 0.03 * w), head: v3(0.10 * w, -0.16 - 0.04 * w2, 0.0), ..q.arms(
+                arm_so(0.36 + 0.05 * w, 1.24 + 0.09 * heave(t), 0.26, v3(0.45, 0.30, 0.8), v3(-0.2, 0.9, 0.3), 0),
+                arm_so(-0.05 - 0.22 * heave(t), 1.22 + 0.04 * w, 0.20 + 0.06 * heave(t), v3(0.5, 0.30, 0.6), v3(0.0, 0.4, -0.9), 0)) }
+        }
+        .Bow => {
+            let down = between_(t, 0.12, 0.72, 0.20)
+            Pose { hip_turn: v3(0.0, 0.42 * down, 0.0), chest: v3(0.0, 0.50 * down, 0.0), head: v3(0.0, 0.25 * down, 0.0), ..stand(t, d.side).arms(
+                hang(-0.50 * down, 0.16 + 0.75 * down, 0.22),
+                arm_so(mix(-0.21, 0.02, down), mix(0.86, 1.10, down) - 0.20 * down, mix(0.06, 0.20, down) + 0.16 * down, v3(0.8, 0.1, 0.3), v3(0.0, 0.0, -1.0), 2)) }
+        }
+        .Fan => {
+            let q = sin(t * TAU * 4.0)
+            let p = perhaps_seated(d, t, high)
+            let o = p.hips.y
+            let right = arm_so(-0.08 - 0.012 * q, 1.26 + o, 0.27, v3(0.25 + 0.20 * q, 0.9, 0.1), v3(0.3, 0.0, -0.95), 1)
+            if o < -0.2 { return Pose { head: v3(0.14 + 0.08 * w, 0.0, 0.05), right, ..p } }
+            p.lean(V3 {}, v3(0.12, -0.02, 0.06)).arms(arm_so(0.165, 0.985, 0.020, v3(-0.5, -0.3, 0.6), v3(0.0, 0.2, 1.0), 2), right)
+        }
+        .Sit => seated(t, high)
+        .Read => reading(t, high)
+        .Talk => {
+            let p = seated(t, high)
+            let o = p.hips.y
+            Pose { chest: v3(0.10 * w * d.side, 0.05, 0.0), head: v3(0.16 * d.side + 0.08 * w, 0.02 * w2, 0.05 * w), right: arm_so(-0.24 - 0.05 * w, 1.13 + o + 0.05 * w2, 0.27 + 0.03 * w, v3(-0.15, 0.55 + 0.35 * w2, 0.75), v3(0.45, 0.65, 0.0), 0), ..p }
+        }
+        .Cheer => clapping(t, seated(t, high))
+        .Sip => {
+            let p = seated(t, high)
+            let o = p.hips.y
+            let up = between_(t, 0.30, 0.78, 0.16)
+            Pose { head: v3(0.10 * w * (1.0 - up), mix(0.04, -0.10, up), 0.0), right: arm_so(mix(-0.12, -0.085, up), mix(1.02, 1.480, up) + o, mix(0.33, 0.205, up), v3(0.45, 0.55, 0.45), v3(0.9, 0.0, -0.3), 1), ..p }
+        }
+        .Write => {
+            let line = t * 3.0 - std.f32.floor(t * 3.0)
+            Pose { chest: v3(-0.06, 0.24, 0.0), head: v3(0.05 - 0.10 * line, 0.36, 0.05), foot_l: v3(0.110, 0.085, 0.30), foot_r: v3(-0.120, 0.085, 0.16), ..seated(t, high).arms(
+                arm_so(0.150, far + 0.035, 0.345, v3(-0.6, -0.05, 0.6), v3(0.0, -1.0, 0.0), 2),
+                arm_so(mix(-0.02, -0.17, line), far + 0.050 + 0.008 * sin(t * TAU * 9.0), 0.350, v3(0.35, -0.10, 0.8), v3(0.7, -0.6, 0.0), 1)) }
+        }
+        .Ponder => {
+            // Chin in one hand; the other moves a piece now and then.
+            let go = between_(t, 0.45, 0.80, 0.12)
+            let p = seated(t, high)
+            let o = p.hips.y
+            Pose { chest: v3(0.06, 0.26, 0.0), head: v3(-0.08 + 0.08 * w, 0.16 - 0.06 * go, 0.10), ..p.arms(
+                arm_so(0.070, 1.365 + o, 0.250, v3(-0.35, 0.9, -0.1), v3(-0.3, 0.1, -0.9), 1),
+                arm_so(mix(-0.10, -0.02, go), max(mix(0.98 + o, far + 0.12, step(0.0, 0.6, far)), 0.98 + o) + 0.06 * go, mix(0.28, 0.44, go), v3(0.3, -0.1, 0.9), v3(0.2, -0.9, 0.0), 0)) }
+        }
+        .Doze => {
+            let b = heave(t)
+            Pose { hip_turn: v3(0.0, -0.22, 0.0), chest: v3(0.0, -0.02 + 0.03 * b, 0.06), head: v3(0.12, 0.46 - 0.05 * b, 0.16), foot_l: v3(0.10, 0.075, 0.60), foot_r: v3(-0.06, 0.085, 0.56), tip: v2(0.35, 0.40), ..seated(t, high) }
+        }
+        .Violin => {
+            // Down bow and up bow.
+            let long = 0.17 + 0.34 * heave(t)
+            let p = perhaps_seated(d, t, high)
+            let v = violin_at(p.hips.y)
+            let h = v.point(v3(0.0, 0.055, 0.20)).go(BOWING, long)
+            Pose { chest: v3(0.10 + 0.07 * w, 0.02 + 0.03 * w, 0.03 * w), head: v3(0.42, 0.10 + 0.04 * w, 0.20), ..p.arms(
+                reach(v.point(v3(0.0, -0.055, 0.475)), v3(0.15, -1.0, 0.1), v3(-0.45, 0.85, 0.05), v3(-0.6, 0.2, -0.75), 1),
+                reach(h.add(v3(-0.03, 0.020, -0.045)), v3(0.8, -0.35, 0.1), v3(0.75, -0.35, 0.35), v3(0.2, -0.9, -0.3), 1)) }
+        }
+        .Cello => {
+            let long = 0.12 + 0.36 * heave(t)
+            let p = seated(t, high)
+            let o = p.hips.y
+            if d.far > 0.5 {
+                // A double bass, which leans against its player already.
+                return Pose { chest: v3(-0.10 + 0.08 * w, 0.12, 0.0), head: v3(0.10, 0.10 + 0.05 * w, 0.08), foot_l: v3(0.32, 0.085, 0.20), foot_r: v3(-0.24, 0.085, 0.24), knees: v3(0.6, 0.45, 0.6), ..p.arms(
+                    reach(v3(0.20, 1.600 + 0.05 * w, 0.200), v3(0.8, -0.5, -0.2), v3(-0.6, 0.45, 0.2), v3(-0.3, 0.0, -0.9), 1),
+                    reach(v3(-0.10 - long * 0.7, 0.790, 0.460), v3(0.7, -0.5, -0.3), v3(0.7, -0.45, 0.35), v3(0.2, -0.9, -0.3), 1)) }
+            }
+            Pose { chest: v3(-0.05 + 0.08 * w, 0.10 + 0.03 * w, 0.0), head: v3(0.12, 0.10 + 0.05 * w, 0.08), foot_l: v3(0.300, 0.085, 0.36), foot_r: v3(-0.300, 0.085, 0.36), out_: v2(0.45, 0.45), knees: v3(0.75, 0.55, 0.6), ..p.arms(
+                arm_so(0.175, 1.200 + o + 0.05 * sin(t * TAU + 1.0), 0.170, v3(-0.75, 0.3, -0.15), v3(-0.3, 0.0, -0.9), 1),
+                reach(v3(-0.03 - long, 0.965 + o, 0.500), v3(0.7, -0.5, -0.3), v3(0.7, -0.45, 0.35), v3(0.2, -0.9, -0.3), 1)) }
+        }
+        .Flute => {
+            let q = if d.high > 0.2 && d.far > 0.5 { seated(t, high) } else { stand(t, d.side) }
+            let o = q.hips.y
+            Pose { chest: v3(-0.05 + 0.06 * w, 0.0, 0.03 * w), head: v3(0.12 + 0.05 * w, 0.02 + 0.03 * w2, -0.10), ..q.arms(
+                arm_so(-0.115, 1.500 + o, 0.215, v3(-0.5, 0.55, 0.0), v3(-0.2, 0.3, -0.9), 1),
+                arm_so(-0.345, 1.460 + o, 0.200, v3(0.0, 0.85, 0.35), v3(0.1, 0.1, 0.9), 1)) }
+        }
+        .Lute => {
+            let q = if d.high > 0.2 && d.far > 0.5 { seated(t, high) } else { stand(t, d.side) }
+            let o = q.hips.y
+            let strum = sin(t * TAU * 3.0)
+            Pose { chest: v3(0.06 * w, 0.04, 0.03 * w), head: v3(0.22 + 0.08 * w, 0.10 + 0.05 * w2, 0.08), ..q.arms(
+                arm_so(0.330 + 0.03 * sin(t * TAU + 1.5), 1.185 + o, 0.270, v3(-0.35, 0.80, 0.15), v3(-0.3, 0.2, -0.9), 1),
+                arm_so(-0.205, 1.105 + o + 0.030 * strum, 0.300, v3(0.80, -0.30, 0.10), v3(0.1, 0.0, -1.0), 0)) }
+        }
+        .Harp => {
+            let a = sin(t * TAU * 2.0)
+            let c = sin(t * TAU * 2.0 + 2.2)
+            let p = seated(t, high)
+            let o = p.hips.y
+            Pose { chest: v3(0.05 * w, 0.08, 0.02 * w), head: v3(0.12 * w, 0.04, 0.06), foot_l: v3(0.20, 0.085, 0.42), foot_r: v3(-0.20, 0.085, 0.36), ..p.arms(
+                arm_so(0.115, 1.22 + o + 0.05 * c, 0.42 + 0.05 * a, v3(-0.35, 0.10, 0.9), v3(-0.85, 0.0, -0.3), 0),
+                arm_so(-0.115, 1.14 + o - 0.05 * a, 0.36 + 0.05 * c, v3(0.35, 0.10, 0.9), v3(0.85, 0.0, -0.3), 0)) }
+        }
+        .Drum => {
+            let a = max(sin(t * TAU * 2.0), 0.0)
+            let c = max(-sin(t * TAU * 2.0), 0.0)
+            // Its own drum hangs at the waist; kettledrums stand lower and wider apart.
+            let y: f32 = if d.far > 0.5 { 0.97 } else { 1.13 }
+            let x: f32 = if d.far > 0.5 { 0.26 } else { 0.175 }
+            Pose { head: v3(0.10 * w, 0.06 + 0.05 * w2, 0.0), chest: v3(0.08 * w2, 0.02, 0.0), ..stand(t, d.side).arms(
+                arm_so(x, y + 0.13 * a, 0.250, v3(-0.40, -0.05 + 0.75 * a, 0.65), v3(-0.3, -0.9, 0.0), 1),
+                arm_so(-x, y + 0.13 * c, 0.250, v3(0.40, -0.05 + 0.75 * c, 0.65), v3(0.3, -0.9, 0.0), 1)) }
+        }
+        .Conduct => {
+            // Four in a bar: down, in, out, up.
+            let b = baton(t)
+            Pose { chest: v3(0.14 * b.x, 0.03 + 0.05 * b.y, 0.0), head: v3(0.25 * w, -0.03, 0.0), hips: v3(0.02 * w, 0.004 * w2, 0.0), ..stand(t, d.side).arms(
+                arm_so(0.300 + 0.05 * w, 1.34 + 0.10 * sin(t * TAU + 0.7), 0.340, v3(-0.1, 0.65, 0.7), v3(-0.5, -0.4, 0.4), 0),
+                arm_so(-0.270 + 0.14 * b.x, 1.36 + 0.16 * b.y, 0.360, v3(0.10 + 0.5 * b.x, 0.35 + 0.5 * b.y, 0.8), v3(0.4, -0.85, 0.0), 1)) }
+        }
+        .Paint => {
+            // Dabs at the canvas, then takes more paint.
+            let go = between_(t, 0.62, 0.95, 0.10)
+            let x = -0.10 + 0.10 * sin(t * TAU * 2.0) * (1.0 - go)
+            let y = 1.32 + 0.09 * cos(t * TAU * 3.0) * (1.0 - go)
+            stand(t, d.side).lean(v3(0.0, 0.05, 0.0), v3(mix(0.0, 0.28, go), mix(0.04, 0.30, go), 0.05)).arms(
+                arm_so(0.175, 1.080, 0.235, v3(-0.45, 0.10, 0.8), v3(0.0, 1.0, 0.0), 1),
+                arm_so(mix(x, 0.02, go), mix(y, 1.20, go), mix(0.430, 0.30, go), v3(0.10, mix(0.35, -0.2, go), 0.9), v3(0.5, -0.8, 0.0), 1))
+        }
+        .Ride => {
+            // Astride, both hands on the pole `far` ahead. With `side` below 0 one hand is free to wave.
+            let down = min(0.48 * s, 0.60)
+            Pose {
+                hips: v3(0.0, high + 0.085 - HIPS, 0.0), hip_turn: v3(0.0, 0.03, 0.0), chest: v3(0.04 * w, 0.05 + 0.015 * w2, 0.0), head: v3(0.20 * w, 0.02, 0.0),
+                foot_l: v3(0.250, high - down, 0.130), foot_r: v3(-0.250, high - down, 0.130), out_: v2(0.30, 0.30), knees: v3(0.75, 0.30, 0.65),
+                left: arm_so(0.030, high + 0.36, far - 0.010, v3(-1.0, 0.1, 0.15), v3(0.0, 0.0, 1.0), 1),
+                right: if d.side < 0.0 { arm_so(-0.300 + 0.075 * w2, high + 0.920, 0.120, v3(-0.25 + 0.35 * w2, 0.95, 0.1), v3(0.0, 0.0, 1.0), 2) } else { arm_so(-0.020, high + 0.50, far - 0.010, v3(1.0, 0.1, 0.15), v3(0.0, 0.0, 1.0), 1) },
+                beat: t * TAU,
+            }
+        }
+        .Water => {
+            stand(t, d.side).lean(v3(-0.10 + 0.10 * w, 0.16, 0.0), v3(0.0, 0.24, 0.0)).arms(
+                arm_so(0.060 + 0.05 * w, 0.985, 0.350, v3(-0.6, -0.4, 0.5), v3(-0.2, 0.5, -0.6), 1),
+                arm_so(-0.130 + 0.05 * w, 1.060, 0.300, v3(0.10, -0.55, 0.8), v3(0.8, 0.0, 0.0), 1))
+        }
+        .Plant => {
+            let dig = sin(t * TAU * 2.0)
+            crouching(t).arms(
+                arm_so(0.110, 0.190 + 0.02 * w, 0.500, v3(-0.35, -0.75, 0.4), v3(-0.6, 0.0, -0.4), 0),
+                arm_so(-0.080 + 0.03 * w, 0.250 + 0.06 * dig, 0.500 + 0.03 * dig, v3(0.10, -0.75, 0.5), v3(0.6, -0.2, -0.3), 1))
+        }
+        .Sweep => {
+            let x = 0.26 * w
+            Pose { hip_turn: v3(-0.16 * w, 0.06, 0.0), chest: v3(-0.30 * w, 0.16, 0.0), head: v3(0.12 * w, 0.24, 0.0), foot_l: v3(0.120, 0.085, 0.16), foot_r: v3(-0.120, 0.085, -0.12), beat: t * TAU, ..stand(t, 1.0).arms(
+                arm_to(0.040 - x * 0.25, 1.260, 0.245, 1),
+                arm_to(-0.075 + x * 0.42, 0.960, 0.360, 1)) }
+        }
+        .Fish => {
+            // Mostly waiting; a small lift of the rod now and then.
+            let tug = between_(t, 0.60, 0.80, 0.07)
+            let q = if d.high > 0.2 && d.far > 0.0 && d.gait < 0.5 { seated(t, high) } else { stand(t, d.side) }
+            let o = q.hips.y
+            Pose { head: v3(0.10 * w, 0.14, 0.0), chest: v3(0.0, 0.06 - 0.08 * tug, 0.0), ..q.arms(
+                arm_so(0.045, 1.075 + o + 0.04 * tug, 0.330, v3(-0.45, 0.25, 0.75), v3(0.0, 0.9, 0.0), 1),
+                arm_so(-0.065, 0.985 + o + 0.02 * tug, 0.200, v3(0.40, 0.10, 0.75), v3(0.0, 0.9, 0.0), 1)) }
+        }
+        .Haul => {
+            // Hand over hand.
+            let a = t * 2.0 - std.f32.floor(t * 2.0)
+            let first = t < 0.5
+            let pull = v3(0.0, mix(1.42, 1.12, a), mix(0.52, 0.16, a))
+            let grab = v3(0.0, mix(1.12, 1.42, step(0.0, 1.0, a)) + 0.06 * sin(PI * a), mix(0.16, 0.52, step(0.0, 1.0, a)))
+            let l = if first { pull } else { grab }
+            let r = if first { grab } else { pull }
+            let back = 0.10 * sin(t * TAU * 2.0 - 1.2)
+            Pose { hips: v3(0.0, -0.075, -0.06 - 0.03 * back), hip_turn: v3(0.0, -0.06, 0.0), chest: v3(if first { 0.12 } else { -0.12 }, -0.12 - back, 0.0), head: v3(0.0, -0.06, 0.0), foot_l: v3(0.12, 0.085, 0.26), foot_r: v3(-0.12, 0.085, -0.22), beat: t * TAU, ..stand(t, 1.0).arms(
+                arm_so(0.030, l.y, l.z, v3(-0.35, 0.65, 0.4), v3(-0.5, 0.0, 0.5), 1), arm_so(-0.030, r.y, r.z, v3(0.35, 0.65, 0.4), v3(0.5, 0.0, 0.5), 1)) }
+        }
+        .Knead => {
+            let g = heave(t * 2.0)
+            Pose { hips: v3(0.0, -0.012 * g, 0.03 * g), hip_turn: v3(0.0, 0.10, 0.0), chest: v3(0.10 * w, 0.24 + 0.14 * g, 0.0), head: v3(0.0, 0.18, 0.0), foot_l: v3(0.12, 0.085, 0.10), foot_r: v3(-0.12, 0.085, -0.14), ..stand(t, 1.0).arms(
+                arm_so(0.095, far + 0.115 - 0.02 * g, mix(0.36, 0.50, g), v3(-0.35, -0.35, 0.8), v3(0.0, -1.0, 0.2), 2),
+                arm_so(-0.095, far + 0.115 - 0.02 * g, mix(0.36, 0.50, g), v3(0.35, -0.35, 0.8), v3(0.0, -1.0, 0.2), 2)) }
+        }
+        .Hammer => {
+            let a = t * 2.0 - std.f32.floor(t * 2.0)
+            let up = if a < 0.70 { step(0.0, 0.62, a) } else { 1.0 - step(0.70, 0.92, a) }
+            Pose { hip_turn: v3(0.0, 0.08, 0.0), chest: v3(-0.12 * up, 0.24 - 0.10 * up, 0.0), head: v3(0.0, 0.22, 0.0), ..stand(t, 1.0).arms(
+                arm_so(0.110, far + 0.10, 0.380, v3(-0.35, -0.10, 0.8), v3(0.0, -1.0, 0.0), 1),
+                arm_so(mix(-0.10, -0.24, up), mix(far + 0.16, 1.50, up), mix(0.38, 0.16, up), v3(0.10, mix(-0.05, 0.95, up), mix(0.9, 0.2, up)), v3(0.9, 0.0, -0.1), 1)) }
+        }
+        .Sell => {
+            // Holds up the goods, then spreads the arms.
+            let up = between_(t, 0.05, 0.50, 0.10)
+            stand(t, d.side).lean(v3(0.10 * w, 0.02, 0.0), v3(0.14 * w, -0.08 * up, 0.0)).arms(
+                arm_so(0.330, 1.080 + 0.05 * w2, 0.250, v3(0.35, 0.15, 0.8), v3(-0.2, 0.9, 0.0), 0),
+                arm_so(mix(-0.32, -0.20, up), mix(1.06, 1.46, up) + 0.02 * w2, mix(0.24, 0.36, up), v3(-0.15, mix(0.1, 0.75, up), 0.7), v3(0.3, 0.8, 0.0), 1))
+        }
+        .Peer => {
+            // Bent to an eyepiece `far` meters up.
+            let down = sat((1.60 - far) / 0.62)
+            let y = 0.62 * down
+            Pose { hips: v3(0.0, -0.02 - 0.06 * down, -0.10 * down), hip_turn: v3(0.0, y * 0.8, 0.0), chest: v3(0.03 * w, y * 1.0, 0.0), head: v3(0.0, -y * 1.05, 0.04 * w), foot_l: v3(0.110, 0.085, 0.10), foot_r: v3(-0.110, 0.085, -0.16), ..stand(t, 1.0).arms(
+                reach(v3(0.060, far - 0.10, 0.36 + 0.22 * down), v3(0.7, -0.7, -0.2), v3(-0.3, 0.5, 0.7), v3(-0.6, 0.0, 0.2), 1),
+                reach(v3(-0.050, 1.000 - 0.10 * down, -0.170 - 0.12 * down), v3(0.9, 0.0, -0.5), v3(0.9, -0.3, 0.0), v3(0.0, 0.2, -1.0), 0)) }
+        }
+        .Spy => {
+            let p = perhaps_seated(d, t, high)
+            let o = p.hips.y
+            Pose { hip_turn: v3(0.18 * w, 0.0, 0.0), chest: v3(0.06 * w, -0.02, 0.0), head: v3(0.0, -0.04, 0.0), ..p.arms(
+                reach(v3(0.050 + 0.13 * w, 1.590 + o, 0.400), v3(0.6, -0.8, 0.0), v3(-0.25, 0.65, 0.35), v3(-0.6, 0.0, 0.2), 1),
+                reach(v3(-0.100 + 0.05 * w, 1.575 + o, 0.200), v3(0.9, -0.5, 0.0), v3(0.45, 0.65, 0.25), v3(0.7, 0.0, 0.2), 1)) }
+        }
+        .Row => {
+            let p = seated(t, high)
+            let o = p.hips.y
+            let c = cos(t * TAU)
+            Pose { hip_turn: v3(0.0, 0.10 + 0.20 * c, 0.0), chest: v3(0.0, 0.10 + 0.16 * c, 0.0), head: v3(0.0, -0.18 * c, 0.0), foot_l: v3(0.10, 0.085, 0.52), foot_r: v3(-0.10, 0.085, 0.52), ..p.arms(
+                arm_so(0.150, 1.000 + o + 0.06 * w, 0.36 + 0.20 * c, v3(-0.20, 0.0, 0.9), v3(0.0, -1.0, 0.0), 1),
+                arm_so(-0.150, 1.000 + o + 0.06 * w, 0.36 + 0.20 * c, v3(0.20, 0.0, 0.9), v3(0.0, -1.0, 0.0), 1)) }
+        }
+        .Kneel => {
+            // Hands together, the head bowed.
+            kneeling(t).lean(V3 {}, v3(0.0, 0.30 + 0.05 * w, 0.0)).arms(
+                arm_so(0.016, 1.185, 0.245, v3(-0.05, 0.95, 0.30), v3(-1.0, 0.0, 0.0), 2), arm_so(-0.016, 1.185, 0.245, v3(0.05, 0.95, 0.30), v3(1.0, 0.0, 0.0), 2)).lift()
+        }
+        .Feed => {
+            // Into the bag, then a wide throw.
+            let out = between_(t, 0.35, 0.80, 0.14)
+            stand(t, d.side).lean(v3(-0.20 * out + 0.08, 0.08, 0.0), v3(-0.10 * out, 0.20, 0.0)).arms(
+                arm_so(0.105, 1.030, 0.235, v3(-0.6, 0.1, 0.6), v3(0.0, 0.8, -0.3), 1),
+                arm_so(mix(0.0, -0.40, out), mix(1.10, 1.08, out) + 0.10 * sin(PI * out), mix(0.27, 0.36, out), v3(mix(0.6, -0.55, out), -0.05, 0.65), v3(0.0, mix(0.6, 0.9, out), 0.0), 0))
+        }
+        .Juggle => {
+            let l = sin(t * TAU)
+            stand(t, d.side).lean(V3 {}, v3(0.0, -0.20, 0.0)).arms(
+                arm_so(0.200, 1.070 + 0.055 * l, 0.270, v3(-0.05, 0.15, 0.95), v3(0.0, 1.0, 0.0), 0),
+                arm_so(-0.200, 1.070 - 0.055 * l, 0.270, v3(0.05, 0.15, 0.95), v3(0.0, 1.0, 0.0), 0))
+        }
+        .Twirl => {
+            // On the toes of one foot, the other at the knee, arms in a ring overhead.
+            Pose { hips: v3(-0.02, 0.055, 0.0), head: v3(0.0, -0.10, 0.0), foot_r: v3(-0.035, 0.150, -0.010), foot_l: v3(0.060, 0.520, 0.060), tip: v2(-1.0, -1.0), out_: v2(1.0, 0.7), knees: v3(1.0, 0.1, 0.45), beat: t * TAU, wind: v3(0.0, 0.05, 0.0),
+                left: reach(v3(0.130, 1.840, 0.120), v3(1.0, 0.1, 0.1), v3(-0.9, 0.35, 0.1), v3(0.0, -1.0, 0.0), 0),
+                right: reach(v3(-0.130, 1.840, 0.120), v3(1.0, 0.1, 0.1), v3(0.9, 0.35, 0.1), v3(0.0, -1.0, 0.0), 0) }
+        }
+        .Leap => {
+            // From a bend of the knees to one leg stretched behind, and back.
+            let g = heave(t)
+            Pose { hips: v3(-0.03 * g, mix(-0.090, 0.040, g), 0.0), hip_turn: v3(0.0, 0.40 * g, 0.0), chest: v3(0.0, mix(0.02, -0.30, g), 0.0), head: v3(0.15, -0.15 * g, 0.0), foot_r: v3(-0.040, mix(0.085, 0.140, g), 0.0), foot_l: v3(mix(0.06, 0.08, g), mix(0.085, 0.900, g), mix(0.02, -0.760, g)), tip: v2(-1.0 * g, -0.9 * g), out_: v2(0.9, 0.7), knees: v3(mix(0.9, 0.3, g), mix(0.0, -0.4, g), 0.6), beat: t * TAU, wind: v3(0.0, 0.04 * g, -0.05 * g),
+                left: arm_so(mix(0.24, 0.44, g), mix(1.00, 1.42, g), mix(0.26, 0.10, g), v3(mix(-0.7, 0.9, g), 0.1, 0.3), v3(0.0, -0.8, 0.3), 0),
+                right: arm_so(mix(-0.24, -0.16, g), mix(1.00, 1.66, g), mix(0.26, 0.42, g), v3(mix(0.7, 0.0, g), 0.35 * g, 0.7), v3(0.0, -0.8, 0.0), 0) }
+        }
+        .Lead | .Follow => {
+            // Partners in a waltz, a step for every beat of three.
+            let m: f32 = if d.act == Act.Lead { 1.0 } else { -1.0 }
+            let a = sin(t * TAU)
+            let c = cos(t * TAU)
+            let q = Pose { hips: v3(0.015 * a, -0.030 + 0.022 * cos(t * TAU * 2.0), 0.0), hip_turn: v3(0.06 * a, -0.03, 0.02 * a), chest: v3(0.0, -0.05, -0.03 * a), head: v3(0.30, -0.06, 0.05),
+                foot_l: v3(0.085, 0.085 + 0.050 * max(c, 0.0), 0.15 * a * m), foot_r: v3(-0.085, 0.085 + 0.050 * max(-c, 0.0), -0.15 * a * m), tip: v2(-0.35 * max(c, 0.0), -0.35 * max(-c, 0.0)), out_: v2(0.12, 0.12), beat: t * TAU, wind: v3(0.10, 0.02, 0.0) }
+            if m > 0.0 {
+                q.arms(arm_so(0.440, 1.330, 0.215, v3(0.35, 0.65, 0.5), v3(-0.5, 0.0, 0.8), 1), arm_so(-0.150, 1.200, 0.360, v3(0.55, 0.15, 0.55), v3(0.2, 0.1, -0.9), 2))
+            } else {
+                q.arms(arm_so(0.190, 1.390, 0.290, v3(-0.05, 0.10, 0.9), v3(0.0, -0.9, 0.0), 2), arm_so(-0.440, 1.330, 0.215, v3(-0.35, 0.65, 0.5), v3(0.5, 0.0, 0.8), 1))
+            }
+        }
+        _ => stand(t, d.side)
+    }
+    p.carry(d, t)
+}
+
+/// Where a violin rests: strings along +z of its own directions, away from the chin; its front up.
+fn violin_at(up: f32) -> Xf { shift(0.090, 1.440 + up, 0.095).then(turn_y(0.62)).then(turn_x(0.04)).then(turn_z(0.42)) }
+/// Which way the bow is drawn.
+const BOWING: V3 = V3 { x: -0.800, y: -0.300, z: 0.520 }
+/// The path of a conductor's stick: sideways and up.
+fn baton(t: f32) -> V3 {
+    through3(curve([v3(0.0, 1.0, 0.0), v3(0.05, -0.9, 0.0), v3(0.80, -0.1, 0.0), v3(-0.95, -0.2, 0.0), v3(0.0, 1.0, 0.0)], 6), t)
+}
+
+/// Lets the arms do what the thing held asks for.
+fn Pose.carry(p: Pose, d: Doing, t: f32) -> Pose {
+    let o = p.hips
+    let w = sin(t * TAU)
+    match d.hold {
+        .Basket | .Flowers => Pose { right: arm_so(-0.205 + o.x, 1.075 + o.y, 0.215, v3(0.45, 0.10, 0.75), v3(0.4, 0.8, 0.0), 1), ..p }
+        .Bouquet => Pose { right: arm_so(-0.070 + o.x, 1.140 + o.y, 0.245, v3(0.55, 0.45, 0.4), v3(0.1, 0.0, -0.9), 1), ..p }
+        .Crate | .Loaf => Pose { chest: p.chest.add(v3(0.0, -0.07, 0.0)), left: arm_so(0.215 + o.x, 1.020 + o.y, 0.300, v3(-0.10, 0.0, 0.95), v3(-0.35, 0.9, 0.0), 2), right: arm_so(-0.215 + o.x, 1.020 + o.y, 0.300, v3(0.10, 0.0, 0.95), v3(0.35, 0.9, 0.0), 2), ..p }
+        .Books => Pose { left: arm_so(0.110 + o.x, 0.965 + o.y, 0.230, v3(-0.75, 0.0, 0.5), v3(0.0, 0.9, -0.2), 2), right: arm_so(-0.130 + o.x, 0.960 + o.y, 0.225, v3(0.75, 0.0, 0.5), v3(0.0, 0.9, -0.2), 2), ..p }
+        .Parasol | .Balloons | .Lantern => Pose { right: arm_so(-0.180 + o.x, 1.150 + o.y, 0.255, v3(0.15, 0.75, 0.35), v3(0.6, 0.0, 0.0), 1), ..p }
+        .Kite => Pose { right: arm_so(-0.230 + o.x, 1.500 + o.y + 0.03 * w, 0.330, v3(0.05, 0.75, 0.35), v3(0.6, 0.0, 0.0), 1), head: p.head.add(v3(-0.10, -0.24, 0.0)), ..p }
+        .Tray => Pose { right: arm_so(-0.255 + o.x, 1.420 + o.y, 0.120, v3(-0.20, 0.35, -0.6), v3(0.0, 1.0, 0.0), 2), ..p }
+        .Cart | .Push => Pose { hip_turn: p.hip_turn.add(v3(0.0, 0.10, 0.0)), chest: p.chest.add(v3(0.0, 0.05, 0.0)), left: arm_so(0.215 + o.x, 0.985 + o.y, 0.340, v3(-0.05, -0.25, 0.9), v3(0.0, -0.9, -0.2), 1), right: arm_so(-0.215 + o.x, 0.985 + o.y, 0.340, v3(0.05, -0.25, 0.9), v3(0.0, -0.9, -0.2), 1), ..p }
+        .Loaves => Pose { right: arm_so(-0.225 + o.x, 1.700 + o.y, 0.020, v3(0.35, 0.9, 0.0), v3(0.8, 0.0, 0.2), 0), head: v3(p.head.x * 0.3, 0.0, 0.0), ..p }
+        .Pole => Pose { right: arm_so(-0.190 + o.x, 1.240 + o.y, 0.190, v3(0.05, 0.65, 0.2), v3(0.6, 0.0, 0.1), 1), ..p }
+        .Hoop => Pose { right: arm_so(-0.165 + o.x, 1.000 + o.y + 0.03 * w, 0.360, v3(0.05, -0.20, 0.9), v3(0.5, -0.5, 0.0), 1), ..p }
+        .Pinwheel => Pose { right: arm_so(-0.200 + o.x, 1.560 + o.y, 0.300, v3(0.05, 0.85, 0.25), v3(0.6, 0.0, 0.1), 1), ..p }
+        .Sack => Pose { chest: p.chest.add(v3(0.0, 0.10, 0.0)), right: arm_so(-0.170 + o.x, 1.425 + o.y, 0.110, v3(0.10, 0.45, -0.75), v3(0.2, -0.5, -0.4), 1), ..p }
+        .Cane => {
+            let u = t - std.f32.floor(t)
+            if d.act == Act.Stroll { return Pose { right: arm_so(-0.255 + o.x, 0.960 + o.y + 0.02 * w, 0.16 + 0.17 * cos((u - 0.5) * TAU), v3(0.0, -0.45, 0.75), v3(0.35, -0.75, 0.0), 1), ..p } }
+            Pose { right: arm_so(-0.235 + o.x, 0.990 + o.y, 0.240, v3(0.0, -0.45, 0.75), v3(0.35, -0.75, 0.0), 1), ..p }
+        }
+        _ => p
+    }
+}

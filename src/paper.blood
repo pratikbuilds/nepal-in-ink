@@ -1,0 +1,78 @@
+/// Heavy cream paper with a tooth the pen and brush catch on.
+namespace city
+
+/// How high the grain of the paper stands here, about -1..1.
+pub fn tooth(x: f32, y: f32) -> f32 {
+    noise2(x * 0.42, y * 0.42, 301) * 0.6 + noise2(x * 0.16, y * 0.19, 302) * 0.5
+}
+
+/// The color of the paper, as light given back.
+pub const PAPER: V3 = V3 { x: 0.868, y: 0.792, z: 0.655 }
+
+/// The bare sheet at a place, in dots from the room's corner.
+pub fn paper(x: f32, y: f32) -> V3 { paper_with(x, y, tooth(x, y), 1.0) }
+/// The same with its tooth already known. `near` fades the finest marks for looking from far away.
+pub fn paper_with(x: f32, y: f32, g: f32, near: f32) -> V3 { PAPER.mul(paper_light(x, y, g, near)) }
+/// How light the sheet is at a place, about 1.
+pub fn paper_light(x: f32, y: f32, g: f32, near: f32) -> f32 {
+    let age = cloud2(x * 0.0011, y * 0.0011, 311, 3)
+    let k = 1.0 + age * 0.012 + g * 0.022
+    // Long pale and dark hairs pressed into the sheet.
+    let wx = x + noise2(x * 0.01, y * 0.01, 314) * 40.0
+    let wy = y + noise2(x * 0.01, y * 0.01, 315) * 40.0
+    let hair = noise2(wx * 0.012 + wy * 0.09, wy * 0.012 - wx * 0.004, 316)
+    let fine = 1.0 - step(0.0, 0.018, abs(hair))
+    k + fine * 0.03 * near * noise2(x * 0.02, y * 0.02, 317)
+}
+
+/// Lays the washes of a room over a picture `w` dots wide. `corner` is where the room's corner lies in the picture and
+/// `origin` where the picture's corner lies on the sheet, both in dots of the drawing.
+pub fn Wash.over(wash: Wash, mut px: Vec<V3>, w: u64, zoom: f32, corner: V2, origin: V2) needs { std.tasks.Tasks } {
+    let wide = f(wash.w * 2)
+    let high = f(wash.h * 2)
+    std.tasks.par_for_chunks_mut(mut px, w * 4, { b, mut run =>
+        for i in 0..run.len() {
+            let x = (f(i % w) + 0.5) / zoom
+            let y = (f(b * 4 + i / w) + 0.5) / zoom
+            let rx = x - corner.x
+            let ry = y - corner.y
+            if rx < 0.0 || ry < 0.0 || rx >= wide || ry >= high { continue }
+            let d = wash.at(rx, ry)
+            if d.x + d.y + d.z <= 0.0 { continue }
+            // Pigment settles in the hollows, more so where the glaze is thick.
+            let k = 1.0 - tooth(x + origin.x, y + origin.y) * 0.32
+            let c = run[i]
+            run[i] = v3(c.x * std.f32.exp(-d.x * k), c.y * std.f32.exp(-d.y * k), c.z * std.f32.exp(-d.z * k))
+        }
+    })
+}
+
+/// One room alone on its own piece of paper. With a `side` the paper is a square that many dots wide with the room in its middle,
+/// so that the pictures of all rooms can have one size.
+pub fn lone_sheet(d: Drawn, zoom: f32, side: u64) -> (Vec<V3>, u64) needs { std.tasks.Tasks } {
+    let (px, w, c) = bare_sheet(d, zoom, side)
+    d.wash.over(mut px, w, zoom, c, v2(0.0, 0.0))
+    ink_over(mut px, w, zoom, c, d.lines)
+    (px, w)
+}
+
+/// The same room before the brush and the shading: only its contours and creases.
+pub fn sketch_sheet(d: Drawn, zoom: f32, side: u64) -> (Vec<V3>, u64) needs { std.tasks.Tasks } {
+    let (px, w, c) = bare_sheet(d, zoom, side)
+    let few = Drawing { dabs: d.lines.dabs.clone(), strokes: [] }
+    for i in d.kinds[1]..d.kinds[3] { few.strokes.push(d.lines.strokes[i]) }
+    ink_over(mut px, w, zoom, c, few)
+    (px, w)
+}
+
+/// The paper alone, how many dots make a row, and where on it the room goes.
+fn bare_sheet(d: Drawn, zoom: f32, side: u64) -> (Vec<V3>, u64, V2) needs { std.tasks.Tasks } {
+    let w = if side > 0 { side } else { (f(d.fr.w) * zoom).to_u64() }
+    let h = if side > 0 { side } else { (f(d.fr.h) * zoom).to_u64() }
+    let c = v2((f(w) / zoom - f(d.fr.w)) * 0.5, (f(h) / zoom - f(d.fr.h)) * 0.5)
+    let px = Vec.filled<V3>(w * h, V3 {})
+    std.tasks.par_for_chunks_mut(mut px, w * 4, { b, mut run =>
+        for i in 0..run.len() { run[i] = paper((f(i % w) + 0.5) / zoom, (f(b * 4 + i / w) + 0.5) / zoom) }
+    })
+    (px, w, c)
+}

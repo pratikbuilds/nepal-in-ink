@@ -1,0 +1,381 @@
+/// The great telescope of the observatory: a copper tube swinging in a blue fork, and the machines that serve it.
+namespace city
+
+/// Paint on the iron of the mount. The observatory has no ship, so it repaints the look of hulls.
+pub const NIGHT_ENAMEL: u32 = HULL
+
+/// Height of the axis the tube swings on, over the platform, and how far the tube leans from upright.
+const TUBE_AXIS_UP: f32 = 5.49
+const TUBE_LEAN: f32 = -0.5585
+
+/// A brass ring round local y with bolt heads on it, `r` to its outside.
+fn Kit.tube_ring(mut k: Kit, y: f32, r: f32, tall: f32, bolts: u64) {
+    k.look = GOLD
+    let h = tall * 0.5
+    k.lathe([v2(r - 0.09, y - h), v2(r - 0.012, y - h), v2(r, y - h * 0.6), v2(r, y + h * 0.6), v2(r - 0.012, y + h), v2(r - 0.09, y + h)], 40)
+    for i in 0..bolts {
+        let a = (f(i) + 0.5) / f(bolts) * TAU
+        let d = v3(cos(a), 0.0, sin(a))
+        if k.at.dir(d).dot(EYE) < 0.1 { k.ball(v3(d.x * r, y, d.z * r), v3(0.030, 0.030, 0.030), 6) }
+    }
+}
+
+/// A band of blue enamel round local y, set with gold stars.
+fn Kit.enamel_band(mut k: Kit, y0: f32, y1: f32, r0: f32, r1: f32, stars: u64) {
+    k.look = NIGHT_ENAMEL
+    k.lathe([v2(r0, y0), v2(r1, y1)], 40)
+    k.look = GILT
+    for i in 0..stars {
+        let a = f(i) / f(stars) * TAU
+        if k.at.dir(v3(sin(a), 0.0, cos(a))).dot(EYE) > 0.0 { continue }
+        let back = k.put(turn_y(a).then(shift(0.0, (y0 + y1) * 0.5, (r0 + r1) * 0.5)))
+        let big = i % 2 == 0
+        let size = min((y1 - y0) * 0.42, r0 * 0.26)
+        k.star_plate(0.0, 0.0, if big { size } else { size * 0.55 }, if big { 8 } else { 4 }, 0.02)
+        k.at = back
+    }
+}
+
+/// A length of copper tube round local y with riveted seams along it.
+fn Kit.copper_length(mut k: Kit, y0: f32, y1: f32, r0: f32, r1: f32) {
+    k.look = NEW_COPPER
+    k.lathe([v2(r0, y0), v2(r1, y1)], 40)
+    for i in 0..5 {
+        let a = f(i) / 5.0 * TAU + 0.35
+        let d = v3(cos(a), 0.0, sin(a))
+        if k.at.dir(d).dot(EYE) > 0.1 { continue }
+        k.mark([v3(d.x * (r0 + 0.004), y0, d.z * (r0 + 0.004)), v3(d.x * (r1 + 0.004), y1, d.z * (r1 + 0.004))], 1.3, 7)
+        let n = ((y1 - y0) / 0.17).to_u64()
+        for q in 0..n {
+            let t = (f(q) + 0.5) / f(n)
+            let r = mix(r0, r1, t)
+            let e = v3(cos(a + 0.07 / r), 0.0, sin(a + 0.07 / r))
+            k.ball(v3(e.x * r, mix(y0, y1, t), e.z * r), v3(0.017, 0.017, 0.017), 5)
+        }
+    }
+}
+
+/// A slender telescope along local y from `y0` to `y1`, to find the star that the great one should look at.
+fn Kit.finder_tube(mut k: Kit, y0: f32, y1: f32, r: f32) {
+    let l = y1 - y0
+    k.look = NEW_COPPER
+    k.lathe([v2(r * 0.72, y0 + l * 0.16), v2(r, y1 - l * 0.14)], 20)
+    k.look = GOLD
+    k.lathe([v2(0.0, y0), v2(r * 0.62, y0), v2(r * 0.62, y0 + l * 0.03), v2(r * 0.42, y0 + l * 0.04), v2(r * 0.42, y0 + l * 0.13), v2(r * 0.86, y0 + l * 0.14), v2(r * 0.86, y0 + l * 0.17), v2(r * 0.7, y0 + l * 0.17)], 20)
+    k.lathe([v2(r * 0.95, y1 - l * 0.15), v2(r * 1.12, y1 - l * 0.14), v2(r * 1.12, y1 - l * 0.12), v2(r * 1.05, y1 - l * 0.11), v2(r * 1.22, y1)], 20)
+    k.look = PANE
+    k.dye = SKYBLUE
+    k.lathe([v2(r * 1.1, y1 - 0.05), v2(0.0, y1 - 0.03)], 20)
+    k.dye = 0
+}
+
+/// The tube with everything that swings with it. Local y runs from the eyepiece up to the lens, z along the axis it swings on.
+pub fn Kit.great_tube(mut k: Kit) {
+    let look = k.look
+    // The tail: eyepiece, draw tube, focusing wheels, a bell of brass.
+    k.look = GOLD
+    k.lathe([v2(0.0, -4.84), v2(0.10, -4.84), v2(0.13, -4.80), v2(0.13, -4.60), v2(0.11, -4.56), v2(0.11, -4.16)], 20)
+    k.tube([v3(0.0, -4.70, 0.0), v3(-0.20, -4.70, 0.0), v3(-0.21, -4.70, 0.0), v3(-0.30, -4.70, 0.0)], [0.055, 0.055, 0.085, 0.10], 14)
+    k.look = NEW_COPPER
+    k.lathe([v2(0.155, -4.20), v2(0.155, -3.62)], 24)
+    k.look = GOLD
+    k.lathe([v2(0.155, -4.22), v2(0.19, -4.20), v2(0.19, -4.12), v2(0.155, -4.10)], 24)
+    k.lathe([v2(0.155, -3.66), v2(0.22, -3.64), v2(0.22, -3.54), v2(0.25, -3.44), v2(0.33, -3.28), v2(0.47, -3.12), v2(0.50, -3.04)], 32)
+    k.rod(v3(0.0, -3.86, -0.30), v3(0.0, -3.86, 0.30), 0.028, 8)
+    for s in [1.0f32, -1.0] { let b = k.put(shift(0.0, -3.86, 0.30 * s).then(turn_x(PI * 0.5))); k.lathe([v2(0.12, -0.03), v2(0.13, 0.0), v2(0.12, 0.03), v2(0.0, 0.03)], 14); k.at = b }
+    // A ring to pull the tail about by.
+    k.tube([v3(cos(f(i) / 48.0 * TAU) * 0.80, -3.34, sin(f(i) / 48.0 * TAU) * 0.80) for i in 0..49], [0.034], 8)
+    for i in 0..6 { let a = f(i) / 6.0 * TAU + 0.3; k.tube([v3(cos(a) * 0.24, -3.50, sin(a) * 0.24), v3(cos(a) * 0.54, -3.40, sin(a) * 0.54), v3(cos(a) * 0.79, -3.34, sin(a) * 0.79)], [0.022], 6) }
+    // Copper in drawn lengths, with bolted rings between them.
+    k.copper_length(-3.0, -1.25, 0.50, 0.62)
+    k.copper_length(1.25, 6.50, 0.64, 0.76)
+    k.tube_ring(-3.02, 0.56, 0.16, 18)
+    k.tube_ring(-2.10, 0.62, 0.12, 0)
+    for q in [2.45f32, 3.80, 5.15] { k.tube_ring(q, 0.64 + 0.12 * (q - 1.25) / 5.25 + 0.05, 0.13, 22) }
+    // The middle: a drum of blue enamel between broad flanges.
+    k.enamel_band(-1.06, 1.06, 0.80, 0.80, 14)
+    for s in [-1.0f32, 1.0] { k.tube_ring(1.20 * s, 0.98, 0.17, 24); k.tube_ring(1.02 * s, 0.85, 0.08, 0) }
+    // Tie rods of blue steel keep the long tube from bending.
+    for i in 0..8 {
+        let a = (f(i) + 0.5) / 8.0 * TAU
+        let d = v3(cos(a), 0.0, sin(a))
+        if k.at.dir(d).dot(EYE) > 0.35 { continue }
+        let lo = v3(d.x * 0.92, 1.24, d.z * 0.92)
+        let hi = v3(d.x * 0.90, 6.46, d.z * 0.90)
+        k.look = IRON
+        k.rod(lo, hi, 0.022, 6)
+        k.look = GOLD
+        let m = lo.lerp(hi, 0.42)
+        k.tube([m.add(v3(0.0, -0.13, 0.0)), m.add(v3(0.0, -0.08, 0.0)), m.add(v3(0.0, 0.08, 0.0)), m.add(v3(0.0, 0.13, 0.0))], [0.024, 0.05, 0.05, 0.024], 8)
+    }
+    // The head: a cell of brass, a band of stars, and a dew cap that opens like a crown round the lens.
+    k.tube_ring(6.55, 0.96, 0.18, 24)
+    k.enamel_band(6.66, 7.34, 0.80, 0.83, 16)
+    k.tube_ring(7.42, 0.91, 0.14, 24)
+    k.look = NEW_COPPER
+    k.lathe([v2(0.84, 7.48), v2(0.86, 7.75), v2(0.93, 8.05), v2(1.03, 8.28)], 48)
+    k.look = GOLD
+    k.lathe([v2(1.02, 8.24), v2(1.07, 8.27), v2(1.07, 8.33), v2(1.03, 8.36)], 48)
+    let points: u64 = 16
+    for i in 0..points {
+        let _ = k.fresh()
+        let leaf: Vec<V2> = [v2(-0.5, 8.34), v2(0.5, 8.34), v2(0.34, 8.50), v2(0.14, 8.60), v2(0.0, 8.76), v2(-0.14, 8.60), v2(-0.34, 8.50)]
+        let at_: Vec<V3> = []
+        for q in leaf { let a = (f(i) + 0.5 + q.x * 0.98) / f(points) * TAU; let r = 1.04 + (q.y - 8.34) * 0.34; at_.push(v3(cos(a) * r, q.y, sin(a) * r)) }
+        for j in 1..6 { k.flat3(at_[0], at_[j], at_[j + 1]) }
+        k.ball(at_[4], v3(0.04, 0.04, 0.04), 7)
+    }
+    k.look = NIGHT_ENAMEL
+    k.lathe([v2(0.80, 7.60), v2(0.83, 7.80), v2(0.91, 8.08), v2(1.01, 8.32)], 48)
+    k.look = GOLD
+    k.lathe([v2(0.80, 7.72), v2(0.72, 7.78), v2(0.70, 7.72)], 48)
+    k.look = PANE
+    k.dye = SKYBLUE
+    k.lathe([v2(0.72, 7.72), v2(0.60, 7.78), v2(0.36, 7.84), v2(0.0, 7.87)], 48)
+    k.dye = 0
+    for q in [(0.56f32, 2.2f32, 3.5f32, 3.2f32), (0.43, 2.4, 3.2, 2.4), (0.50, 5.6, 6.2, 2.2)] {
+        k.mark([v3(cos(mix(q.1, q.2, f(i) / 10.0)) * q.0, 7.86, sin(mix(q.1, q.2, f(i) / 10.0)) * q.0) for i in 0..11], q.3, 1)
+    }
+    // A finder on brass rings.
+    let side = k.put(turn_y(2.55).then(shift(1.12, 0.0, 0.0)))
+    k.finder_tube(-4.05, -0.35, 0.145)
+    for y in [-2.75f32, -1.20] {
+        k.look = GOLD
+        k.lathe([v2(0.13, y - 0.05), v2(0.175, y - 0.05), v2(0.175, y + 0.05), v2(0.13, y + 0.05)], 18)
+        k.box(-0.55, y - 0.035, -0.035, -0.15, y + 0.035, 0.035)
+    }
+    k.at = side
+    // Counterweights on two rods under the tail.
+    for a in [0.35f32, 0.95] {
+        let b = k.put(turn_y(-a).then(shift(0.80, 0.0, 0.0)))
+        k.look = IRON
+        k.rod(v3(0.0, -3.05, 0.0), v3(0.0, -1.15, 0.0), 0.035, 8)
+        k.look = GOLD
+        k.lathe([v2(0.0, -2.75), v2(0.19, -2.75), v2(0.21, -2.71), v2(0.21, -2.49), v2(0.19, -2.45), v2(0.0, -2.45)], 22)
+        k.look = NEW_COPPER
+        k.lathe([v2(0.0, -2.42), v2(0.19, -2.42), v2(0.21, -2.38), v2(0.21, -2.22), v2(0.19, -2.18), v2(0.0, -2.18)], 22)
+        k.at = b
+    }
+    k.look = look
+}
+
+/// Light that slides over the lens at the head of the tube, at `t` of its loop.
+pub fn Kit.lens_gleam(mut k: Kit, t: f32) {
+    let u = step(0.05, 0.60, t)
+    let g = sin(min(t / 0.65, 1.0) * PI)
+    if g < 0.06 { return }
+    let x = mix(-0.52, 0.52, u)
+    for q in [(0.0f32, 4.2f32, 0.94f32), (0.13, 2.4, 0.80)] {
+        let h = sqrt(max(0.66 * 0.66 - (x + q.0) * (x + q.0), 0.0)) * q.2
+        k.faint_mark([v3(x + q.0 + 0.10 * sin(f(i) / 10.0 * PI), 7.90, mix(-h, h, f(i) / 10.0)) for i in 0..11], q.1 * (0.5 + 0.5 * g), 1, 0.4 + 0.6 * g)
+    }
+}
+
+/// Half the width of an arm of the fork at height `y`: broad feet that draw together under the bearing.
+fn fork_half(y: f32) -> f32 { 0.50 + 0.75 * std.f32.pow(max(1.0 - (y - 1.0) / 3.95, 0.001), 1.8) }
+/// The outline of an arm, drawn in by `inset`.
+fn fork_shape(inset: f32) -> Vec<V2> {
+    let out: Vec<V2> = []
+    let r = 0.66 - inset
+    for i in 0..13 { let y = mix(1.0 + inset, 4.95, f(i) / 12.0); out.push(v2(fork_half(y) - inset, y)) }
+    for i in 0..17 { let a = -0.62 + (PI + 1.24) * f(i) / 16.0; out.push(v2(cos(a) * r, TUBE_AXIS_UP + sin(a) * r)) }
+    for i in 0..13 { let y = mix(4.95, 1.0 + inset, f(i) / 12.0); out.push(v2(inset - fork_half(y), y)) }
+    out
+}
+
+/// One arm of the fork between `z0` and `z1`, pierced with foiled circles like a gable, its edges gilded.
+fn Kit.fork_arm(mut k: Kit, z0: f32, z1: f32) {
+    let rings = [(2.12f32, 0.62f32, 6u64), (3.18, 0.42, 5), (3.90, 0.28, 4)]
+    let holes: Vec<Vec<V2>> = [ring2(0.0, q.0, q.1, 32) for q in rings]
+    for s in [1.0f32, -1.0] { holes.push(ring2(0.79 * s, 1.40, 0.17, 14)); holes.push(ring2(0.53 * s, 2.76, 0.10, 12)) }
+    k.look = NIGHT_ENAMEL
+    k.plate(fork_shape(0.0), holes, z0, z1)
+    k.look = GOLD
+    k.roll(fork_shape(0.055), z1, 0.034, true)
+    for q in rings {
+        k.roll(ring2(0.0, q.0, q.1 + 0.02, 36), z1, 0.045, true)
+        k.foil(0.0, q.0, q.1, q.2, z0 + 0.04, 0.075, PI * 0.5)
+    }
+    for s in [1.0f32, -1.0] { k.roll(ring2(0.79 * s, 1.40, 0.18, 16), z1, 0.030, true); k.roll(ring2(0.53 * s, 2.76, 0.11, 14), z1, 0.024, true) }
+}
+
+/// The turntable, the drum and the fork. Local y = 0 is the top of the platform; the tube swings round z.
+pub fn Kit.great_mount(mut k: Kit) {
+    let look = k.look
+    k.look = MARBLE
+    k.lathe([v2(2.02, 0.0), v2(2.02, 0.10), v2(1.92, 0.18), v2(0.0, 0.18)], 56)
+    k.look = GOLD
+    let flat_ = k.put(turn_x(-PI * 0.5))
+    k.toothed_ring(52, 1.30, 0.20, 0.36, 0.0)
+    k.at = flat_
+    k.look = NIGHT_ENAMEL
+    k.lathe([v2(1.44, 0.36), v2(1.44, 0.84)], 56)
+    k.look = GOLD
+    k.lathe([v2(1.44, 0.36), v2(1.52, 0.38), v2(1.52, 0.44), v2(1.44, 0.48)], 56)
+    k.lathe([v2(1.44, 0.80), v2(1.54, 0.86), v2(1.62, 0.90), v2(1.62, 0.99), v2(1.56, 1.02), v2(1.38, 1.02)], 56)
+    // Blue enamel with a sun of brass on the floor between the arms.
+    k.look = NIGHT_ENAMEL
+    k.lathe([v2(1.38, 1.01), v2(0.0, 1.01)], 48)
+    k.look = GILT
+    let sun = k.put(shift(0.0, 1.015, 0.0).then(turn_x(-PI * 0.5)))
+    k.star_plate(0.0, 0.0, 1.26, 16, 0.02)
+    k.at = sun
+    k.look = GOLD
+    for i in 0..24 {
+        let a = f(i) / 24.0 * TAU
+        if k.at.dir(v3(sin(a), 0.0, cos(a))).dot(EYE) > 0.0 { continue }
+        let b = k.put(turn_y(a).then(shift(0.0, 0.64, 1.445)))
+        k.look = GILT
+        k.star_plate(0.0, 0.0, if i % 2 == 0 { 0.13 } else { 0.07 }, if i % 2 == 0 { 8 } else { 4 }, 0.02)
+        k.at = b
+    }
+    // The fork, tied across below the tail of the tube.
+    k.fork_arm(-1.18, -0.94)
+    k.fork_arm(0.94, 1.18)
+    k.look = NIGHT_ENAMEL
+    k.box(-0.16, 1.02, -0.94, 0.16, 1.30, 0.94)
+    // Bearings.
+    for s in [1.0f32, -1.0] {
+        let b = k.put(shift(0.0, TUBE_AXIS_UP, 0.0).then(turn_x(PI * 0.5 * s)))
+        k.look = NEW_COPPER
+        k.lathe([v2(0.36, 0.72), v2(0.36, 0.95)], 28)
+        k.look = GOLD
+        k.lathe([v2(0.52, 1.17), v2(0.52, 1.22), v2(0.46, 1.25), v2(0.30, 1.25), v2(0.30, 1.30)], 32)
+        for i in 0..10 { let a = f(i) / 10.0 * TAU; k.ball(v3(cos(a) * 0.40, 1.255, sin(a) * 0.40), v3(0.036, 0.030, 0.036), 6) }
+        k.at = b
+    }
+    k.look = look
+}
+
+/// The great divided circle beside the bearing, an emerald in its middle. The clockwork turns it.
+pub fn Kit.star_circle(mut k: Kit, turn: f32) {
+    let look = k.look
+    let c = k.put(shift(0.0, TUBE_AXIS_UP, 1.32).then(turn_z(turn)))
+    k.look = GOLD
+    k.plate(ring2(0.0, 0.0, 1.10, 72), [ring2(0.0, 0.0, 0.90, 72)], 0.0, 0.05)
+    k.roll(ring2(0.0, 0.0, 1.10, 72), 0.04, 0.026, true)
+    k.roll(ring2(0.0, 0.0, 0.90, 60), 0.04, 0.022, true)
+    for i in 0..8 {
+        let a = f(i) / 8.0 * TAU + PI / 8.0
+        k.bar([spoke2(a, 0.20), spoke2(a, 0.91)], 0.0, 0.045, 0.04, false)
+        let half = PI / 8.0
+        k.bar([spoke2(a + half * (0.5 + 0.5 * q.x) * 2.0, 0.62 + q.y / arch_rise(1.0, 1.9) * 0.27) for q in arch(1.0, 1.9, 6)], 0.0, 0.036, 0.035, false)
+    }
+    for i in 0..72 { let a = f(i) / 72.0 * TAU; k.mark([v3(cos(a) * 1.07, sin(a) * 1.07, 0.056), v3(cos(a) * if i % 6 == 0 { 0.94 } else { 1.01 }, sin(a) * if i % 6 == 0 { 0.94 } else { 1.01 }, 0.056)], if i % 6 == 0 { 1.8 } else { 1.2 }, 7) }
+    let e = k.put(turn_x(PI * 0.5))
+    k.lathe([v2(0.24, -0.02), v2(0.24, 0.07), v2(0.17, 0.11), v2(0.13, 0.11)], 24)
+    k.look = PANE
+    k.dye = EMERALD
+    k.lathe([v2(0.13, 0.10), v2(0.10, 0.16), v2(0.0, 0.19)], 18)
+    k.dye = 0
+    k.at = e
+    k.at = c
+    k.look = look
+}
+
+/// A handwheel round local z with curved spokes and a knob to turn it by.
+pub fn Kit.hand_wheel(mut k: Kit, r: f32, turn: f32) {
+    let look = k.look
+    let back = k.put(turn_z(turn))
+    k.look = GOLD
+    k.tube([v3(cos(f(i) / 32.0 * TAU) * r, sin(f(i) / 32.0 * TAU) * r, 0.0) for i in 0..33], [0.034], 8)
+    for i in 0..5 {
+        let a = f(i) / 5.0 * TAU
+        k.tube([v3(cos(a + 0.55 * sin(f(j) / 6.0 * PI)) * r * f(j) / 6.0, sin(a + 0.55 * sin(f(j) / 6.0 * PI)) * r * f(j) / 6.0, 0.0) for j in 0..7], [0.022], 6)
+    }
+    k.ball(v3(0.0, 0.0, 0.02), v3(0.075, 0.075, 0.06), 10)
+    k.look = WOOD
+    k.rod(v3(r, 0.0, 0.0), v3(r, 0.0, 0.17), 0.030, 8)
+    k.at = back
+    k.look = look
+}
+
+/// The post a handwheel turns on: a brass column with a gear box on top. The wheel belongs at (0, 1.12, 0.20).
+pub fn Kit.wheel_post(mut k: Kit) {
+    let look = k.look
+    k.look = GOLD
+    k.lathe([v2(0.24, 0.0), v2(0.24, 0.05), v2(0.16, 0.10), v2(0.10, 0.22), v2(0.075, 0.34), v2(0.075, 0.80), v2(0.12, 0.88), v2(0.12, 0.93)], 18)
+    k.look = NIGHT_ENAMEL
+    k.box(-0.13, 0.93, -0.13, 0.13, 1.28, 0.11)
+    k.look = GOLD
+    k.box(-0.155, 1.28, -0.155, 0.155, 1.32, 0.135)
+    k.taper(0.0, 1.32, -0.01, 0.24, 0.24, 0.14, 0.02, 0.02)
+    k.ball(v3(0.0, 1.49, -0.01), v3(0.045, 0.045, 0.045), 9)
+    k.rod(v3(0.0, 1.12, 0.10), v3(0.0, 1.12, 0.22), 0.035, 8)
+    k.look = look
+}
+
+/// The clock that drives the mount: a glazed case with its wheels showing. The governor spins on top, at y = 1.30.
+pub fn Kit.drive_clock(mut k: Kit) {
+    let look = k.look
+    let h: f32 = 0.36
+    k.look = MARBLE
+    k.box(-h - 0.06, 0.0, -h - 0.06, h + 0.06, 0.12, h + 0.06)
+    k.look = NIGHT_ENAMEL
+    k.box(-h, 0.12, -h, h, 1.10, h - 0.10)
+    for q in 0..2 {
+        let b = k.put(turn_y(PI * 0.5 * f(q)))
+        k.look = NIGHT_ENAMEL
+        k.plate([v2(h, 0.12), v2(h, 1.10), v2(-h, 1.10), v2(-h, 0.12)], [opening(0.0, 0.24, 0.24, 0.42, 1.7, 7)], h - 0.10, h)
+        k.look = GOLD
+        k.roll(opening(0.0, 0.24, 0.25, 0.42, 1.7, 7), h, 0.022, false)
+        for s in [1.0f32, -1.0] { k.rod(v3(h * s, 0.12, h), v3(h * s, 1.10, h), 0.030, 8) }
+        k.at = b
+    }
+    let w = k.put(shift(-0.05, 0.50, h - 0.08).then(scale(0.62, 0.62, 0.4)))
+    k.cog(16, .Foil, NEW_COPPER, 0.2)
+    k.at = w
+    k.look = GOLD
+    k.box(-h - 0.05, 1.10, -h - 0.05, h + 0.05, 1.16, h + 0.05)
+    k.turned(0.0, 1.16, 0.0, [v2(0.26, 0.0), v2(0.22, 0.05), v2(0.10, 0.09), v2(0.06, 0.14)], 18)
+    k.look = look
+}
+
+/// The governor: two balls that fly out as the spindle spins. Local origin at its foot.
+pub fn Kit.governor(mut k: Kit, turn: f32) {
+    let look = k.look
+    let back = k.put(turn_y(turn))
+    k.look = GOLD
+    k.rod(v3(0.0, 0.0, 0.0), v3(0.0, 0.62, 0.0), 0.022, 8)
+    k.turned(0.0, 0.14, 0.0, [v2(0.022, 0.0), v2(0.07, 0.02), v2(0.07, 0.07), v2(0.022, 0.09)], 12)
+    k.ball(v3(0.0, 0.66, 0.0), v3(0.045, 0.06, 0.045), 9)
+    for s in [1.0f32, -1.0] {
+        k.look = IRON
+        k.rod(v3(0.0, 0.60, 0.0), v3(0.27 * s, 0.32, 0.0), 0.014, 6)
+        k.rod(v3(0.05 * s, 0.19, 0.0), v3(0.17 * s, 0.42, 0.0), 0.012, 6)
+        k.look = NEW_COPPER
+        k.ball(v3(0.29 * s, 0.29, 0.0), v3(0.085, 0.085, 0.085), 14)
+    }
+    k.at = back
+    k.look = look
+}
+
+/// The observer's seat: three steps up to a cushion 0.90 high, a rail on each side and a board for the feet. It faces +x.
+pub fn Kit.observer_seat(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    for i in 0..3 {
+        let y = 0.21 * f(i + 1)
+        let x = -0.98 + 0.25 * f(i)
+        k.look = WOOD
+        k.box(x, y - 0.045, -0.27, x + 0.27, y, 0.27)
+    }
+    k.box(-0.23, 0.72, -0.27, 0.23, 0.77, 0.27)
+    for s in [1.0f32, -1.0] {
+        k.look = NIGHT_ENAMEL
+        k.prism([v2(0.20, 0.06), v2(0.26, 0.06), v2(0.26, 0.77), v2(-0.24, 0.77), v2(-1.04, 0.10), v2(-0.98, 0.06), v2(-0.20, 0.66), v2(0.20, 0.66)], 0.27 * s - 0.02, 0.27 * s + 0.02)
+        k.look = GOLD
+        k.tube(curve([v3(-1.0, 0.12, 0.30 * s), v3(-0.98, 0.62, 0.30 * s), v3(-0.60, 1.08, 0.30 * s), v3(-0.18, 1.20, 0.30 * s), v3(0.10, 1.12, 0.30 * s), v3(0.12, 0.76, 0.30 * s)], 4), [0.022], 6)
+        for x in [0.22f32, -0.98] { k.ball(v3(x, 0.05, 0.27 * s), v3(0.05, 0.05, 0.035), 9) }
+    }
+    // A board for the feet.
+    k.look = WOOD
+    k.box(0.28, 0.33, -0.25, 0.54, 0.375, 0.25)
+    k.look = NIGHT_ENAMEL
+    for s in [1.0f32, -1.0] { k.prism([v2(0.24, 0.16), v2(0.50, 0.33), v2(0.24, 0.33)], 0.22 * s - 0.018, 0.22 * s + 0.018) }
+    k.look = CLOTH
+    k.dye = DEEP_GREEN
+    k.cushion(0.0, 0.77, 0.0, 0.42, 0.48, DEEP_GREEN)
+    k.look = look
+    k.dye = dye
+}

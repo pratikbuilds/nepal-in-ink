@@ -1,0 +1,298 @@
+/// Things found in squares and streets: tiled roofs, carts, easels, a harp, flowers in bunches.
+namespace city
+
+/// A slope of burnt tiles. The eave runs from `a` to `b`, the ridge from `d` to `c`; a roll of cover tiles every `gap`.
+pub fn Kit.tile_slope(mut k: Kit, a: V3, b: V3, c: V3, d: V3, gap: f32) {
+    k.flat([a, b, c, d])
+    let up = b.sub(a).cross(d.sub(a)).norm()
+    let n = umax((b.sub(a).len() / gap).to_u64(), 1)
+    for i in 0..n + 1 {
+        let t = f(i) / f(n)
+        let p = a.lerp(b, t)
+        let q = d.lerp(c, t)
+        let down = p.sub(q).norm()
+        if p.sub(q).len() < 0.05 { continue }
+        k.tube([q.go(up, 0.03), p.go(up, 0.02), p.go(down, 0.06).go(up, 0.01)], [0.062, 0.070, 0.072], 6)
+    }
+}
+
+/// A bunch of flowers lying down, stems toward local -z.
+pub fn Kit.bouquet(mut k: Kit, x: f32, y: f32, z: f32, turn: f32, a: u32, b: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)))
+    let d = dice((x * 91.0 + z * 57.0 + 4000.0).to_u32())
+    for i in 0..9 {
+        let s = d.sway(0.17)
+        let l = d.span(0.16, 0.42)
+        let h = d.span(0.05, 0.15)
+        k.mark([v3(s * 0.15, 0.04, -0.32), v3(s * 0.2, 0.06, -0.05), v3(s, h, l)], 1.7, 6)
+        k.look = LEAF
+        k.dye = d.pick([GREEN, SAGE, DEEP_GREEN])
+        k.leaf(v3(s * 0.5, h * 0.7, l * 0.4), v3(s * 3.0, 0.3, 0.7).norm(), v3(0.0, 1.0, 0.0), 0.17, 0.085)
+        k.look = PETAL
+        k.bloom(v3(s, h + 0.02, l), v3(s * 1.5, 1.0, 0.7).norm(), d.span(0.15, 0.22), if i % 3 == 2 { b } else { a }, AMBER, 7)
+    }
+    k.look = CLOTH
+    k.dye = CREAM
+    k.ball(v3(0.0, 0.05, -0.10), v3(0.055, 0.045, 0.045), 8)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A wooden bucket of cut flowers.
+pub fn Kit.flower_bucket(mut k: Kit, x: f32, y: f32, z: f32, s: f32, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    k.turned(x, y, z, [v2(0.15 * s, 0.0), v2(0.20 * s, 0.34 * s), v2(0.17 * s, 0.34 * s), v2(0.0, 0.30 * s)], 14)
+    k.look = IRON
+    k.turned(x, y, z, [v2(0.165 * s, 0.07 * s), v2(0.175 * s, 0.09 * s), v2(0.170 * s, 0.11 * s)], 14)
+    let d = dice(seed)
+    for i in 0..16 {
+        let a = d.roll() * TAU
+        let r = sqrt(d.roll()) * 0.26 * s
+        let h = (0.62 + d.span(-0.10, 0.12)) * s - r * 0.35
+        let p = v3(x + cos(a) * r, y + h, z + sin(a) * r)
+        k.mark([v3(x + cos(a) * r * 0.4, y + 0.30 * s, z + sin(a) * r * 0.4), p], 1.4, 6)
+        k.look = LEAF
+        k.dye = d.pick([GREEN, SAGE, DEEP_GREEN])
+        k.leaf(p.add(v3(0.0, -0.16 * s, 0.0)), v3(cos(a), 0.2, sin(a)).norm(), v3(0.0, 1.0, 0.0), 0.17 * s, 0.08 * s)
+        k.look = PETAL
+        k.bloom(p, v3(cos(a) * r * 2.0, 1.0, sin(a) * r * 2.0).norm(), d.span(0.13, 0.19) * s, color, if color == WHITE { YELLOW } else { AMBER }, 7)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A striped awning: `a` to `b` is the high edge, falling along `out` and hanging in scallops.
+pub fn Kit.awning(mut k: Kit, a: V3, b: V3, out: V3, stripes: u64, one: u32, two: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CLOTH
+    let tip = v3(0.0, -0.22, 0.0)
+    for i in 0..stripes {
+        let t0 = f(i) / f(stripes)
+        let t1 = f(i + 1) / f(stripes)
+        k.dye = if i % 2 == 0 { one } else { two }
+        let p = a.lerp(b, t0)
+        let q = a.lerp(b, t1)
+        k.sheet(3, 5, { u, v => p.lerp(q, u).go(out, 1.0 - v).add(v3(0.0, -0.10 * sin(PI * (1.0 - v)) - 0.02 * sin(PI * u), 0.0)) })
+        k.sheet(4, 2, { u, v => p.lerp(q, u).go(out, 1.0).go(tip, (1.0 - v) * (0.55 + 0.45 * sin(PI * u))) })
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A cart wheel standing in the local x, y plane.
+pub fn Kit.cart_wheel(mut k: Kit, x: f32, y: f32, z: f32, r: f32, spokes: u64) {
+    let back = k.put(shift(x, y, z))
+    k.prism_ring(r * 0.84, r, -0.035, 0.035, 28)
+    k.prism(ring2(0.0, 0.0, r * 0.18, 12), -0.06, 0.06)
+    for i in 0..spokes {
+        let a = f(i) / f(spokes) * TAU
+        k.rod(v3(cos(a) * r * 0.15, sin(a) * r * 0.15, 0.0), v3(cos(a) * r * 0.88, sin(a) * r * 0.88, 0.0), 0.022, 5)
+    }
+    k.at = back
+}
+
+/// A flower seller's cart under a striped awning. Local x runs along it, the customer stands at +z.
+pub fn Kit.flower_cart(mut k: Kit, one: u32, two: u32, colors: [u32], seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    k.box(-1.05, 0.62, -0.50, 1.05, 0.70, 0.50)
+    k.box(-1.05, 0.70, 0.44, 1.05, 0.86, 0.50)
+    k.box(-1.05, 0.70, -0.50, 1.05, 0.86, -0.44)
+    k.box(-1.05, 0.70, -0.44, -0.99, 0.86, 0.44)
+    k.box(0.99, 0.70, -0.44, 1.05, 0.86, 0.44)
+    // A raised shelf at the back.
+    k.box(-0.98, 1.02, -0.46, 0.98, 1.07, -0.10)
+    for x in [-0.90f32, 0.90] { k.box(x - 0.03, 0.70, -0.40, x + 0.03, 1.02, -0.16); k.box(x - 0.035, 0.0, 0.36, x + 0.035, 0.62, 0.43) }
+    k.cart_wheel(-0.62, 0.44, 0.58, 0.44, 10)
+    k.cart_wheel(-0.62, 0.44, -0.58, 0.44, 10)
+    k.rod(v3(-0.62, 0.44, -0.6), v3(-0.62, 0.44, 0.6), 0.03, 6)
+    for z in [-0.34f32, 0.34] { k.tube([v3(1.0, 0.66, z), v3(1.45, 0.70, z), v3(1.85, 0.84, z * 0.9)], [0.034, 0.030, 0.026], 6) }
+    for x in [-1.0f32, 1.0] { for z in [-0.46f32, 0.46] { k.rod(v3(x, 0.7, z), v3(x, if z < 0.0 { 2.28 } else { 2.02 }, z), 0.026, 6) } }
+    k.awning(v3(-1.15, 2.42, -0.42), v3(1.15, 2.42, -0.42), v3(0.0, -0.50, 1.25), 9, one, two)
+    k.awning(v3(1.15, 2.42, -0.42), v3(-1.15, 2.42, -0.42), v3(0.0, -0.30, -0.42), 9, one, two)
+    let n = colors.len()
+    for i in 0..4 {
+        k.flower_bucket(-0.74 + 0.49 * f(i), 0.70, 0.18, 1.0, colors[i % n], seed + i.to_u32())
+        k.flower_bucket(-0.74 + 0.49 * f(i), 1.07, -0.28, 0.9, colors[(i + 2) % n], seed + 10 + i.to_u32())
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A painter's easel with a sheet of paper on it; the sheet faces +z.
+pub fn Kit.easel(mut k: Kit, s: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    for x in [-0.36f32, 0.36] { k.rod(v3(x * s, 0.0, 0.16 * s), v3(x * 0.18 * s, 1.85 * s, -0.12 * s), 0.024, 5) }
+    k.rod(v3(0.0, 0.0, -0.62 * s), v3(0.0, 1.78 * s, -0.12 * s), 0.024, 5)
+    k.box(-0.40 * s, 0.76 * s, 0.03 * s, 0.40 * s, 0.81 * s, 0.13 * s)
+    let back = k.put(shift(0.0, 0.81 * s, 0.075 * s).then(turn_x(-0.15)).then(scale(s, s, s)))
+    k.box(-0.40, 0.0, -0.035, 0.40, 1.02, -0.012)
+    k.look = PAGE
+    k.flat([v3(-0.35, 0.05, 0.0), v3(0.35, 0.05, 0.0), v3(0.35, 0.97, 0.0), v3(-0.35, 0.97, 0.0)])
+    // The guardian, sketched in a few lines.
+    let z: f32 = 0.006
+    let sketch: Vec<Vec<V2>> = [
+        [v2(-0.03, 0.70), v2(-0.09, 0.80), v2(-0.15, 0.90), v2(-0.27, 0.86), v2(-0.24, 0.72), v2(-0.15, 0.60), v2(-0.06, 0.56)],
+        [v2(0.03, 0.70), v2(0.10, 0.78), v2(0.20, 0.82), v2(0.30, 0.72), v2(0.24, 0.62), v2(0.15, 0.55), v2(0.06, 0.55)],
+        [v2(-0.05, 0.64), v2(-0.10, 0.45), v2(-0.13, 0.18)], [v2(0.05, 0.64), v2(0.09, 0.45), v2(0.13, 0.18)], [v2(-0.15, 0.18), v2(0.0, 0.155), v2(0.15, 0.18)],
+        [v2(-0.02, 0.55), v2(-0.04, 0.38), v2(-0.06, 0.18)], [v2(0.02, 0.55), v2(0.03, 0.36), v2(0.05, 0.18)],
+        [v2(0.04, 0.64), v2(0.09, 0.72), v2(0.10, 0.83)], [v2(-0.04, 0.62), v2(-0.10, 0.52), v2(-0.16, 0.48)],
+        [v2(-0.20, 0.82), v2(-0.17, 0.66)], [v2(-0.23, 0.80), v2(-0.20, 0.70)], [v2(0.20, 0.76), v2(0.17, 0.60)], [v2(0.24, 0.73), v2(0.21, 0.62)],
+        [v2(-0.12, 0.145), v2(-0.12, 0.09), v2(0.12, 0.09), v2(0.12, 0.145)]
+    ]
+    for q in sketch { k.mark([v3(p.x, p.y, z) for p in q], 1.5, 11) }
+    k.mark([v3(cos(f(i) * TAU / 8.0) * 0.035, 0.735 + sin(f(i) * TAU / 8.0) * 0.042, z) for i in 0..9], 1.4, 11)
+    k.mark([v3(0.085, 0.86, z), v3(0.115, 0.86, z)], 3.0, 3)
+    k.mark([v3(0.10, 0.84, z), v3(0.10, 0.885, z)], 3.0, 3)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A three-legged stool with a round cushion.
+pub fn Kit.stool(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    for i in 0..3 { let a = f(i) * TAU / 3.0 + 0.4; k.rod(v3(x + cos(a) * 0.21, y, z + sin(a) * 0.21), v3(x + cos(a) * 0.12, y + tall - 0.08, z + sin(a) * 0.12), 0.022, 5) }
+    k.turned(x, y, z, [v2(0.0, tall - 0.09), v2(0.20, tall - 0.09), v2(0.21, tall - 0.05), v2(0.0, tall - 0.05)], 18)
+    k.look = CLOTH
+    k.dye = color
+    k.turned(x, y, z, [v2(0.19, tall - 0.05), v2(0.215, tall - 0.02), v2(0.19, tall + 0.02), v2(0.0, tall + 0.035)], 18)
+    k.look = look
+    k.dye = dye
+}
+
+/// A gilded concert harp, 1.8 m tall, in the local x, y plane; the player sits at -x.
+pub fn Kit.harp(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    // Sound box leaning back, thicker at the foot.
+    let foot = v3(0.10, 0.16, 0.0)
+    let shoulder = v3(-0.50, 1.36, 0.0)
+    k.tube([foot, foot.lerp(shoulder, 0.5), shoulder], [0.17, 0.115, 0.065], 10)
+    k.look = GOLD
+    k.box(-0.26, 0.0, -0.20, 0.46, 0.13, 0.20)
+    // Pillar, with a crown on top, and the swan neck between.
+    let top = v3(0.36, 1.72, 0.0)
+    k.turned(0.36, 0.13, 0.0, [v2(0.11, 0.0), v2(0.11, 0.06), v2(0.06, 0.14), v2(0.05, 0.6), v2(0.045, 1.35), v2(0.075, 1.42), v2(0.055, 1.48), v2(0.11, 1.62), v2(0.12, 1.72), v2(0.0, 1.70)], 14)
+    for i in 0..7 { let a = f(i) * TAU / 7.0; k.ball(v3(0.36 + cos(a) * 0.11, 1.86, sin(a) * 0.11), v3(0.025, 0.045, 0.025), 6) }
+    let neck = curve([top.add(v3(0.0, -0.05, 0.0)), v3(0.16, 1.50, 0.0), v3(-0.10, 1.40, 0.0), v3(-0.34, 1.52, 0.0), v3(-0.54, 1.44, 0.0)], 5)
+    k.tube(neck, [0.060, 0.058, 0.055, 0.052, 0.050], 8)
+    k.tube([v3(-0.54 + cos(f(i) * 0.8) * 0.055 * (1.0 - f(i) * 0.09), 1.40 + sin(f(i) * 0.8) * 0.055 * (1.0 - f(i) * 0.09), 0.0) for i in 0..9], [0.022], 6)
+    for i in 1..19 {
+        let t = f(i) / 19.0
+        let a = neck[(t * f(neck.len() - 1)).to_u64()]
+        let b = foot.lerp(shoulder, 0.06 + 0.86 * t)
+        k.mark([v3(a.x, a.y - 0.04, 0.03), v3(mix(a.x, b.x, 0.5), mix(a.y, b.y, 0.5), 0.03), v3(b.x + 0.06, b.y + 0.04, 0.05)], 1.3, if i % 7 == 1 { 2 } else { 7 })
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A slender music stand with an open score. The score faces +z.
+pub fn Kit.music_stand(mut k: Kit, x: f32, z: f32, turn: f32) {
+    let look = k.look
+    let back = k.put(shift(x, 0.0, z).then(turn_y(turn)))
+    k.look = IRON
+    for i in 0..3 { let a = f(i) * TAU / 3.0 + 0.5; k.rod(v3(cos(a) * 0.24, 0.0, sin(a) * 0.24), v3(0.0, 0.28, 0.0), 0.014, 5) }
+    k.rod(v3(0.0, 0.2, 0.0), v3(0.0, 1.05, 0.0), 0.016, 6)
+    let b = k.put(shift(0.0, 1.14, 0.0).then(turn_x(-0.55)))
+    k.box(-0.27, -0.15, -0.02, 0.27, 0.17, -0.005)
+    k.look = PAGE
+    for s in [1.0f32, -1.0] {
+        k.flat([v3(min(0.0, 0.25 * s), -0.13, 0.004), v3(max(0.0, 0.25 * s), -0.13, 0.004), v3(max(0.0, 0.25 * s), 0.16, 0.004), v3(min(0.0, 0.25 * s), 0.16, 0.004)])
+        for i in 0..4 { k.mark([v3(0.03 * s, 0.11 - 0.065 * f(i), 0.01), v3(0.225 * s, 0.11 - 0.065 * f(i), 0.01)], 1.2, 11) }
+    }
+    k.at = b
+    k.at = back
+    k.look = look
+}
+
+/// A market stall: a table under a striped awning, open toward +z. Local x runs along it.
+pub fn Kit.stall(mut k: Kit, wide: f32, one: u32, two: u32) {
+    let look = k.look
+    let dye = k.dye
+    let h = wide * 0.5
+    k.look = WOOD
+    k.dye = 0
+    k.box(-h, 0.78, -0.42, h, 0.86, 0.52)
+    k.box(-h + 0.05, 0.30, -0.34, h - 0.05, 0.36, 0.40)
+    for x in [-h + 0.07, h - 0.07] {
+        for z in [-0.36f32, 0.45] { k.box(x - 0.04, 0.0, z - 0.04, x + 0.04, 0.78, z + 0.04) }
+        k.rod(v3(x, 0.0, -0.50), v3(x, 2.62, -0.50), 0.038, 7)
+        k.rod(v3(x, 0.0, 0.72), v3(x, 2.08, 0.72), 0.034, 7)
+    }
+    k.rod(v3(-h - 0.1, 2.60, -0.50), v3(h + 0.1, 2.60, -0.50), 0.034, 7)
+    k.rod(v3(-h - 0.1, 2.06, 0.72), v3(h + 0.1, 2.06, 0.72), 0.034, 7)
+    // Cloth hung over the front of the table.
+    k.look = CLOTH
+    k.dye = two
+    k.sheet(40, 5, { u, v => v3((2.0 * u - 1.0) * (h + 0.01), 0.875 - 0.46 * v - 0.05 * abs(sin(u * 14.0)) * v, 0.535 + 0.025 * sin(u * 44.0) * v) })
+    k.awning(v3(-h - 0.16, 2.68, -0.52), v3(h + 0.16, 2.68, -0.52), v3(0.0, -0.58, 1.50), (wide / 0.27).to_u64() | 1, one, two)
+    k.awning(v3(h + 0.16, 2.68, -0.52), v3(-h - 0.16, 2.68, -0.52), v3(0.0, -0.34, -0.40), (wide / 0.27).to_u64() | 1, one, two)
+    k.look = look
+    k.dye = dye
+}
+
+/// A round tavern table with a cloth, a jug and cups.
+pub fn Kit.tavern_table(mut k: Kit, x: f32, z: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, 0.0, z))
+    k.look = IRON
+    k.dye = 0
+    k.turned(0.0, 0.0, 0.0, [v2(0.26, 0.0), v2(0.24, 0.05), v2(0.05, 0.10), v2(0.045, 0.70), v2(0.12, 0.76)], 12)
+    k.look = CLOTH
+    k.dye = color
+    k.sheet(60, 6, { u, v =>
+        let a = u * TAU
+        let r = 0.56 + 0.05 * v * sin(a * 9.0)
+        v3(cos(a) * r, 0.80 - 0.26 * v - 0.05 * v * cos(a * 4.0), sin(a) * r)
+    })
+    k.turned(0.0, 0.0, 0.0, [v2(0.56, 0.80), v2(0.0, 0.805)], 40)
+    k.look = PLASTER
+    k.dye = IVORY
+    k.turned(0.10, 0.80, -0.08, [v2(0.07, 0.0), v2(0.10, 0.09), v2(0.055, 0.19), v2(0.065, 0.25), v2(0.05, 0.25), v2(0.0, 0.20)], 12)
+    k.tube([v3(0.15, 1.00, -0.08), v3(0.24, 0.98, -0.08), v3(0.19, 0.88, -0.08)], [0.014], 5)
+    for q in [(-0.22f32, 0.10f32), (0.18, 0.26), (-0.08, -0.30)] { k.turned(q.0, 0.80, q.1, [v2(0.035, 0.0), v2(0.045, 0.09), v2(0.035, 0.09), v2(0.0, 0.05)], 10) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A dolphin leaping along local +x, belly down, its back arched round a point a little below its middle.
+pub fn Kit.dolphin(mut k: Kit, s: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = SKIN
+    k.dye = color
+    let path = curve([v3(-0.92, 0.10, 0.0), v3(-0.55, 0.52, 0.0), v3(-0.05, 0.74, 0.0), v3(0.42, 0.62, 0.0), v3(0.72, 0.36, 0.0), v3(0.90, 0.14, 0.0)], 4)
+    k.tube(path, [0.035, 0.050, 0.065, 0.085, 0.105, 0.130, 0.150, 0.165, 0.175, 0.180, 0.180, 0.175, 0.165, 0.155, 0.145, 0.130, 0.105, 0.060, 0.042, 0.034, 0.022], 14)
+    k.sheet(3, 5, { u, v => v3(-0.12 - 0.30 * v + (u - 0.5) * 0.30 * (1.0 - 0.8 * v), 0.88 + 0.23 * sin(v * 1.45), 0.0) })
+    for q in [1.0f32, -1.0] {
+        k.sheet(4, 3, { u, v => v3(-0.90 - 0.10 * u - 0.12 * v + 0.10 * u * u, 0.12 - 0.05 * v, q * 0.26 * u) })
+        k.sheet(4, 3, { u, v => v3(0.32 - 0.22 * u - 0.12 * v * (1.0 - u), 0.52 - 0.16 * u, q * (0.13 + 0.20 * u)) })
+        k.mark([v3(0.635, 0.47, 0.118 * q), v3(0.665, 0.455, 0.112 * q)], 3.0, 0)
+        k.mark([v3(0.70, 0.36, 0.10 * q), v3(0.80, 0.25, 0.055 * q), v3(0.88, 0.165, 0.02 * q)], 1.6, 0)
+    }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}

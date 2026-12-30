@@ -1,0 +1,146 @@
+/// What people do with their bodies. Every pose is a moment `t` of a loop that runs from 0 to 1 and closes.
+/// Places are in the body's own meters: the ground at 0, the hips at 0.95, the shoulders at 1.37, the crown at 1.75.
+namespace city
+
+/// Two steps bring a grown person of 1.75 m this far.
+pub const STRIDE: f32 = 1.15
+
+fn wave_(t: f32) -> f32 { sin(t * TAU) }
+
+/// Where one ankle is at `p` of its step, and how far the toes point up. The foot rests on the ground for the first
+/// 0.58 of it, going straight back at walking speed.
+fn step_foot(p: f32, reach_: f32, lift: f32) -> (V3, f32) {
+    let rest: f32 = 0.58
+    if p < rest {
+        let q = p / rest
+        // Heel down, then flat, then up on the toes.
+        let heel = step(0.62, 1.0, q)
+        let tip = mix(0.32, 0.0, step(0.0, 0.20, q)) - 0.62 * heel
+        return (v3(0.0, 0.085 + 0.075 * heel + 0.012 * step(0.20, 0.0, q), mix(reach_, -reach_, q)), tip)
+    }
+    let q = (p - rest) / (1.0 - rest)
+    let e = step(0.0, 1.0, q)
+    (v3(0.0, mix(0.160, 0.097, q) + lift * sin(PI * q), mix(-reach_, reach_, mix(q, e, 0.55))), mix(-0.62, 0.32, step(0.15, 0.95, q)))
+}
+
+/// Walking, `u` through a double step. `gait` is 1 for most, less for the old, more for the brisk.
+pub fn stroll(u: f32, gait: f32) -> Pose {
+    let r = 0.58 * STRIDE * 0.5 * gait
+    let a = step_foot(u - std.f32.floor(u), r, 0.055)
+    let v = u + 0.5
+    let c = step_foot(v - std.f32.floor(v), r, 0.055)
+    let s = sin((u - 0.04) * TAU)
+    let co = cos((u - 0.04) * TAU)
+    let bob = cos((u - 0.29) * TAU * 2.0)
+    Pose {
+        hips: v3(0.020 * s, -0.046 * gait * gait + 0.020 * bob, 0.0),
+        hip_turn: v3(-0.13 * co * gait, 0.03, 0.035 * s),
+        chest: v3(0.24 * co * gait, 0.03 + 0.012 * bob, -0.045 * s),
+        head: v3(-0.10 * co * gait, -0.02, 0.0),
+        foot_l: a.0.add(v3(0.070, 0.0, 0.0)), foot_r: c.0.add(v3(-0.070, 0.0, 0.0)), tip: v2(a.1, c.1), out_: v2(0.10, 0.10),
+        left: hang(-0.44 * co * gait + 0.02, 0.13, 0.26 + 0.18 * max(-co, 0.0)),
+        right: hang(0.44 * co * gait + 0.02, 0.13, 0.26 + 0.18 * max(co, 0.0)),
+        wind: v3(0.0, 0.0, -0.055 * gait - 0.02 * bob),
+        beat: u * TAU,
+    }
+}
+
+/// Running, as children do: a spring in every step.
+pub fn dash(u: f32) -> Pose {
+    let feet: [V3; 2] = [V3 {}; 2]
+    let tips: [f32; 2] = [0.0; 2]
+    for i in 0..2 {
+        let p = u + 0.5 * f(i)
+        p = p - std.f32.floor(p)
+        let rest: f32 = 0.34
+        if p < rest {
+            let q = p / rest
+            feet[i] = v3(0.0, 0.085 + 0.07 * step(0.5, 1.0, q), mix(0.30, -0.36, q))
+            tips[i] = mix(0.10, -0.75, step(0.4, 1.0, q))
+        } else {
+            let q = (p - rest) / (1.0 - rest)
+            feet[i] = v3(0.0, 0.155 + 0.30 * sin(PI * power(q, 0.85)) - 0.06 * q, mix(-0.36, 0.30, step(0.0, 0.95, q)))
+            tips[i] = mix(-0.95, 0.10, step(0.3, 1.0, q))
+        }
+    }
+    let co = cos((u - 0.02) * TAU)
+    let hop = sin((u - 0.06) * TAU * 2.0)
+    Pose {
+        hips: v3(0.0, -0.075 - 0.045 * hop, 0.0), hip_turn: v3(-0.20 * co, 0.12, 0.0), chest: v3(0.40 * co, 0.16, 0.0), head: v3(-0.18 * co, -0.20, 0.0),
+        foot_l: feet[0].add(v3(0.055, 0.0, 0.0)), foot_r: feet[1].add(v3(-0.055, 0.0, 0.0)), tip: v2(tips[0], tips[1]), out_: v2(0.05, 0.05),
+        left: hang(-0.80 * co - 0.05, 0.20, 1.45), right: hang(0.80 * co - 0.05, 0.20, 1.45),
+        wind: v3(0.0, 0.03, -0.16 + 0.03 * hop), beat: u * TAU,
+    }
+}
+
+/// Standing at ease with the weight on one leg, breathing and looking about. `side` is 1 or -1.
+pub fn stand(t: f32, side: f32) -> Pose {
+    let s = wave_(t)
+    let b = sin(t * TAU + 0.8)
+    Pose {
+        hips: v3(0.030 * side + 0.004 * s, -0.010, 0.0), hip_turn: v3(0.05 * side, 0.0, 0.05 * side), chest: v3(-0.06 * side, 0.012 * b, -0.07 * side),
+        head: v3(0.16 * s, 0.02 * b, 0.03 * side),
+        foot_l: v3(if side > 0.0 { 0.080 } else { 0.125 }, 0.085, if side > 0.0 { -0.02 } else { 0.080 }),
+        foot_r: v3(if side > 0.0 { -0.125 } else { -0.080 }, 0.085, if side > 0.0 { 0.080 } else { -0.02 }),
+        out_: v2(0.24, 0.24),
+        left: hang(0.04 + 0.02 * b, 0.12, 0.22), right: hang(-0.02 - 0.02 * b, 0.13, 0.28), beat: t * TAU,
+    }
+}
+
+/// The same with other arms.
+pub fn Pose.arms(p: Pose, left: Arm2, right: Arm2) -> Pose { Pose { left, right, ..p } }
+
+/// Hands folded in front, as in church.
+pub fn folded(t: f32, side: f32) -> Pose {
+    let b = 0.004 * sin(t * TAU)
+    stand(t, side).arms(
+        reach(v3(0.045, 1.02 + b, 0.200), v3(0.7, -0.6, -0.3), v3(-0.8, -0.35, 0.35), v3(0.0, 0.3, -1.0), 0),
+        reach(v3(-0.050, 1.00 + b, 0.215), v3(0.7, -0.6, -0.3), v3(0.8, -0.35, 0.35), v3(0.0, 0.3, -1.0), 0))
+}
+/// A hand on the hip and one that tells the story.
+pub fn chatting(t: f32, side: f32) -> Pose {
+    let s = wave_(t)
+    let c = sin(t * TAU * 2.0 + 0.6)
+    let p = stand(t, side)
+    let hip_ = reach(v3(0.165 * 1.0, 0.985, 0.020), v3(1.0, -0.1, -0.35), v3(-0.5, -0.3, 0.6), v3(0.0, 0.2, 1.0), 2)
+    let talk = reach(v3(-0.24 - 0.05 * s, 1.16 + 0.05 * c, 0.27 + 0.03 * s), v3(0.5, -0.8, -0.2), v3(-0.15, 0.55 + 0.35 * c, 0.75), v3(0.45, 0.65, 0.0), 0)
+    Pose { chest: v3(-0.06 * side + 0.08 * s, 0.03 + 0.02 * c, -0.05 * side), head: v3(0.10 * s, 0.03 * c, 0.05 * s), ..p.arms(hip_, talk) }
+}
+/// Waving to somebody.
+pub fn waving(t: f32, side: f32) -> Pose {
+    let s = sin(t * TAU * 2.0)
+    let p = stand(t, side)
+    Pose { head: v3(-0.10, -0.12, 0.05), chest: v3(-0.10, -0.03, 0.06), right: reach(v3(-0.30 - 0.055 * s, 1.72, 0.10), v3(0.9, -0.5, 0.1), v3(-0.30 * s, 1.0, 0.05), v3(0.0, 0.0, 1.0), 2), ..p }
+}
+/// Clapping.
+pub fn clapping(t: f32, p: Pose) -> Pose {
+    let g = abs(sin(t * TAU))
+    let o = p.hips.y
+    p.arms(
+        reach(v3(0.035 + 0.10 * g, 1.24 + o, 0.290), v3(0.8, -0.8, -0.2), v3(-0.25, 0.75, 0.55), v3(-1.0, 0.0, 0.1), 2),
+        reach(v3(-0.035 - 0.10 * g, 1.24 + o, 0.290), v3(0.8, -0.8, -0.2), v3(0.25, 0.75, 0.55), v3(1.0, 0.0, 0.1), 2))
+}
+
+/// Sitting on a seat `high` meters up, in the body's own meters, hands in the lap.
+pub fn seated(t: f32, high: f32) -> Pose {
+    let b = sin(t * TAU)
+    let y = high + 0.100 - HIPS
+    Pose {
+        hips: v3(0.0, y, 0.0), hip_turn: v3(0.0, -0.08, 0.0), chest: v3(0.03 * b, 0.05 + 0.012 * b, 0.0), head: v3(0.14 * b, 0.05, 0.0),
+        foot_l: v3(0.105, 0.085, 0.440), foot_r: v3(-0.110, 0.085, 0.400), out_: v2(0.16, 0.16),
+        knees: v3(0.15, 0.75, 0.7),
+        left: reach(v3(0.070, high + 0.215, 0.235), v3(0.8, -0.4, -0.5), v3(-0.7, -0.1, 0.6), v3(0.0, -1.0, 0.1), 0),
+        right: reach(v3(-0.060, high + 0.225, 0.245), v3(0.8, -0.4, -0.5), v3(0.7, -0.1, 0.6), v3(0.0, -1.0, 0.1), 0),
+        beat: t * TAU,
+    }
+}
+/// Sitting with a book, turning a page now and then.
+pub fn reading(t: f32, high: f32) -> Pose {
+    let turn = step(0.72, 0.80, t) * step(0.98, 0.88, t)
+    Pose {
+        chest: v3(0.0, 0.14, 0.0), head: v3(0.05 * sin(t * TAU), 0.34, 0.0),
+        ..seated(t, high).arms(
+            reach(v3(0.110, high + 0.385, 0.330), v3(0.8, -0.8, -0.2), v3(-0.35, 0.35, 0.85), v3(-0.5, 0.8, -0.3), 0),
+            reach(v3(-0.110 + 0.16 * turn, high + 0.385 + 0.05 * sin(PI * turn), 0.330), v3(0.8, -0.8, -0.2), v3(0.35, 0.35, 0.85), v3(0.5, 0.8, -0.3), 0))
+    }
+}

@@ -1,0 +1,632 @@
+/// The guardian of the court: a crowned figure with great wings, lifting a star. Her gown is white marble,
+/// her mantle is lined with the night sky. One unit is the height of her head, and she looks along +z.
+namespace city
+
+/// Toward whoever looks at the sheet, in her own directions.
+const SEEN: V3 = V3 { x: 0.31, y: 0.545, z: 0.78 }
+
+/// Where the parts of the figure stand.
+@derive(Copy)
+struct Stance { head: Xf, chest: Xf, s_l: V3, e_l: V3, w_l: V3, s_r: V3, e_r: V3, w_r: V3 }
+fn stance() -> Stance {
+    Stance {
+        chest: shift(0.02, 6.28, 0.0).then(turn_y(0.08)).then(turn_z(0.07))
+        head: shift(0.06, 7.98, 0.16).then(turn_y(0.16)).then(turn_x(-0.25)).then(turn_z(-0.08)).then(scale(1.12, 1.12, 1.12))
+        s_l: v3(0.68, 7.02, 0.0), e_l: v3(1.34, 7.98, 0.25), w_l: v3(1.72, 9.03, 0.42)
+        s_r: v3(-0.68, 6.90, 0.0), e_r: v3(-1.22, 5.86, 0.16), w_r: v3(-1.98, 5.28, 0.84)
+    }
+}
+
+/// A place on the plain shape of the gown. `a` is the angle round the figure, 0 in front; `out_` lifts it off.
+fn on_gown(a: f32, y: f32, out_: f32) -> V3 {
+    let cx = through([v2(0.0, 0.02), v2(2.5, -0.05), v2(4.6, -0.13), v2(5.45, -0.04)], y)
+    let rx = through([v2(0.0, 1.24), v2(0.6, 1.07), v2(2.0, 0.90), v2(3.6, 0.77), v2(4.6, 0.70), v2(5.1, 0.56), v2(5.45, 0.47)], y)
+    let rz = through([v2(0.0, 1.14), v2(0.6, 0.98), v2(2.0, 0.80), v2(3.6, 0.63), v2(4.6, 0.53), v2(5.1, 0.44), v2(5.45, 0.38)], y)
+    // The knee that rests presses through the cloth.
+    let far = a - 0.42
+    let up = y - 2.85
+    let r = out_ + 0.27 * std.f32.exp(-far * far * 5.5 - up * up * if up > 0.0 { 0.9 } else { 0.16 })
+    v3(cx + (rx + r) * sin(a), y, -0.03 + (rz + r) * cos(a))
+}
+
+/// The gown from belt to ground. `u` goes round the front, `v` from the belt to the hem.
+fn gown_at(u: f32, v: f32) -> V3 {
+    let a = (u - 0.5) * 4.9
+    let fall = min(v / 0.91, 1.0)
+    let lie = max((v - 0.91) / 0.09, 0.0)
+    let y = mix(5.44, 0.13, fall)
+    let s = a * 4.6 + noise2(a * 1.3 + 7.0, y * 0.30, 5) * 1.05 + noise2(a * 3.7, y * 0.24 + 9.0, 6) * 0.42
+    let far = a - 0.42
+    let up = y - 2.95
+    let calm = 1.0 - 0.92 * std.f32.exp(-far * far * 5.0 - up * up * 0.60)
+    let big = pleat(s, 3) * (0.92 + 0.55 * noise2(a * 2.2, y * 0.55, 7))
+    let deep = through([v2(0.0, 0.175), v2(1.2, 0.145), v2(3.0, 0.080), v2(4.6, 0.030), v2(5.4, 0.010)], y)
+    let gather = 0.028 * step(3.7, 5.2, y)
+    let p = on_gown(a, y, (big * deep + pleat(s * 2.0, 4) * gather) * calm + (0.34 + 0.06 * big) * lie)
+    v3(p.x, y - 0.115 * lie + 0.060 * big * step(0.4, 0.0, y) * (1.0 - 0.6 * lie), p.z)
+}
+
+/// The upper skirt, caught up at one hip and drawn across the front in long sweeping folds. `t` follows a fold, `q` crosses them.
+fn sweep_at(t: f32, q: f32) -> V3 {
+    let a = mix(-0.66 + 0.10 * q, 2.35, t)
+    let y = mix(5.14 - 0.12 * q, mix(5.24, 1.75, power(q, 0.92)), power(t, 0.9)) - mix(0.04, 0.80, q) * sin(PI * power(t, 0.8))
+    let big = mix(0.010, 0.108, step(0.0, 0.42, t)) * mix(0.62, 1.0, q)
+    let s = q * 13.0 + 0.34 * sin(t * 4.0 + q * 3.0) * t
+    on_gown(a, y, 0.125 + 0.05 * step(0.0, 0.3, t) + big * pleat(s, 8))
+}
+
+/// The end of the upper skirt, falling from the hip in a zigzag, so its lining shows at every second turn.
+fn cascade_at(u: f32, v: f32) -> V3 {
+    let s = u * 7.0
+    let c = std.f32.floor(min(s, 6.999))
+    let t = 0.5 - 0.5 * cos(PI * (s - c))
+    let odd = c - 2.0 * std.f32.floor(c * 0.5)
+    let x = (if odd > 0.5 { 1.0 - t } else { t }) - 0.5
+    let y = mix(5.12, mix(1.30, 3.95, u), v)
+    let mid = on_gown(-0.70, y, 0.15 + 0.10 * sin(PI * v))
+    let wide = mix(0.08, 0.50, power(v, 0.55))
+    mid.go(v3(0.93, 0.0, -0.37), x * wide - 0.10 * v).go(v3(0.37, 0.0, 0.93), 0.052 * s * (0.30 + 0.70 * v))
+}
+
+/// The mantle that hangs open behind her. `v` runs from the shoulders to the ground.
+fn mantle_at(u: f32, v: f32) -> V3 {
+    let fall = min(v / 0.92, 1.0)
+    let lie = max((v - 0.92) / 0.08, 0.0)
+    let y = mix(6.98, 0.12, fall)
+    let a = (u - 0.5) * 2.0 * through([v2(0.0, 1.44), v2(3.0, 1.40), v2(5.5, 1.46), v2(7.0, 1.62)], y)
+    let rx = through([v2(0.0, 1.74), v2(0.8, 1.68), v2(2.5, 1.52), v2(4.5, 1.27), v2(6.0, 1.00), v2(7.0, 0.74)], y)
+    let rz = through([v2(0.0, 1.30), v2(0.8, 1.14), v2(2.5, 0.92), v2(4.5, 0.74), v2(6.0, 0.56), v2(7.0, 0.36)], y)
+    let s = a * 5.6 + noise2(a * 0.8, y * 0.35, 12) * 0.7
+    let deep = through([v2(0.0, 0.21), v2(2.0, 0.165), v2(4.5, 0.105), v2(6.9, 0.03)], y)
+    let r = deep * pleat(s, 13) + 0.16 * lie
+    v3((rx + r) * sin(a), y - 0.090 * lie, -0.20 - (rz + r) * cos(a))
+}
+
+/// One arm in its wide sleeve: from the shoulder `a` over the elbow to the opening at `c`.
+@derive(Copy)
+struct Arm { a: V3, b: V3, c: V3, front: V3, seed: u32 }
+fn arm_at(q: Arm, u: f32) -> V3 {
+    let m = q.b.mul(2.0).go(q.a.add(q.c), -0.5)
+    let w = 1.0 - u
+    q.a.mul(w * w).go(m, 2.0 * u * w).go(q.c, u * u)
+}
+/// The sleeve round the arm and down to its hem. `way` is 1 for the side we see and -1 for the far one.
+fn sleeve_at(q: Arm, u: f32, v: f32, way: f32) -> V3 {
+    let p = arm_at(q, u)
+    let r = 0.27 + 0.05 * step(0.7, 1.0, u)
+    let front = q.front.mul(way)
+    if v < 0.20 {
+        let a = v / 0.20 * PI * 0.5
+        let wrinkle = 0.022 * pleat(u * 11.0 + v * 6.0, q.seed + 3) * sin(a * 2.0)
+        return p.add(v3(0.0, (r + wrinkle) * cos(a), 0.0)).go(front, (r + wrinkle) * sin(a))
+    }
+    let w = (v - 0.20) / 0.80
+    let long = through([v2(0.0, 0.75), v2(0.35, 1.20), v2(0.72, 2.05), v2(1.0, 2.75)], u)
+    let s = u * 7.5 + 0.35 * noise2(u * 3.0, w * 1.4, q.seed)
+    let fold = pleat(s, q.seed) * mix(0.0, 0.13, power(w, 0.7))
+    // The cloth swings a little away from the arm as it falls.
+    p.add(v3(0.0, -long * w, 0.0)).go(front, r * (1.0 - 0.62 * step(0.0, 0.8, w)) + fold).go(q.c.sub(q.a).norm(), 0.10 * w * u)
+}
+
+/// The body under the bodice, with fine gathers drawn in by the belt.
+fn bodice(q: Stance) -> Clay {
+    let c = Clay.new()
+    c.k = 0.16
+    let back = c.put(q.chest)
+    c.egg(v3(0.0, 0.05, -0.02), v3(0.545, 0.74, 0.375))
+    for s in [1.0f32, -1.0] { c.egg(v3(0.215 * s, 0.10, 0.245), v3(0.225, 0.245, 0.190)) }
+    c.rope([v3(-0.60, 0.62, -0.06), v3(0.0, 0.70, -0.08), v3(0.60, 0.62, -0.06)], [0.19, 0.24, 0.19])
+    c.at = back
+    c.k = 0.18
+    c.rope([v3(-0.05, 5.10, 0.0), v3(0.0, 5.80, 0.0)], [0.42, 0.385])
+    let plain = Clay.new()
+    plain.pour(c)
+    for i in 0..23 {
+        let u = f(i) / 22.0 * 2.0 - 1.0
+        let a = u * 1.45
+        if abs(u) < 0.08 { continue }
+        let path: Vec<V3> = []
+        for j in 0..5 {
+            let t = f(j) / 4.0
+            let b = a * mix(0.98, 0.84, sin(t * PI * 0.8))
+            let e = v3(sin(b), 0.0, cos(b))
+            path.push(plain.touch(v3(0.0, mix(6.95 - 0.25 * (1.0 - u * u), 5.42, t), -0.04).go(e, 3.0), e.mul(-1.0)).go(e, -0.002))
+        }
+        c.k = 0.028
+        c.bend(path, 0.016, 0.026, 0.020)
+    }
+    c
+}
+
+/// Fingers along +y, palm toward +z, thumb on the +x side. `bend` is how far each joint closes.
+fn Clay.hand(mut c: Clay, bend: V3, fan: f32, thumb_: V3) {
+    c.k = 0.05
+    c.egg(v3(0.0, 0.20, 0.0), v3(0.165, 0.235, 0.075))
+    c.rope([v3(0.0, -0.12, 0.0), v3(0.0, 0.10, 0.0)], [0.085, 0.080])
+    c.k = 0.035
+    c.muscle(v3(0.055, 0.03, 0.03), v3(0.150, 0.24, 0.050), 0.055, 0.080, 0.050)
+    c.muscle(v3(-0.085, 0.04, 0.025), v3(-0.110, 0.30, 0.020), 0.045, 0.060, 0.042)
+    let place: [f32; 4] = [0.112, 0.038, -0.036, -0.104]
+    let root: [f32; 4] = [0.375, 0.400, 0.385, 0.345]
+    let size: [f32; 4] = [0.98, 1.10, 1.02, 0.82]
+    for i in 0..4 {
+        let s = size[i]
+        let way = fan * (1.5 - f(i))
+        let p = v3(place[i], root[i], 0.0)
+        let path: Vec<V3> = [v3(place[i] * 0.7, root[i] - 0.13, 0.0), p]
+        let bend_: f32 = 0.0
+        let lens: [f32; 3] = [0.215, 0.150, 0.115]
+        let add: [f32; 3] = [bend.x, bend.y, bend.z]
+        for j in 0..3 {
+            bend_ += add[j] * (0.55 + 0.42 * f(i))
+            p = p.go(v3(way * cos(bend_), cos(bend_), sin(bend_)).norm(), lens[j] * s)
+            path.push(p)
+        }
+        let r = 0.045 * mix(1.0, s, 0.5)
+        c.k = 0.012
+        c.rope(path, [r, r * 1.02, r * 0.94, r * 0.84, r * 0.66])
+    }
+    c.k = 0.025
+    let b = v3(0.140, 0.220, 0.050)
+    let m = b.go(thumb_.norm(), 0.19)
+    c.rope([v3(0.08, 0.10, 0.03), b, m, m.go(thumb_.add(v3(0.0, 0.35, 0.10)).norm(), 0.15)], [0.055, 0.055, 0.050, 0.036])
+}
+
+/// A calm face with lowered lids, and the head behind it.
+fn Clay.face(mut c: Clay) {
+    c.k = 0.12
+    c.egg(v3(0.0, 0.10, -0.06), v3(0.335, 0.395, 0.410))
+    c.egg(v3(0.0, -0.10, 0.080), v3(0.272, 0.375, 0.285))
+    c.k = 0.09
+    c.egg(v3(0.0, -0.415, 0.255), v3(0.088, 0.075, 0.085))
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        c.k = 0.09
+        c.rope([v3(0.210 * s, -0.20, 0.02), v3(0.10 * s, -0.385, 0.21)], [0.070, 0.066])
+        c.k = 0.10
+        c.egg(v3(0.158 * s, -0.115, 0.250), v3(0.105, 0.100, 0.090))
+        c.k = 0.05
+        c.bend([v3(0.030 * s, 0.078, 0.345), v3(0.125 * s, 0.120, 0.332), v3(0.245 * s, 0.062, 0.215)], 0.030, 0.034, 0.020)
+        c.cut = true
+        c.k = 0.06
+        c.egg(v3(0.122 * s, 0.012, 0.400), v3(0.086, 0.052, 0.086))
+        c.cut = false
+        c.k = 0.016
+        c.egg(v3(0.122 * s, -0.004, 0.266), v3(0.076, 0.052, 0.064))
+    }
+    c.k = 0.040
+    c.rope([v3(0.0, 0.070, 0.330), v3(0.0, -0.060, 0.402), v3(0.0, -0.140, 0.446)], [0.030, 0.030, 0.033])
+    c.k = 0.020
+    c.egg(v3(0.0, -0.142, 0.442), v3(0.038, 0.034, 0.038))
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        c.egg(v3(0.042 * s, -0.158, 0.390), v3(0.029, 0.026, 0.040))
+    }
+    c.k = 0.06
+    c.egg(v3(0.0, -0.275, 0.295), v3(0.118, 0.090, 0.075))
+    c.k = 0.012
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        c.rope([v3(0.012 * s, -0.252, 0.378), v3(0.044 * s, -0.240, 0.370), v3(0.092 * s, -0.268, 0.325)], [0.019, 0.020, 0.007])
+        c.rope([v3(0.0, -0.306, 0.372), v3(0.045 * s, -0.299, 0.362), v3(0.080 * s, -0.278, 0.332)], [0.027, 0.023, 0.008])
+    }
+    c.cut = true
+    c.k = 0.012
+    c.bend([v3(-0.10, -0.272, 0.340), v3(0.0, -0.276, 0.398), v3(0.10, -0.272, 0.340)], 0.004, 0.008, 0.004)
+    c.k = 0.03
+    c.rope([v3(-0.045, -0.352, 0.350), v3(0.045, -0.352, 0.350)], [0.016, 0.016])
+    c.cut = false
+}
+
+/// Bare skin: face, neck and hands.
+fn skin(q: Stance) -> Clay {
+    let c = Clay.new()
+    let back = c.put(q.head)
+    c.face()
+    c.at = back
+    c.k = 0.10
+    c.rope([v3(0.02, 6.80, 0.02), q.head.point(v3(0.0, -0.18, -0.10))], [0.27, 0.225])
+    c.k = 0.06
+    for s in [1.0f32, -1.0] { c.muscle(q.head.point(v3(0.25 * s, -0.12, -0.08)), v3(0.05 * s + 0.02, 6.98, 0.26), 0.06, 0.065, 0.04) }
+    // The raised hand opens round the foot of the star; the other opens toward whoever comes.
+    let b = c.put(bone(q.w_l, q.w_l.add(v3(0.16, 0.92, 0.26)), v3(-0.45, 0.10, 0.85), -1.0).then(scale(0.95, 0.95, 0.95)))
+    c.hand(v3(0.10, 0.20, 0.10), 0.16, v3(0.95, 0.75, 0.40))
+    c.at = b
+    let e = c.put(bone(q.w_r, q.w_r.add(v3(-0.66, -0.12, 0.62)), v3(0.10, 1.0, 0.30), 1.0).then(scale(0.95, 0.95, 0.95)))
+    c.hand(v3(0.10, 0.20, 0.16), 0.085, v3(0.80, 0.60, 0.45))
+    c.at = e
+    c
+}
+
+/// Long hair, parted in the middle: twisted locks before the shoulders, the rest streaming behind them.
+fn hair(q: Stance, seed: u32) -> Clay {
+    let d = dice(seed)
+    let c = Clay.new()
+    let back = c.put(q.head)
+    c.k = 0.05
+    c.egg(v3(0.0, 0.15, -0.11), v3(0.352, 0.390, 0.410))
+    c.at = back
+    for s in [1.0f32, -1.0] {
+        for i in 0..13 {
+            let u = f(i) / 12.0
+            // Leaves the head somewhere between the temple and the nape, after sweeping aside from the parting.
+            let far = mix(0.98, 2.60, u)
+            let cap_: Vec<V3> = []
+            for j in 0..7 {
+                let e = mix(0.10, 1.95, f(j) / 6.0)
+                let az = mix(0.05 + 1.9 * u * u, far, step(0.75 - 0.5 * u, 1.62 - 0.4 * u, e))
+                let r = 0.955 + 0.040 * f(j)
+                cap_.push(q.head.point(v3(0.375 * r * sin(e) * sin(az) * s + 0.012 * s, 0.13 + 0.425 * cos(e), -0.09 * step(0.2, 1.2, e) + mix(0.22, -0.32, u) * (1.0 - step(0.0, 1.2, e)) + 0.450 * r * sin(e) * cos(az))))
+            }
+            let front = i < 6
+            let way = d.roll() * TAU
+            for w in 0..3 {
+                let path: Vec<V3> = []
+                let phase = way + f(w) * TAU / 3.0
+                for j in 0..7 {
+                    let o = cap_[j].sub(q.head.point(v3(0.0, 0.1, -0.06))).norm()
+                    let along_ = if j < 6 { cap_[j + 1].sub(cap_[j]) } else { cap_[j].sub(cap_[j - 1]) }
+                    let across = o.cross(along_).norm()
+                    path.push(cap_[j].go(across, (f(w) - 1.0) * 0.050 * mix(0.5, 1.0, f(j) / 6.0)))
+                }
+                let n: u64 = 13
+                let foot = if front { 5.36 + 0.62 * u + d.sway(0.16) } else if s > 0.0 { 6.35 } else { 5.0 + 0.8 * (1.0 - u) + d.sway(0.2) }
+                for j in 1..n {
+                    let t = f(j) / f(n - 1)
+                    let p = if front {
+                        v3(s * through([v2(0.0, 0.36), v2(0.25, 0.42 + 0.05 * u), v2(0.6, 0.30 + 0.60 * u), v2(1.0, 0.25 + 0.90 * u)], t) + 0.03,
+                           mix(q.head.o.y - 0.42, foot, t), through([v2(0.0, 0.20 - 0.18 * u), v2(0.25, 0.34 - 0.14 * u), v2(0.6, 0.56 - 0.22 * u), v2(1.0, 0.55 - 0.25 * u)], t))
+                    } else {
+                        let b = (u - 0.5) * 2.0
+                        v3(s * through([v2(0.0, 0.38), v2(0.3, 0.60 - 0.25 * b), v2(0.65, 0.98 - 0.55 * b), v2(1.0, 1.22 - 0.75 * b)], t),
+                           mix(q.head.o.y - 0.42, foot, t), mix(-0.14 - 0.16 * b, -0.42, t))
+                    }
+                    // Three strands wind about each other, fall in waves and curl at the end.
+                    let turn = phase + t * 8.5
+                    let r = mix(0.050, 0.064, sin(t * PI)) * mix(1.0, 0.5, step(0.75, 1.0, t))
+                    let wave = sin(t * 9.0 + way) * 0.062 * step(0.0, 0.3, t) + s * 0.16 * power(max(t - 0.78, 0.0) / 0.22, 2.0)
+                    path.push(p.add(v3(cos(turn) * r + wave, 0.0, sin(turn) * r)))
+                }
+                c.k = 0.010
+                c.bend(path, 0.036, d.span(0.046, 0.056), 0.008)
+            }
+        }
+    }
+    c
+}
+
+/// Copies another box of parts, with its pen marks and lamps, to where the pen is now.
+pub fn Kit.stamp_all(mut k: Kit, other: Kit) {
+    k.stamp(other.tris, Xf {})
+    for m in other.marks { k.faint_mark([other.dots[(m.from + i.to_u32()).to_u64()] for i in 0..m.count.to_u64()], m.wide, m.ink, m.strong) }
+    for l in other.lamps { k.lamp(l.p, l.power, l.size, l.reach, l.tint) }
+    let lines = k.trails.len().to_u32()
+    let colors = k.shades.len().to_u32()
+    for p in other.trails { k.trails.push(k.at.point(p)) }
+    for c in other.shades { k.shades.push(c) }
+    for m in other.movers {
+        let whole = m.kind == Motion.Flag || m.kind == Motion.Bunting || m.kind == Motion.Smoke
+        k.movers.push(Mover { at: if whole { k.at.then(m.at) } else { m.at }, a: if whole { m.a } else { k.at.point(m.a) }, from: m.from + if m.kind == Motion.Strand { lines } else { colors }, ..m })
+    }
+}
+
+/// A flat ring standing in the x, y plane.
+pub fn Kit.prism_ring(mut k: Kit, r0: f32, r1: f32, z0: f32, z1: f32, n: u64) {
+    let outer: Vec<V2> = []
+    let inner: Vec<V2> = []
+    for i in 0..n { let a = f(i) / f(n) * TAU; outer.push(v2(cos(a) * r1, sin(a) * r1)); inner.push(v2(cos(a) * r0, sin(a) * r0)) }
+    k.plate(outer, [inner], z0, z1)
+}
+
+/// The whole guardian, standing on `y = 0`.
+pub fn guardian(step_: f32) -> Kit needs { std.tasks.Tasks } {
+    let q = stance()
+    let k = Kit.new(41)
+    let level = Flow.Slices(v3(0.0, 1.0, 0.0))
+    // The gown, with a gilded border on the ground.
+    k.cloth(460, 270, -1.0, 0, { _, v => if v > 0.948 && v < 0.984 { (GILT, 0) } else if v > 0.924 && v < 0.933 { (GILT, 0) } else { (ROBE, 0) } }, { u, v => gown_at(u, v) })
+    // Stars embroidered above the hem.
+    for i in 0..46 {
+        let u = 0.05 + 0.90 * f(i) / 45.0
+        let s = seat_on({ a, b => gown_at(a, b) }, u, 0.862 + 0.014 * f(i % 2), SEEN, 0.012)
+        let r: f32 = if i % 2 == 0 { 0.070 } else { 0.036 }
+        let arms_: u64 = if i % 2 == 0 { 4 } else { 2 }
+        for j in 0..arms_ {
+            let a = f(j) * PI / if i % 2 == 0 { 4.0 } else { 2.0 }
+            let l = if j % 2 == 0 { r } else { r * 0.6 }
+            k.mark([s.point(v3(cos(a) * l, sin(a) * l, 0.0)), s.point(v3(-cos(a) * l, -sin(a) * l, 0.0))], 1.9, 3)
+        }
+    }
+    // The upper skirt.
+    k.cloth(230, 190, -1.0, 0, { _, w => if w > 0.925 && w < 0.972 { (GILT, 0) } else { (ROBE, IVORY) } }, { t, w => sweep_at(t, w) })
+    k.cloth(210, 90, -1.0, LINING, { _, v => if v > 0.905 && v < 0.965 { (GILT, 0) } else { (ROBE, IVORY) } }, { u, v => cascade_at(u, v) })
+    // The mantle: marble outside, the night sky within.
+    k.cloth(380, 210, 1.0, LINING, { u, v => if v > 0.960 || u < 0.015 || u > 0.985 { (GILT, 0) } else { (ROBE, 0) } }, { u, v => mantle_at(u, v) })
+    let d = dice(88)
+    k.look = STARLIT
+    for i in 0..170 {
+        let u = d.span(0.03, 0.97)
+        let v = d.span(0.10, 0.94)
+        let s = seat_on({ a, b => mantle_at(a, b) }, u, v, SEEN, 0.014)
+        // Turned toward the eye, so they do not shrink to slivers on the steep folds.
+        let z = s.z.lerp(SEEN, 0.75).norm()
+        let x = v3(0.0, 1.0, 0.0).cross(z).norm()
+        let back = k.put(Xf { o: s.o.go(z, 0.03), x, y: z.cross(x), z }.then(turn_z(d.roll())))
+        k.star_plate(0.0, 0.0, d.span(0.040, 0.075) * if i % 7 == 0 { 1.6 } else { 1.0 }, if i % 3 == 0 { 8 } else { 5 }, 0.006)
+        k.at = back
+    }
+    // Sleeves.
+    let arms: Vec<Arm> = [
+        Arm { a: q.s_l, b: q.e_l, c: q.e_l.lerp(q.w_l, 0.52), front: v3(-0.10, 0.0, 1.0).norm(), seed: 21 },
+        Arm { a: q.s_r, b: q.e_r, c: q.e_r.lerp(q.w_r, 0.66), front: v3(0.42, 0.0, 0.90).norm(), seed: 31 }]
+    for arm in arms {
+        for way in [1.0f32, -1.0] {
+            let turn = if arm.c.x > 0.0 { -way } else { way }
+            k.cloth(140, 120, turn, LINING, { u, v => if u > 0.945 && u < 0.985 || v > 0.955 && v < 0.988 { (GILT, 0) } else { (ROBE, 0) } }, { u, v => sleeve_at(arm, u, v, way) })
+        }
+    }
+    k.stamp(bodice(q).cut_in(ROBE, 0, step_, level), Xf {})
+    k.stamp(skin(q).cut_in(SKIN, 0, step_ * 0.55, level), Xf {})
+    k.stamp(hair(q, 9).cut_in(HAIR, 0, step_ * 0.72, .Strands(SEEN.mul(-1.0))), Xf {})
+    // Under-sleeves, tight to the wrist, with a row of buttons and a gilded cuff.
+    for p in [(q.e_l, q.w_l), (q.e_r, q.w_r)] {
+        let l = p.1.sub(p.0)
+        let path: Vec<V3> = [p.0.go(l, f(i) / 40.0) for i in 0..41]
+        k.look = LINING
+        k.tube(path, [mix(0.165, 0.105, f(i) / 40.0) * (1.0 + 0.09 * sin(f(i) * 1.45)) for i in 0..41], 16)
+        k.look = GILT
+        k.tube([p.0.go(l, 0.86), p.0.go(l, 0.90), p.0.go(l, 0.99), p.0.go(l, 1.02)], [0.115, 0.140, 0.128, 0.108], 16)
+        let out_ = SEEN.go(l.norm(), -SEEN.dot(l.norm())).norm()
+        for i in 0..6 { k.ball(p.0.go(l, 0.44 + 0.075 * f(i)).go(out_, mix(0.150, 0.118, f(i) / 5.0)), v3(0.026, 0.026, 0.026), 8) }
+    }
+    // Wings: one thrown up, the other spread low.
+    k.look = PLUME
+    let left: Vec<V3> = [v3(-0.30, 6.45, -0.60), v3(-1.05, 7.40, -0.86), v3(-1.70, 8.72, -1.02), v3(-2.25, 9.36, -1.14), v3(-2.80, 9.72, -1.26)]
+    let right: Vec<V3> = [v3(0.30, 6.45, -0.60), v3(1.25, 7.10, -0.90), v3(2.25, 8.00, -1.16), v3(2.90, 8.40, -1.30), v3(3.50, 8.58, -1.42)]
+    k.open_wing(left, v3(-0.22, 0.08, 1.0), [v2(0.0, -0.06), v2(0.28, 0.30), v2(0.55, 0.88), v2(0.78, 1.50), v2(1.0, 2.12)],
+        [v2(0.0, 1.70), v2(0.28, 2.35), v2(0.55, 2.95), v2(0.84, 3.55), v2(1.0, 3.25)], v2(0.235, 0.075), (SKYBLUE, 0), 3)
+    k.open_wing(right, v3(0.22, 0.08, 1.0), [v2(0.0, -0.04), v2(0.28, 0.24), v2(0.55, 0.66), v2(0.78, 1.10), v2(1.0, 1.62)],
+        [v2(0.0, 1.70), v2(0.28, 2.35), v2(0.55, 2.90), v2(0.84, 3.40), v2(1.0, 3.15)], v2(0.235, 0.070), (SKYBLUE, 0), 4)
+    k.regalia(q)
+    k.features(q)
+    k
+}
+
+/// The shape of the collar, `r` out from the neck at the angle `a`.
+fn rim(r: f32, a: f32) -> V3 { v3(sin(a) * r * 0.90, 0.30 - 0.52 * power((r - 0.27) / 0.6, 0.9) - 0.30 * max(cos(a), 0.0) * (r - 0.27), cos(a) * r * 0.66 - 0.02) }
+
+/// Everything gilded: collar, belt and its hanging end, crown, and the rays behind her head.
+fn Kit.regalia(mut k: Kit, q: Stance) {
+    let look = k.look
+    let dye = k.dye
+    // A broad collar of three rows of leaves over the shoulders.
+    let collar = shift(0.02, 6.98, 0.0).then(turn_z(0.05))
+    let c0 = k.put(collar)
+    k.look = GILT
+    k.sheet(60, 6, { u, v => rim(mix(0.27, 0.80, v), (u - 0.5) * TAU) })
+    for row in 0..3 {
+        let n: u64 = 22 + 4 * row
+        for i in 0..n {
+            let a = ((f(i) + 0.5 * f(row % 2)) / f(n) - 0.5) * TAU
+            if abs(a) > 2.3 { continue }
+            let r = 0.42 + 0.17 * f(row)
+            let p = rim(r, a)
+            let e = rim(r + 0.16, a)
+            let way = e.sub(p).norm()
+            let n2 = v3(sin(a), 1.1, cos(a)).go(way, -way.dot(v3(sin(a), 1.1, cos(a)))).norm()
+            k.look = GILT
+            k.quill(p.go(way, -0.04).go(n2, 0.030 + 0.012 * f(3 - row)), way, n2, 0.24, 0.072 + 0.010 * f(row), v3(0.0, -0.05, 0.0), 0.62, (0, 0), 0.0)
+            if row == 2 || i % 2 == 0 {
+                k.look = PLASTER
+                k.dye = if row == 1 { CRIMSON } else { LAPIS }
+                k.ball(p.go(way, 0.105).go(n2, 0.048 + 0.012 * f(3 - row)), v3(0.026, 0.026, 0.026), 8)
+                k.dye = dye
+            }
+        }
+    }
+    k.look = GILT
+    k.tube([rim(0.285, (f(i) / 40.0 - 0.5) * TAU).add(v3(0.0, 0.02, 0.0)) for i in 0..41], [0.034], 8)
+    k.at = c0
+    // Clasp on the breast, with drops hanging from it.
+    let body = bodice(q)
+    let seat = body.touch(v3(0.03, 6.30, 3.0), v3(0.0, 0.0, -1.0))
+    let b = k.put(shift(seat.x, seat.y, seat.z + 0.02).then(turn_x(1.42)))
+    k.lathe([v2(0.0, -0.02), v2(0.150, -0.02), v2(0.165, 0.02), v2(0.135, 0.055), v2(0.105, 0.03), v2(0.0, 0.035)], 24)
+    k.look = PLASTER
+    k.dye = LAPIS
+    k.ball(v3(0.0, 0.050, 0.0), v3(0.078, 0.055, 0.078), 14)
+    k.dye = dye
+    k.look = GILT
+    for i in 0..12 { k.ball(v3(cos(f(i) * PI / 6.0) * 0.150, 0.045, sin(f(i) * PI / 6.0) * 0.150), v3(0.022, 0.022, 0.022), 6) }
+    k.at = b
+    // The bodice is laced down the front between two gilded edges.
+    let edge_: Vec<Vec<V3>> = []
+    for s in [1.0f32, -1.0] {
+        let line: Vec<V3> = [body.touch(v3(0.02 + s * mix(0.185, 0.050, f(i) / 8.0), mix(6.42, 5.50, f(i) / 8.0), 3.0), v3(0.0, 0.0, -1.0)).add(v3(0.0, 0.0, 0.012)) for i in 0..9]
+        k.tube(line, [0.024], 7)
+        edge_.push(line)
+    }
+    for i in 0..8 { for s in 0..2 { k.mark([edge_[s][i].add(v3(0.0, 0.0, 0.03)), edge_[1 - s][i + 1].add(v3(0.0, 0.0, 0.03))], 2.2, 3) } }
+    // The belt: two cords with a row of bosses, every third one a gem.
+    for y in [5.33f32, 5.56] { k.tube([on_gown(-2.2 + 4.4 * f(i) / 44.0, y - 0.05 * cos((f(i) / 22.0 - 1.0) * 1.6), 0.085) for i in 0..45], [0.036], 8) }
+    for i in 0..23 {
+        let a = -1.98 + 0.18 * f(i)
+        let p = on_gown(a, 5.445 - 0.05 * cos(a), 0.085)
+        if i % 3 == 1 { k.look = PLASTER; k.dye = if i % 2 == 0 { CRIMSON } else { LAPIS } }
+        k.ball(p, v3(0.058, 0.066, 0.058), 9)
+        k.look = GILT
+        k.dye = dye
+    }
+    // Its end hangs down in front: a chain with three medallions and a tassel.
+    let chain_: Vec<V3> = []
+    for i in 0..30 {
+        let y = mix(5.32, 2.35, f(i) / 29.0)
+        chain_.push(on_gown(0.20 + 0.05 * sin(f(i) * 0.21), y, 0.36 + 0.05 * sin(PI * f(i) / 29.0)))
+    }
+    for i in 0..29 {
+        let p = chain_[i].lerp(chain_[i + 1], 0.5)
+        k.ball(p, if i % 2 == 0 { v3(0.030, 0.052, 0.030) } else { v3(0.022, 0.030, 0.022) }, 7)
+    }
+    for i in 0..3 {
+        let p = chain_[7 + 10 * i]
+        let m = k.put(shift(p.x, p.y, p.z + 0.03).then(turn_y(0.30)).then(turn_x(1.45)))
+        let r: f32 = 0.135 - 0.012 * f(i)
+        k.lathe([v2(0.0, -0.02), v2(r, -0.02), v2(r * 1.10, 0.01), v2(r * 0.92, 0.035), v2(r * 0.72, 0.015), v2(0.0, 0.02)], 20)
+        k.look = PLASTER
+        k.dye = if i == 1 { CRIMSON } else { LAPIS }
+        k.ball(v3(0.0, 0.03, 0.0), v3(r * 0.52, 0.045, r * 0.52), 12)
+        k.look = GILT
+        k.dye = dye
+        for j in 0..8 { k.ball(v3(cos(f(j) * PI / 4.0) * r * 1.02, 0.02, sin(f(j) * PI / 4.0) * r * 1.02), v3(0.020, 0.020, 0.020), 6) }
+        k.at = m
+    }
+    let end = chain_[29]
+    k.turned(end.x, end.y, end.z, [v2(0.0, 0.05), v2(0.055, 0.02), v2(0.040, -0.05), v2(0.075, -0.08), v2(0.085, -0.34), v2(0.0, -0.34)], 14)
+    for i in 0..9 { k.mark([end.add(v3(-0.055 + 0.014 * f(i), -0.10, 0.085)), end.add(v3(-0.068 + 0.017 * f(i), -0.35, 0.090))], 1.2, 7) }
+    k.crown(q)
+    k.glory(q)
+    k.look = look
+    k.dye = dye
+}
+/// A tall crown of eight leaves with pearls between.
+fn Kit.crown(mut k: Kit, q: Stance) {
+    let dye = k.dye
+    let h = k.put(q.head.then(shift(0.0, 0.310, -0.085)).then(turn_x(-0.13)).then(scale(0.430, 0.400, 0.475)))
+    k.look = GILT
+    k.lathe([v2(0.98, -0.20), v2(1.05, -0.20), v2(1.08, -0.15), v2(1.03, -0.10), v2(1.03, 0.10), v2(1.08, 0.15), v2(1.05, 0.21), v2(0.98, 0.21)], 48)
+    for i in 0..16 {
+        let a = f(i) * PI / 8.0
+        k.look = PLASTER
+        k.dye = if i % 2 == 0 { LAPIS } else { WHITE }
+        let s: f32 = if i % 2 == 0 { 0.075 } else { 0.048 }
+        k.ball(v3(cos(a) * 1.04, 0.0, sin(a) * 1.04), v3(s, s, s), 9)
+        k.dye = dye
+        k.look = GILT
+        let c = k.put(turn_y(-a + PI * 0.5).then(shift(0.0, 0.19, 1.01)).then(turn_x(0.17)))
+        if i % 2 == 0 {
+            k.prism([v2(0.15, 0.0), v2(0.055, 0.16), v2(0.060, 0.34), v2(0.17, 0.30), v2(0.225, 0.43), v2(0.135, 0.52), v2(0.080, 0.50), v2(0.105, 0.66), v2(0.0, 1.06),
+                     v2(-0.105, 0.66), v2(-0.080, 0.50), v2(-0.135, 0.52), v2(-0.225, 0.43), v2(-0.17, 0.30), v2(-0.060, 0.34), v2(-0.055, 0.16), v2(-0.15, 0.0)], -0.035, 0.035)
+            k.ball(v3(0.0, 1.10, 0.0), v3(0.058, 0.058, 0.058), 8)
+            k.look = PLASTER
+            k.dye = CRIMSON
+            k.ball(v3(0.0, 0.43, 0.045), v3(0.055, 0.070, 0.035), 8)
+            k.dye = dye
+        } else {
+            k.prism([v2(0.10, 0.0), v2(0.035, 0.22), v2(0.075, 0.34), v2(0.0, 0.50), v2(-0.075, 0.34), v2(-0.035, 0.22), v2(-0.10, 0.0)], -0.028, 0.028)
+            k.look = PLASTER
+            k.dye = WHITE
+            k.ball(v3(0.0, 0.56, 0.0), v3(0.052, 0.052, 0.052), 8)
+            k.dye = dye
+        }
+        k.at = c
+    }
+    k.at = h
+}
+
+/// The glory behind her head: rings set with stones, straight rays and flames by turns.
+fn Kit.glory(mut k: Kit, q: Stance) {
+    let dye = k.dye
+    let g = k.put(q.head.then(shift(0.0, 0.10, -0.50)))
+    k.look = GILT
+    k.prism_ring(0.900, 0.965, -0.028, 0.028, 64)
+    k.prism_ring(0.660, 0.705, -0.024, 0.024, 56)
+    k.look = PLASTER
+    k.dye = LAPIS
+    k.prism_ring(0.700, 0.905, -0.012, 0.006, 64)
+    k.dye = dye
+    k.look = GILT
+    for i in 0..24 {
+        let a = f(i) * TAU / 24.0
+        let s = k.put(shift(cos(a) * 0.803, sin(a) * 0.803, 0.012).then(turn_z(a)))
+        if i % 2 == 0 { k.star_plate(0.0, 0.0, 0.085, 6, 0.010) } else { k.ball(v3(0.0, 0.0, 0.0), v3(0.026, 0.026, 0.026), 7) }
+        k.at = s
+    }
+    for i in 0..32 {
+        let c = k.put(turn_z(f(i) * PI / 16.0))
+        if i % 2 == 0 {
+            let tall: f32 = if i % 4 == 0 { 1.66 } else { 1.48 }
+            k.prism([v2(0.046, 0.96), v2(0.014, tall - 0.05), v2(0.0, tall), v2(-0.014, tall - 0.05), v2(-0.046, 0.96)], -0.014, 0.014)
+            let t = k.put(shift(0.0, tall + 0.02, 0.0))
+            k.star_plate(0.0, 0.0, 0.055, 4, 0.012)
+            k.at = t
+        } else {
+            // A flame that bends twice.
+            let l: Vec<V2> = []
+            let r: Vec<V2> = []
+            for j in 0..11 {
+                let t = f(j) / 10.0
+                let x = 0.034 * sin(t * TAU)
+                let w = 0.044 * (1.0 - t)
+                l.push(v2(x + w, mix(0.96, 1.36, t)))
+                r.push(v2(x - w, mix(0.96, 1.36, t)))
+            }
+            r.reverse()
+            for p in r { l.push(p) }
+            k.prism(l, -0.012, 0.012)
+        }
+        k.at = c
+    }
+    k.at = g
+}
+
+/// A many-pointed star of gold and lit glass.
+pub fn Kit.beacon(mut k: Kit, p: V3, r: f32) {
+    let look = k.look
+    let g: f32 = 1.618034
+    let long: Vec<V3> = []
+    let short: Vec<V3> = []
+    for s in [1.0f32, -1.0] { for t in [1.0f32, -1.0] {
+        long.push(v3(0.0, s, t * g)); long.push(v3(s, t * g, 0.0)); long.push(v3(t * g, 0.0, s))
+        short.push(v3(0.0, s / g, t * g)); short.push(v3(s / g, t * g, 0.0)); short.push(v3(t * g, 0.0, s / g))
+        for w in [1.0f32, -1.0] { short.push(v3(s, t, w)) }
+    } }
+    long.push(v3(0.0, 1.0, 0.0))
+    long.push(v3(0.0, -1.0, 0.0))
+    let loose = k.loose
+    k.loose = true
+    for pass in 0..2 {
+        let dirs = if pass == 0 { long.clone() } else { short.clone() }
+        for q in dirs {
+            let d = q.norm()
+            let u = any_square(d)
+            let v = d.cross(u)
+            let reach = r * if pass == 0 { if abs(d.y) > 0.99 { 1.42 } else { 1.0 } } else { 0.60 }
+            let base = p.go(d, r * 0.24)
+            let w = r * if pass == 0 { 0.150 } else { 0.12 }
+            let ring: Vec<V3> = [base.go(u, cos(f(i) * TAU / 5.0) * w).go(v, sin(f(i) * TAU / 5.0) * w) for i in 0..5]
+            for i in 0..5 {
+                k.look = if i % 2 == 0 { LAMP_GLASS } else { GOLD }
+                k.flat([ring[i], ring[(i + 1) % 5], p.go(d, reach)])
+            }
+        }
+    }
+    k.loose = loose
+    k.look = look
+}
+
+/// The features, drawn straight onto the stone with the pen.
+fn Kit.features(mut k: Kit, q: Stance) {
+    let c = Clay.new()
+    c.face()
+    let h = k.put(q.head)
+    for i in 0..2 {
+        let s: f32 = if i == 0 { 1.0 } else { -1.0 }
+        // Lashes of the lowered lid, the fold above, and the brow.
+        k.etch(c, [v2(0.044, 0.002), v2(0.080, -0.024), v2(0.122, -0.036), v2(0.168, -0.022), v2(0.214, 0.010)], s, 3.0, 0, 1.0)
+        k.etch(c, [v2(0.052, 0.034), v2(0.120, 0.056), v2(0.202, 0.030)], s, 1.4, 11, 0.85)
+        k.etch(c, [v2(0.042, 0.098), v2(0.130, 0.140), v2(0.250, 0.084)], s, 2.4, 7, 0.9)
+        k.etch(c, [v2(0.016, -0.174), v2(0.048, -0.178)], s, 2.2, 0, 0.9)
+        k.etch(c, [v2(0.100, -0.262), v2(0.052, -0.236), v2(0.010, -0.246)], s, 1.3, 13, 0.85)
+        k.etch(c, [v2(0.092, -0.286), v2(0.050, -0.318), v2(0.0, -0.326)], s, 1.5, 13, 0.85)
+    }
+    k.etch(c, [v2(-0.028, 0.06), v2(-0.030, -0.04), v2(-0.036, -0.12), v2(-0.056, -0.152)], 1.0, 1.4, 11, 0.8)
+    k.etch(c, [v2(-0.104, -0.268), v2(-0.045, -0.277), v2(0.0, -0.271), v2(0.045, -0.277), v2(0.104, -0.268)], 1.0, 2.4, 0, 0.95)
+    k.etch(c, [v2(-0.045, -0.345), v2(0.0, -0.352), v2(0.045, -0.345)], 1.0, 1.4, 11, 0.8)
+    k.at = h
+}
+/// A pen line on the front of a carved shape, given across and up.
+fn Kit.etch(mut k: Kit, c: Clay, line: [V2], side: f32, wide: f32, ink: u32, strong: f32) {
+    let path = [c.touch(v3(p.x * side, p.y, 0.9), v3(0.0, 0.0, -1.0)).add(v3(0.0, 0.0, 0.012)) for p in line]
+    k.faint_mark(path, wide, ink, strong)
+}
+

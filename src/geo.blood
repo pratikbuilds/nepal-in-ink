@@ -1,0 +1,230 @@
+/// Vectors, placements, chance and noise. Everything else is built on these.
+namespace city
+
+@repr(C) @derive(Copy)
+pub struct V3 { pub x: f32 = 0.0, pub y: f32 = 0.0, pub z: f32 = 0.0 }
+
+@derive(Copy)
+pub struct V2 { pub x: f32 = 0.0, pub y: f32 = 0.0 }
+
+@inline(always) pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+@inline(always) pub fn v2(x: f32, y: f32) -> V2 { V2 { x, y } }
+
+@inline(always) pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@inline(always) pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline(always) pub fn V3.mul(a: V3, s: f32) -> V3 { V3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+@inline(always) pub fn V3.per(a: V3, b: V3) -> V3 { V3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+/// `a + b * s`
+@inline(always) pub fn V3.go(a: V3, b: V3, s: f32) -> V3 { V3 { x: a.x + b.x * s, y: a.y + b.y * s, z: a.z + b.z * s } }
+@inline(always) pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline(always) pub fn V3.cross(a: V3, b: V3) -> V3 {
+    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+@inline(always) pub fn V3.len(a: V3) -> f32 { std.f32.sqrt(a.dot(a)) }
+@inline(always) pub fn V3.norm(a: V3) -> V3 { a.mul(1.0 / std.f32.max(a.len(), 0.000000000001)) }
+@inline(always) pub fn V3.lerp(a: V3, b: V3, t: f32) -> V3 { a.go(b.sub(a), t) }
+
+@inline(always) pub fn V2.add(a: V2, b: V2) -> V2 { V2 { x: a.x + b.x, y: a.y + b.y } }
+@inline(always) pub fn V2.sub(a: V2, b: V2) -> V2 { V2 { x: a.x - b.x, y: a.y - b.y } }
+@inline(always) pub fn V2.mul(a: V2, s: f32) -> V2 { V2 { x: a.x * s, y: a.y * s } }
+@inline(always) pub fn V2.dot(a: V2, b: V2) -> f32 { a.x * b.x + a.y * b.y }
+@inline(always) pub fn V2.len(a: V2) -> f32 { std.f32.sqrt(a.x * a.x + a.y * a.y) }
+@inline(always) pub fn V2.norm(a: V2) -> V2 { a.mul(1.0 / std.f32.max(a.len(), 0.000000000001)) }
+@inline(always) pub fn V2.lerp(a: V2, b: V2, t: f32) -> V2 { V2 { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t } }
+
+@inline(always) pub fn sat(x: f32) -> f32 { std.f32.min(std.f32.max(x, 0.0), 1.0) }
+@inline(always) pub fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+/// 0 below `a`, 1 above `b`, eased between. `a` may be the larger one, which turns it round.
+@inline(always) pub fn step(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+@inline(always) pub fn abs(x: f32) -> f32 { std.f32.max(x, -x) }
+@inline(always) pub fn min(a: f32, b: f32) -> f32 { std.f32.min(a, b) }
+@inline(always) pub fn max(a: f32, b: f32) -> f32 { std.f32.max(a, b) }
+@inline(always) pub fn sin(x: f32) -> f32 { std.f32.sin(x) }
+@inline(always) pub fn cos(x: f32) -> f32 { std.f32.cos(x) }
+@inline(always) pub fn sqrt(x: f32) -> f32 { std.f32.sqrt(max(x, 0.0)) }
+@inline(always) pub fn f(n: u64) -> f32 { n.to_f32() }
+pub const PI: f32 = 3.14159265
+pub const TAU: f32 = 6.2831853
+
+/// A placement: where local x, y and z point, and where the origin sits.
+@derive(Copy)
+pub struct Xf {
+    pub x: V3 = V3 { x: 1.0 }
+    pub y: V3 = V3 { y: 1.0 }
+    pub z: V3 = V3 { z: 1.0 }
+    pub o: V3 = V3 {}
+}
+
+@inline(always) pub fn Xf.point(m: Xf, p: V3) -> V3 { m.o.go(m.x, p.x).go(m.y, p.y).go(m.z, p.z) }
+@inline(always) pub fn Xf.dir(m: Xf, d: V3) -> V3 { m.x.mul(d.x).go(m.y, d.y).go(m.z, d.z) }
+/// Normals turn with the cofactors, so uneven scaling keeps them square to the surface.
+pub fn Xf.normal(m: Xf, n: V3) -> V3 {
+    m.y.cross(m.z).mul(n.x).go(m.z.cross(m.x), n.y).go(m.x.cross(m.y), n.z).norm()
+}
+pub fn Xf.then(m: Xf, child: Xf) -> Xf {
+    Xf { x: m.dir(child.x), y: m.dir(child.y), z: m.dir(child.z), o: m.point(child.o) }
+}
+pub fn shift(x: f32, y: f32, z: f32) -> Xf { Xf { o: v3(x, y, z) } }
+pub fn scale(x: f32, y: f32, z: f32) -> Xf { Xf { x: v3(x, 0.0, 0.0), y: v3(0.0, y, 0.0), z: v3(0.0, 0.0, z) } }
+pub fn turn_x(a: f32) -> Xf { Xf { y: v3(0.0, cos(a), sin(a)), z: v3(0.0, -sin(a), cos(a)) } }
+pub fn turn_y(a: f32) -> Xf { Xf { x: v3(cos(a), 0.0, -sin(a)), z: v3(sin(a), 0.0, cos(a)) } }
+pub fn turn_z(a: f32) -> Xf { Xf { x: v3(cos(a), sin(a), 0.0), y: v3(-sin(a), cos(a), 0.0) } }
+
+/// Mixes the bits of a number until neighbors look unrelated.
+@overflow(wrap) @inline
+pub fn hash(n: u32) -> u32 {
+    let h = n * 0x9E3779B1
+    h = (h ^ (h >> 15)) * 0x85EBCA77
+    h = (h ^ (h >> 13)) * 0xC2B2AE3D
+    h ^ (h >> 16)
+}
+@overflow(wrap) @inline
+pub fn hash2(a: u32, b: u32) -> u32 { hash(a * 0x27D4EB2F ^ hash(b)) }
+@overflow(wrap) @inline
+pub fn hash3(a: u32, b: u32, c: u32) -> u32 { hash2(hash2(a, b), c) }
+/// A number in 0..1 out of a hash.
+@inline(always) pub fn unit(h: u32) -> f32 { h.to_f32() * 0.00000000023283064 }
+/// A number in -1..1 out of a hash.
+@inline(always) pub fn sway(h: u32) -> f32 { unit(h) * 2.0 - 1.0 }
+/// Whole part as a wrapped number, so it can feed `hash` below zero too.
+@inline(always) pub fn cell(x: f32) -> u32 { std.f32.floor(x + 1048576.0).to_u32() }
+
+/// A run of chance that always comes out the same for the same seed.
+pub struct Dice { pub s: u32 }
+pub fn dice(seed: u32) -> Dice { Dice { s: hash(seed ^ 0x5bd1e995) } }
+@overflow(wrap)
+pub fn Dice.roll(mut d: Dice) -> f32 {
+    d.s = d.s * 1664525 + 1013904223
+    unit(hash(d.s))
+}
+pub fn Dice.span(mut d: Dice, lo: f32, hi: f32) -> f32 { lo + (hi - lo) * d.roll() }
+pub fn Dice.sway(mut d: Dice, amount: f32) -> f32 { (d.roll() * 2.0 - 1.0) * amount }
+pub fn Dice.seed(mut d: Dice) -> u32 { let _ = d.roll(); hash(d.s) }
+
+@inline(always) priv fn ease(t: f32) -> f32 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+
+/// Smooth noise on a plane, about -1..1.
+pub fn noise2(x: f32, y: f32, seed: u32) -> f32 {
+    let xf = std.f32.floor(x)
+    let yf = std.f32.floor(y)
+    let ix = cell(xf)
+    let iy = cell(yf)
+    let fx = x - xf
+    let fy = y - yf
+    let u = ease(fx)
+    let v = ease(fy)
+    let a = grad2(ix, iy, seed, fx, fy)
+    let b = grad2(ix + 1, iy, seed, fx - 1.0, fy)
+    let c = grad2(ix, iy + 1, seed, fx, fy - 1.0)
+    let d = grad2(ix + 1, iy + 1, seed, fx - 1.0, fy - 1.0)
+    mix(mix(a, b, u), mix(c, d, u), v) * 1.5
+}
+@overflow(wrap) @inline(always)
+priv fn grad2(ix: u32, iy: u32, seed: u32, x: f32, y: f32) -> f32 {
+    let h = hash((ix * 0x27D4EB2F) ^ (iy * 0x165667B1) ^ seed)
+    let a = (h & 0xffff).to_f32() * (1.0 / 32768.0) - 1.0
+    let b = (h >> 16).to_f32() * (1.0 / 32768.0) - 1.0
+    a * x + b * y
+}
+
+/// Smooth noise in space, about -1..1.
+pub fn noise3(p: V3, seed: u32) -> f32 {
+    let xf = std.f32.floor(p.x)
+    let yf = std.f32.floor(p.y)
+    let zf = std.f32.floor(p.z)
+    let ix = cell(xf)
+    let iy = cell(yf)
+    let iz = cell(zf)
+    let fx = p.x - xf
+    let fy = p.y - yf
+    let fz = p.z - zf
+    let u = ease(fx)
+    let v = ease(fy)
+    let w = ease(fz)
+    let near = mix(
+        mix(grad3(ix, iy, iz, seed, fx, fy, fz), grad3(ix + 1, iy, iz, seed, fx - 1.0, fy, fz), u),
+        mix(grad3(ix, iy + 1, iz, seed, fx, fy - 1.0, fz), grad3(ix + 1, iy + 1, iz, seed, fx - 1.0, fy - 1.0, fz), u), v)
+    let far = mix(
+        mix(grad3(ix, iy, iz + 1, seed, fx, fy, fz - 1.0), grad3(ix + 1, iy, iz + 1, seed, fx - 1.0, fy, fz - 1.0), u),
+        mix(grad3(ix, iy + 1, iz + 1, seed, fx, fy - 1.0, fz - 1.0), grad3(ix + 1, iy + 1, iz + 1, seed, fx - 1.0, fy - 1.0, fz - 1.0), u), v)
+    mix(near, far, w) * 1.4
+}
+@overflow(wrap) @inline(always)
+priv fn grad3(ix: u32, iy: u32, iz: u32, seed: u32, x: f32, y: f32, z: f32) -> f32 {
+    let h = hash((ix * 0x27D4EB2F) ^ (iy * 0x165667B1) ^ (iz * 0x9E3779B1) ^ seed)
+    let a = (h & 1023).to_f32() * (1.0 / 512.0) - 1.0
+    let b = ((h >> 10) & 1023).to_f32() * (1.0 / 512.0) - 1.0
+    let c = ((h >> 20) & 1023).to_f32() * (1.0 / 512.0) - 1.0
+    a * x + b * y + c * z
+}
+
+/// Layered noise: big shapes with smaller ones riding on them.
+pub fn cloud2(x: f32, y: f32, seed: u32, layers: u64) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let k: f32 = 1.0
+    for i in 0..layers {
+        sum += amp * noise2(x * k, y * k, seed + i.to_u32())
+        amp = amp * 0.5
+        k = k * 2.03
+    }
+    sum
+}
+pub fn cloud3(p: V3, seed: u32, layers: u64) -> f32 {
+    let sum: f32 = 0.0
+    let amp: f32 = 0.5
+    let k: f32 = 1.0
+    for i in 0..layers {
+        sum += amp * noise3(p.mul(k), seed + i.to_u32())
+        amp = amp * 0.5
+        k = k * 2.03
+    }
+    sum
+}
+
+/// The nearest scattered point: its number, how far it is, and how far the border to the next one is.
+@derive(Copy)
+pub struct Speck { pub id: u32, pub near: f32, pub edge: f32, pub dx: f32, pub dy: f32 }
+
+/// Cracked-mud cells over a plane. `loose` is how far points stray from the grid.
+@overflow(wrap)
+pub fn cells2(x: f32, y: f32, seed: u32, loose: f32) -> Speck {
+    let xf = std.f32.floor(x)
+    let yf = std.f32.floor(y)
+    let ix = cell(xf)
+    let iy = cell(yf)
+    let best: f32 = 1000.0
+    let bx: f32 = 0.0
+    let by: f32 = 0.0
+    let id: u32 = 0
+    for j in 0..5 {
+        for i in 0..5 {
+            let cx = ix + i.to_u32() - 2
+            let cy = iy + j.to_u32() - 2
+            let h = hash3(cx, cy, seed)
+            let px = f(i) - 2.0 + 0.5 + sway(h) * loose - (x - xf)
+            let py = f(j) - 2.0 + 0.5 + sway(hash(h)) * loose - (y - yf)
+            let d = px * px + py * py
+            if d < best { best = d; bx = px; by = py; id = h }
+        }
+    }
+    let edge: f32 = 1000.0
+    for j in 0..5 {
+        for i in 0..5 {
+            let h = hash3(ix + i.to_u32() - 2, iy + j.to_u32() - 2, seed)
+            if h == id { continue }
+            let px = f(i) - 2.0 + 0.5 + sway(h) * loose - (x - xf)
+            let py = f(j) - 2.0 + 0.5 + sway(hash(h)) * loose - (y - yf)
+            let ex = px - bx
+            let ey = py - by
+            let l = sqrt(ex * ex + ey * ey)
+            if l > 0.0001 { edge = min(edge, ((px + bx) * 0.5 * ex + (py + by) * 0.5 * ey) / l) }
+        }
+    }
+    Speck { id, near: sqrt(best), edge, dx: bx, dy: by }
+}
+@inline(always) pub fn umin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+@inline(always) pub fn umax(a: u64, b: u64) -> u64 { if a > b { a } else { b } }

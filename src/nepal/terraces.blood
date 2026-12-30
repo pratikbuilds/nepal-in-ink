@@ -1,0 +1,373 @@
+/// The middle hills: rice terraces stepping down from a wooded crest, with red and white farmhouses among them.
+namespace city
+
+const STEPS: u64 = 11
+/// How far the front edge of each terrace lies from the back corner.
+fn brink(i: u64) -> f32 { let r: [f32; 11] = [8.4, 10.3, 14.2, 16.0, 17.8, 19.6, 23.3, 25.2, 27.2, 29.4, 36.0]; r[i] }
+fn rise_of(i: u64) -> f32 { 0.10 + 0.70 * f(STEPS - 1 - i) }
+/// Edges follow the hill: in and out around spurs and hollows.
+fn edge_of(i: u64, a: f32) -> f32 {
+    let r = brink(i) + 1.05 * sin(a * 5.2 + 0.7 + f(i) * 0.10) * step(0.0, 0.25, a) + 0.9 * noise2(a * 3.1, f(i) * 0.16, 5) + 0.35 * noise2(a * 9.0, f(i) * 0.7, 6)
+    min(r, 24.0 / max(max(cos(a), sin(a)), 0.001))
+}
+fn on_hill(a: f32, r: f32, y: f32) -> V3 { v3(-12.0 + cos(a) * r, y, -12.0 + sin(a) * r) }
+/// Ground height of the terraces anywhere.
+pub fn terrace_high(x: f32, z: f32) -> f32 {
+    let a = std.f32.atan2(max(z + 12.0, 0.0), max(x + 12.0, 0.0001))
+    let r = sqrt((x + 12.0) * (x + 12.0) + (z + 12.0) * (z + 12.0))
+    for i in 0..STEPS { if r <= edge_of(i, a) { return rise_of(i) } }
+    rise_of(STEPS - 1)
+}
+
+/// What grows on a field: 0 water with seedlings, 1 green rice, 2 ripe rice, 3 bare earth, 4 mustard in flower, 5 grass.
+fn Kit.field(mut k: Kit, i: u64, a0: f32, a1: f32, kind: u64, spare: [V3]) {
+    let y = rise_of(i)
+    k.look = if kind == 0 { WATER } else if kind == 3 { EARTH } else { GRASS }
+    k.dye = [0u32, GREEN, MUSTARD, 0, OLIVE, 0][kind]
+    let n = umax(((a1 - a0) * 46.0).to_u64(), 4)
+    k.sheet(n, 3, { u, v => let a = mix(a0, a1, u); let r1 = edge_of(i, a); let r0 = if i == 0 { 0.0 } else { edge_of(i - 1, a) - 0.05 }; on_hill(a, mix(r1, r0, v), y - if kind == 0 { 0.05 } else { 0.0 }) })
+    if kind == 3 || kind == 5 { k.dye = 0; if kind == 3 { return } }
+    let mid = (a0 + a1) * 0.5
+    let inn = if i == 0 { 0.0 } else { brink(i - 1) }
+    let out_ = min(brink(i), 33.0)
+    let gap: f32 = if kind == 0 { 0.46 } else if kind == 5 { 0.55 } else { 0.30 }
+    let r = inn
+    let _ = mid
+    while r < out_ + 1.8 {
+        let along: f32 = gap / max(r, 1.0)
+        let a = a0 + along * 0.5
+        while a < a1 - 0.10 / max(r, 1.0) {
+            let e1 = edge_of(i, a)
+            let e0 = if i == 0 { 0.0 } else { edge_of(i - 1, a) }
+            // Rows keep to the shape of the field.
+            let q = e0 + (r - inn) + k.dice.sway(0.05)
+            if q > e0 + 0.22 && q < e1 - 0.24 {
+                let p = on_hill(a + k.dice.sway(along * 0.18), q, y - if kind == 0 { 0.05 } else { 0.02 })
+                let free = p.x < 11.75 && p.z < 11.75
+                for o in spare { if (p.x - o.x) * (p.x - o.x) + (p.z - o.z) * (p.z - o.z) < o.y * o.y { free = false } }
+                if free {
+                    if kind == 0 { k.tuft(p, 0.30, 4, 0.55, [GREEN, GREEN, LEMON]) }
+                    else if kind == 1 { k.tuft(p, 0.40, 5, 0.50, [GREEN, GREEN, EMERALD, OLIVE]) }
+                    else if kind == 2 { k.tuft(p, 0.44, 5, 0.70, [MUSTARD, OCHRE, YELLOW, LEMON]) }
+                    else if kind == 4 { k.tuft(p, 0.36, 4, 0.55, [GREEN, SAGE]); k.look = PETAL; k.dye = YELLOW; for _ in 0..2 { k.bloom(p.add(v3(k.dice.sway(0.10), 0.36 + k.dice.sway(0.05), k.dice.sway(0.10))), v3(k.dice.sway(0.3), 1.0, 0.4).norm(), 0.14, LEMON, YELLOW, 4) } }
+                    else if k.dice.roll() < 0.7 { k.tuft(p, 0.22, 3, 0.8, [GREEN, SAGE, OLIVE]) }
+                }
+            }
+            a += along
+        }
+        r += gap
+    }
+    k.dye = 0
+}
+
+pub fn terraces() -> Room needs { std.tasks.Tasks } {
+    let k = Kit.new(45)
+    k.island(YELLOW, 91, [])
+    k.look = EARTH
+    k.ground(-12.0, -12.0, 12.0, 12.0, 0.0)
+    // Kept free of crops: houses, yards, trees, people.
+    let spare: Vec<V3> = [
+        on_hill(1.08, 12.3, 3.4), on_hill(0.47, 12.5, 3.2), on_hill(0.79, 21.4, 3.5), on_hill(0.79, 12.6, 1.4),
+        on_hill(1.25, 21.0, 1.9), on_hill(0.30, 21.4, 1.7),
+        on_hill(1.42, 21.2, 2.2), on_hill(0.36, 21.0, 1.8), on_hill(0.12, 12.4, 1.4), on_hill(1.44, 12.6, 1.6),
+    ]
+    // The steps of the hill, each with its bank below and a low bund along the edge.
+    let kinds: [[u64; 3]; 11] = [[5, 5, 5], [2, 4, 2], [5, 5, 5], [1, 0, 1], [0, 2, 0], [2, 1, 0], [5, 5, 5], [1, 0, 2], [3, 1, 4], [2, 0, 1], [1, 2, 0]]
+    for i in 0..STEPS {
+        let y = rise_of(i)
+        k.look = if i == 1 || i == 5 { STONE } else { EARTH }
+        k.dye = if k.look == EARTH { CLAY } else { 0 }
+        k.sheet(130, 3, { u, v => let a = u * PI * 0.5; on_hill(a, edge_of(i, a) + 0.12 * (1.0 - v) * step(0.0, 0.3, y - 0.2) * if edge_of(i, a) > 23.9 { 0.0 } else { 1.0 }, mix(max(y - 1.5, -0.1), y, v)) })
+        k.dye = 0
+        let c0 = 0.52 + 0.10 * sin(f(i) * 1.7)
+        let c1 = 1.02 + 0.12 * cos(f(i) * 2.1)
+        k.field(i, 0.0, c0, kinds[i][0], spare)
+        k.field(i, c0, c1, kinds[i][1], spare)
+        k.field(i, c1, PI * 0.5, kinds[i][2], spare)
+        if i + 1 < STEPS {
+            k.look = GRASS
+            k.dye = 0
+            k.tube([on_hill(a, edge_of(i, a) - 0.07, y + 0.02) for a in [f(q) / 130.0 * PI * 0.5 for q in 0..131]], [0.10], 7)
+        }
+        for c in [c0, c1] { if kinds[i][0] == 5 { continue }; let r0 = if i == 0 { 5.0 } else { edge_of(i - 1, c) }; k.look = GRASS; k.tube([on_hill(c, mix(r0, edge_of(i, c), f(q) / 4.0), y + 0.01) for q in 0..5], [0.09], 7) }
+        // Grass and small ferns hanging down the bank.
+        for q in 0..150 {
+            let a = k.dice.roll() * PI * 0.5
+            let r = edge_of(i, a)
+            if r > 23.8 && (cos(a) * r > 23.9 || sin(a) * r > 23.9) { continue }
+            let p = on_hill(a, r + 0.06, y - k.dice.span(0.0, 0.45))
+            let o = v3(cos(a), 0.0, sin(a))
+            k.look = LEAF
+            for b in 0..3 { k.dye = [GREEN, SAGE, OLIVE][b]; k.leaf(p, o.mul(0.55).add(v3(k.dice.sway(0.7), k.dice.span(-0.9, 0.5), k.dice.sway(0.7))).norm(), o, k.dice.span(0.16, 0.30), 0.06) }
+        }
+        k.dye = 0
+    }
+    // Where the hill is cut by the edge of the room.
+    let left = k.put(shift(0.0, 0.0, 12.0))
+    k.section(-12.0, 12.0, 0.0, EARTH, 6, { x => terrace_high(x, 11.98) })
+    k.at = left
+    let right = k.put(shift(12.0, 0.0, 0.0).then(turn_y(PI * 0.5)))
+    k.section(-12.0, 12.0, 0.0, EARTH, 7, { x => terrace_high(11.98, -x) })
+    k.at = right
+
+    // Water let down from field to field.
+    for q in [(3u64, 0.70f32), (4, 0.30), (5, 1.22), (7, 0.76), (9, 0.80)] {
+        let r = edge_of(q.0, q.1)
+        let y = rise_of(q.0)
+        let b = k.put(on_way(q.1))
+        k.fall(-0.20, 0.20, [v2(r - 0.12, y + 0.05), v2(r + 0.10, y + 0.03), v2(r + 0.24, y - 0.22), v2(r + 0.30, y - 0.68)])
+        k.foam(0.0, y - 0.72, r + 0.40, 0.30, 0.22, 16)
+        k.at = b
+    }
+    // A stair of flat stones down through the fields.
+    for i in 0..STEPS - 1 {
+        let a: f32 = 0.930 - 0.012 * f(i)
+        let r = edge_of(i, a)
+        let y = rise_of(i + 1)
+        let b = k.put(on_way(a).then(shift(0.0, y, 0.0)))
+        k.steps(-0.42, 0.42, 0.72, r - 0.10, 0.20, 4)
+        k.look = KERB
+        let z = r + 0.75
+        while z < edge_of(i + 1, a) - 0.25 { k.stone(k.dice.sway(0.06), -0.20, z, 0.30, k.dice.seed()); z += 0.52 }
+        k.at = b
+    }
+
+    // The farmhouses.
+    let y2 = rise_of(2)
+    for h in [(1.09f32, 12.0f32, 4.6f32, THATCH, 0u32, 31u32), (0.46, 12.1, 4.2, SLATES, GRAPHITE, 32)] {
+        let b = k.put(on_way(h.0).then(shift(0.0, y2 + 0.05, h.1)))
+        k.hut(Hut { w: h.2, d: 2.7, tall: 2.7, rise: 1.35, wall_dye: TERRACOTTA, top_dye: WHITE, roof: h.3, roof_dye: h.4, trim: UMBER, floors: 2, porch: h.3 == SLATES, smoke_: 2.4, hung: if h.3 == THATCH { YELLOW } else { SCARLET }, rail: h.3 == THATCH, weighed: h.3 == SLATES, seed: h.5 })
+        k.at = b
+    }
+    let y6 = rise_of(6)
+    let b = k.put(on_way(0.79).then(shift(0.3, y6 + 0.05, 20.55)))
+    k.hut(Hut { w: 4.4, d: 2.6, tall: 2.6, rise: 1.30, wall_dye: OCHRE, top_dye: 0, roof: THATCH, trim: UMBER, floors: 2, porch: false, hung: YELLOW, smoke_: 2.0, seed: 35 })
+    k.at = b
+    let p = on_hill(1.27, 21.2, y6)
+    k.hayrick(p.x, y6 - 0.03, p.z, 0.85, 2.1)
+    let p2 = on_hill(1.17, 21.6, y6)
+    k.hayrick(p2.x, y6 - 0.03, p2.z, 0.62, 1.5)
+    let cr = k.put(on_way(0.96).then(shift(0.0, y6, 21.2)))
+    k.corn_rack(0.0, 0.0, 0.0, 0.95)
+    k.at = cr
+    let cr2 = k.put(on_way(0.12).then(shift(0.0, y2, 12.4)))
+    k.corn_rack(0.0, 0.0, 0.0, 1.0)
+    k.at = cr2
+    // A buffalo by each hayrick, a cow in the yard above.
+    let bf = k.put(on_way(1.18).then(shift(0.5, y6, 22.4)).then(turn_y(-1.5)))
+    k.buffalo(RAVEN, false, 0.9)
+    k.at = bf
+    let bf2 = k.put(on_way(0.20).then(shift(0.0, y6, 21.2)).then(turn_y(0.85)))
+    k.buffalo(RAVEN, false, 0.0)
+    k.at = bf2
+    let bf3 = k.put(on_way(1.44).then(shift(0.0, y2, 12.6)).then(turn_y(1.0)))
+    k.buffalo(CHESTNUT, true, 0.0)
+    k.at = bf3
+    // Bananas, bamboo and marigolds about the houses.
+    for q in [(0.985f32, 22.5f32, 2.6f32), (0.60, 20.9, 2.4), (0.57, 21.8, 2.0), (1.35, 12.4, 2.5), (0.22, 12.6, 2.3)] { let o = on_hill(q.0, q.1, 0.0); k.banana(o.x, terrace_high(o.x, o.z), o.z, q.2) }
+    let green: [u32; 4] = [SAGE, GREEN, GREEN, DEEP_GREEN]
+    for q in [(0.64f32, 21.9f32), (0.96, 22.2), (0.68, 13.1), (0.61, 13.2), (1.30, 13.2), (0.965, 13.2)] { let o = on_hill(q.0, q.1, 0.0); k.bush(o.x, terrace_high(o.x, o.z), o.z, 0.36, 0.5, green, ORANGE, 22) }
+
+    // The wooded crest with its small temple.
+    let y0 = rise_of(0)
+    let t = k.put(shift(-8.2, y0, -8.2).then(turn_y(0.0)))
+    k.plinth(1.55, 3, 0.26, 0.24, BRICK, 0)
+    let t2 = k.put(shift(0.0, 0.78, 0.0))
+    k.pagoda(0.82, 1.35, 2, 0.80, ROOF, 0, BRICK, 0)
+    k.at = t2
+    k.at = t
+    let d = dice(64)
+    let put_: Vec<V3> = []
+    for i in 0..900 {
+        if put_.len() > 32 { break }
+        let a = d.span(0.0, PI * 0.5)
+        let r = d.span(1.0, 7.4)
+        let o = on_hill(a, r, y0)
+        if (o.x + 8.2) * (o.x + 8.2) + (o.z + 8.2) * (o.z + 8.2) < 5.6 || o.x + o.z > -15.2 && abs(o.x - o.z) < 2.6 { continue }
+        let clear = true
+        for q in put_ { if q.sub(o).len() < 1.08 { clear = false } }
+        if !clear { continue }
+        put_.push(o)
+        let tall = d.span(2.8, 4.6)
+        if i % 3 == 0 { k.fir(o.x, y0, o.z, tall * 1.25, tall * 0.33, [GREEN, DEEP_GREEN, DEEP_GREEN]) } else { k.crowned(o.x, y0, o.z, tall, tall * 0.38, if i % 5 == 1 { [CRIMSON, SCARLET, DEEP_GREEN, DEEP_GREEN] } else { [SAGE, GREEN, EMERALD, DEEP_GREEN] }, d.seed()) }
+    }
+    k.prayer_flags(v3(-7.2, y0 + 3.6, -5.6), v3(-10.2, y0 + 3.4, -3.2), 0.4)
+
+    k.terraces_life()
+
+    let looks = all_looks()
+    looks[WATER.to_u64()] = Look { wash: v3(0.52, 0.78, 0.80), shine: 0.55, ..looks[WATER.to_u64()] }
+    looks[THATCH.to_u64()] = Look { wash: v3(0.88, 0.72, 0.44), ..looks[THATCH.to_u64()] }
+    let tint = Tint { shade: v3(0.40, 0.30, 0.18), deep: v3(0.54, 0.44, 0.28) }
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks, paints: dyes(), day, hand: Hand { cross: 8 }, tint, left: 18.6, right: 18.6, top: 18.8, bottom: 13.0 }
+}
+/// Looks out from the back corner of the room along the angle `a`: local z runs down the hill.
+fn on_way(a: f32) -> Xf { shift(-12.0, 0.0, -12.0).then(turn_y(PI * 0.5 - a)) }
+
+const PING_A: f32 = 0.775
+const PING_R: f32 = 12.3
+const PLOUGH_A: f32 = 0.535
+fn plough_at() -> Xf { on_way(PLOUGH_A).then(shift(0.0, rise_of(8), (edge_of(7, PLOUGH_A) + edge_of(8, PLOUGH_A)) * 0.5)) }
+
+/// The day's work on the hill, and its feast: yards full of drying corn and chilies, a swing, the plough, the tap, the resting place under the fig tree.
+fn Kit.terraces_life(mut k: Kit) needs { std.tasks.Tasks } {
+    let d = dice(411)
+    let y2 = rise_of(2)
+    let y6 = rise_of(6)
+    // Swing in the upper yard.
+    let b = k.put(on_way(PING_A).then(shift(0.0, y2, PING_R)))
+    let _ = k.ping(3.9, 0.95)
+    k.at = b
+    // Mats with grain, chilies, corn; clay pots, baskets, firewood.
+    for q in [(1.20f32, 2u64, 0.72f32, 0u32), (1.03, 2, 0.70, 1), (0.53, 2, 0.70, 2), (0.36, 2, 0.75, 0), (0.70, 6, 0.55, 1), (0.885, 6, 0.55, 0), (1.10, 6, 0.75, 2), (1.36, 6, 0.70, 0)] {
+        let p = on_hill(q.0, edge_of(q.1, q.0) - q.2, rise_of(q.1) + 0.02)
+        if q.3 == 0 { k.drying_mat(p.x, p.y, p.z, PI * 0.5 - q.0, 0.72, 0.42, [MUSTARD, OCHRE], 0.0, d.seed()) }
+        else if q.3 == 1 { k.drying_mat(p.x, p.y, p.z, PI * 0.5 - q.0, 0.72, 0.42, [SCARLET, CRIMSON, SCARLET], 0.045, d.seed()) }
+        else { k.drying_mat(p.x, p.y, p.z, PI * 0.5 - q.0, 0.66, 0.42, [YELLOW, ORANGE, YELLOW], 0.05, d.seed()) }
+    }
+    for q in [(1.275f32, 12.9f32, y2), (0.26, 12.0, y2), (0.93, 21.2, y6)] { let p = on_hill(q.0, q.1, q.2); k.wood_stack(p.x, p.y - 0.02, p.z, PI * 0.5 - q.0, 1.1, 0.95, d.seed()) }
+    for q in [(0.985f32, 13.0f32, y2, 5u64), (0.625, 12.9, y2, 4), (0.665, 21.2, y6, 5)] { let p = on_hill(q.0, q.1, q.2); k.vessels(p.x, p.y, p.z, q.3, q.3 == 4, d.seed()) }
+    for q in [(0.895f32, 13.2f32, y2, GREEN), (0.60, 21.6, y6, MUSTARD), (1.29, 22.2, y6, SAGE)] { let p = on_hill(q.0, q.1, q.2); k.doko(p.x, p.y, p.z, 0.8, q.3) }
+    for q in [(1.15f32, 13.5f32, y2, 0.4f32, RUST, 0u32), (1.12, 13.3, y2, 2.0, AMBER, DEEP_GREEN), (0.42, 13.5, y2, 0.9, IVORY, 0), (0.66, 13.2, y2, 1.6, RUST, 0), (0.845, 22.0, y6, 1.1, RUST, COBALT), (0.815, 22.1, y6, 2.3, IVORY, 0), (1.06, 21.8, y6, 0.2, AMBER, 0), (1.33, 22.6, y6, 1.0, RUST, 0)] { let p = on_hill(q.0, min(q.1, edge_of(if q.2 == y2 { 2 } else { 6 }, q.0) - 0.25), q.2); k.hen(p.x, p.y, p.z, q.3, q.4, q.5) }
+    for q in [(1.33f32, 13.4f32, y2, 1.2f32, WHITE, true), (1.05, 21.0, y6, 0.5, CHESTNUT, false), (0.46, 21.7, y6, 1.4, WHITE, false), (0.50, 22.2, y6, 0.3, RAVEN, true), (0.07, 13.4, y2, 0.9, WHITE, true)] { let p = on_hill(q.0, q.1, q.2); let g = k.put(shift(p.x, p.y - 0.01, p.z).then(turn_y(q.3))); k.goat(q.4, q.5); k.at = g }
+    // A byre at the left end of the lower yard.
+    let h = k.put(on_way(1.43).then(shift(0.0, y6 + 0.03, 20.9)))
+    k.hut(Hut { w: 3.0, d: 2.0, tall: 2.0, rise: 1.0, wall_dye: TERRACOTTA, top_dye: 0, roof: THATCH, trim: UMBER, floors: 1, hung: YELLOW, smoke_: 0.0, seed: 38 })
+    k.at = h
+    // The resting place: a stone seat round a big fig tree, and water from a carved spout in the bank.
+    let c = on_hill(0.36, 21.0, y6)
+    k.chautari(c.x, c.y, c.z, 0.95)
+    k.crowned(c.x, c.y + 0.9, c.z, 4.0, 1.9, [SAGE, GREEN, EMERALD, DEEP_GREEN], 77)
+    k.prayer_flags(c.add(v3(0.0, 3.0, 0.0)), on_hill(0.55, 20.6, y6 + 3.4), 0.3)
+    let r5 = edge_of(5, 0.52)
+    let tp = k.put(on_way(0.525).then(shift(0.0, y6, r5 + 0.22)))
+    k.stone_tap(1.7)
+    k.at = tp
+    // Gourds and pumpkins climb over the thatch.
+    let g0 = k.put(on_way(1.09).then(shift(0.0, y2 + 0.05, 12.0)))
+    k.roof_gourds(4.6, 2.7, 2.7, 1.35, 9, 51)
+    k.at = g0
+    let g3 = k.put(on_way(0.79).then(shift(0.3, y6 + 0.05, 20.55)))
+    k.roof_gourds(4.4, 2.6, 2.6, 1.30, 8, 52)
+    k.at = g3
+    let g4 = k.put(on_way(1.43).then(shift(0.0, y6 + 0.03, 20.9)))
+    k.roof_gourds(3.0, 2.0, 2.0, 1.0, 5, 53)
+    k.at = g4
+    // Bamboo at the ends of the terraces.
+    for q in [(1.52f32, 23.0f32, 4.6f32), (0.05, 22.6, 4.8), (1.535, 11.6, 4.0), (0.03, 11.4, 4.2), (1.48, 26.6, 3.4)] { let o = on_hill(q.0, q.1, 0.0); let x = max(o.x, -11.4); let z = max(o.z, -11.4); if x > 11.6 || z > 11.6 { continue }; k.bamboo(x, terrace_high(x, z), z, q.2, 14, d.seed()) }
+    // Kitchen gardens.
+    let g1 = on_hill(0.20, 12.9, 0.0)
+    k.plot(g1.x, g1.z, PI * 0.5 - 0.20, 2, 4, 0, { x, z => terrace_high(x, z) })
+    let g2 = on_hill(1.33, 11.9, 0.0)
+    k.plot(g2.x, g2.z, PI * 0.5 - 1.33, 2, 4, 1, { x, z => terrace_high(x, z) })
+    // Scarecrows in the ripe rice, sheaves stood up to dry.
+    for q in [(3u64, 1.30f32, CRIMSON), (9, 0.93, COBALT), (5, 0.34, ORANGE), (7, 1.20, EMERALD)] { let r = (edge_of(q.0 - 1, q.1) + edge_of(q.0, q.1)) * 0.5; let p = on_hill(q.1, r, rise_of(q.0)); if p.x > 11.4 || p.z > 11.4 { continue }; k.scarecrow(p.x, p.y, p.z, PI * 0.25, q.2) }
+    for q in [(1u64, 0.18f32, 0.44f32), (4, 0.66, 0.90), (5, 0.14, 0.46), (7, 1.16, 1.42), (10, 0.72, 0.92)] { for j in 0..7 {
+        let a = mix(q.1, q.2, (f(j) + 0.5) / 7.0)
+        let r = mix(edge_of(q.0 - 1, a), edge_of(q.0, a), if j % 2 == 0 { 0.36 } else { 0.70 })
+        let p = on_hill(a, r, rise_of(q.0) - 0.02)
+        if p.x > 11.3 || p.z > 11.3 { continue }
+        k.look = THATCH
+        k.dye = 0
+        k.turned(p.x, p.y, p.z, [v2(0.22, 0.0), v2(0.11, 0.42), v2(0.07, 0.50), v2(0.19, 0.78), v2(0.0, 0.70)], 11)
+        k.dye = OCHRE
+        k.turned(p.x, p.y + 0.44, p.z, [v2(0.10, 0.0), v2(0.11, 0.05), v2(0.10, 0.10)], 9)
+        k.tuft(p.add(v3(0.0, 0.62, 0.0)), 0.26, 8, 0.9, [MUSTARD, YELLOW, OCHRE])
+    } }
+    // Two oxen before the plough, and the furrows behind them.
+    let pl = k.put(plough_at())
+    for m in [0.42f32, -0.42] { let o = k.put(shift(0.9, -0.05, m).then(turn_y(PI * 0.5)).then(scale(0.74, 0.74, 0.74))); k.buffalo(if m > 0.0 { CHESTNUT } else { IVORY }, false, 0.15); k.at = o }
+    k.look = WOOD
+    k.dye = 0
+    k.rod(v3(1.45, 0.98, -0.82), v3(1.45, 0.98, 0.82), 0.045, 6)
+    k.tube([v3(1.45, 0.96, 0.0), v3(0.2, 0.62, 0.0), v3(-0.75, 0.12, 0.0), v3(-0.95, -0.05, 0.0)], [0.042, 0.045, 0.055, 0.03], 6)
+    k.tube([v3(-0.80, 0.08, 0.0), v3(-1.05, 0.45, 0.0), v3(-1.25, 0.88, 0.0)], [0.036, 0.030, 0.026], 6)
+    k.at = pl
+    for j in 0..5 { let line: Vec<V3> = []; for q in 0..26 { let a = mix(0.40, 0.60, f(q) / 25.0); let p = on_hill(a, mix(edge_of(7, a), edge_of(8, a), (f(j) + 0.4) / 5.4) + k.dice.sway(0.03), rise_of(8) + 0.012); if p.x < 11.8 { line.push(p) } }; if line.len() > 3 { k.mark(line, 2.2, 7) } }
+    for j in 0..6 { let line: Vec<V3> = []; let line2: Vec<V3> = []; for q in 0..24 { let a = mix(0.52, 0.60, f(q) / 23.0); let r = mix(edge_of(7, a), edge_of(8, a), (f(j) + 0.6) / 6.4) + k.dice.sway(0.02); line.push(on_hill(a, r, rise_of(8) + 0.012)); line2.push(on_hill(a, r + 0.07, rise_of(8) + 0.012)) }; k.mark(line, 3.0, 7); k.mark(line2, 1.5, 7) }
+    // White egrets stalk through the wet fields.
+    for q in [(7u64, 0.70f32, 0.6f32), (7, 0.98, 2.0), (9, 0.86, 1.1), (4, 0.22, 0.5), (8, 0.68, 2.6), (3, 0.84, 0.2)] { let r = mix(edge_of(q.0 - 1, q.1), edge_of(q.0, q.1), 0.62); let p = on_hill(q.1, r, rise_of(q.0) - 0.06); k.egret(p.x, p.y, p.z, q.2, 0.72) }
+    // Washing between two poles, marigold strings on the houses' yards.
+    for q in [(0.23f32, 0.35f32, 11.3f32, y2), (1.13, 1.24, 20.4, y6)] { let a = on_hill(q.0, q.2, q.3); let c = on_hill(q.1, q.2, q.3); k.look = WOOD; k.dye = 0; for p in [a, c] { k.rod(p.add(v3(0.0, -0.1, 0.0)), p.add(v3(0.0, 1.7, 0.0)), 0.03, 5) }; k.washing(a.add(v3(0.0, 1.62, 0.0)), c.add(v3(0.0, 1.62, 0.0)), d.seed()) }
+    // The temple: a stair up from the yards, lions, a bell, lamps, a ring of flowers.
+    let y0 = rise_of(0)
+    k.hill_stair([v2(-7.0, -7.0), v2(-6.2, -6.0), v2(-5.6, -5.4)], 1.1, { _, _ => y0 })
+    let t = k.put(shift(-8.2, y0, -8.2).then(turn_y(PI * 0.25)))
+    for m in [1.0f32, -1.0] { let l = k.put(shift(0.85 * m, 0.0, 2.55).then(scale(0.55, 0.55, 0.55))); k.lion(CARVED, 0, 21 + if m > 0.0 { 1 } else { 0 }); k.at = l }
+    for i in 0..7 { k.candle(-0.45 + 0.15 * f(i), 0.0, 2.75, 0.028, 0.10, 0.10) }
+    let gb = k.put(shift(-2.3, 0.0, 1.3).then(scale(0.62, 0.62, 0.62)))
+    k.great_bell(1.0)
+    k.at = gb
+    k.at = t
+    for i in 0..26 { let p = on_hill(0.785 + d.sway(0.30), d.span(6.4, 7.6), y0); k.posy(p.x, p.y + 0.16, p.z, 0.10, d.pick([ORANGE, YELLOW, SCARLET, WHITE]), YELLOW); k.tuft(p, 0.22, 4, 0.7, [GREEN, SAGE]) }
+    // Marigold bushes and poinsettia along the edges of the yards.
+    for i in 0..18 { let s = if i % 2 == 0 { 2u64 } else { 6 }; let a = d.span(0.12, 1.45); if abs(a - 0.92) < 0.05 { continue }; let p = on_hill(a, edge_of(s, a) - 0.24, rise_of(s)); if p.x > 11.6 || p.z > 11.6 { continue }; k.bush(p.x, p.y, p.z, 0.20, 0.30, [SAGE, GREEN, GREEN, DEEP_GREEN], [ORANGE, SCARLET, YELLOW][i % 3], 12) }
+}
+
+fn terraces_folk() -> Stage needs { std.tasks.Tasks } {
+    let s = Stage.new(530)
+    // Planting out the seedlings, in a line.
+    let rows: [(u64, f32, f32, u32, u32, u32); 8] = [(7, 0.80, 1.2, CRIMSON, EMERALD, YELLOW), (7, 0.86, 1.2, COBALT, ROSE, ORANGE), (7, 0.92, 1.0, EMERALD, YELLOW, SCARLET), (9, 0.72, 1.1, WINE, TEAL, YELLOW), (9, 0.77, 1.2, ORANGE, NAVY, WHITE), (4, 0.36, 0.9, ROSE, EMERALD, YELLOW), (8, 0.68, 0.9, CRIMSON, WHITE, ORANGE), (10, 0.70, 1.6, COBALT, CRIMSON, YELLOW)]
+    for i in 0..8 {
+        let q = rows[i]
+        let w = s.dress(hillwoman(i.to_u32() * 3 + 1, q.3, q.4, q.5))
+        let p = on_hill(q.1, edge_of(q.0 - 1, q.1) + q.2, rise_of(q.0) - 0.05)
+        s.stay(w, p, PI * 0.5 - q.1 + 0.5 * sin(f(i) * 2.0), doing(.Plant), 12, 3)
+    }
+    let y6 = rise_of(6)
+    let man = s.dress(hillman(4, NAVY, CREAM, CRIMSON))
+    s.stay(man, on_hill(0.735, 22.0, y6), 0.7, Doing { act: .Haul }, 12, 3)
+    let ma = s.dress(hillwoman(6, SCARLET, COBALT, YELLOW))
+    s.stay(ma, on_hill(1.10, 22.4, y6), 1.3, Doing { act: .Sweep }, 12, 2)
+    let y2 = rise_of(2)
+    let old = s.dress(hillman(8, UMBER, WHITE, SCARLET))
+    s.stay(old, on_hill(1.02, 13.7, y2), 0.5, Doing { act: .Sit, high: 0.05 }, 12, 3)
+    let porter = s.dress(hillman(11, CRIMSON, OLIVE, CORAL))
+    s.stay(porter, on_hill(0.87, 14.6, rise_of(3)), 0.8, holding(.Stand, .Sack, SAND), 12, 3)
+    let kid = s.dress(child(2, ROSE, CRIMSON))
+    s.stay(kid, on_hill(0.70, 13.5, y2), 0.4, doing(.Wave), 12, 2)
+    let kid2 = s.dress(child(3, YELLOW, NAVY))
+    s.stay(kid2, on_hill(0.85, 13.4, y2), 1.2, doing(.Clap), 12, 2)
+    s.rest(Doing { act: .Doves, high: 6.0, far: 0.7, dye: 4 }, on_hill(0.90, 22.6, y6), 0.0, 24, 2)
+    // On the swing, high over the fields.
+    let low = 3.9 - sqrt((3.9 - 0.5) * (3.9 - 0.5) - 0.95 * 0.95)
+    let sw = s.dress(child(6, SCARLET, YELLOW))
+    s.stay(sw, on_way(PING_A).point(v3(0.0, y2 + low - 0.36, PING_R + 0.93)), PI * 0.5 - PING_A, Doing { act: .Sit, high: 0.38 }, 12, 2)
+    // The ploughman.
+    let pm = s.dress(hatted(hillman(19, CREAM, UMBER, CORAL), .Straw, SAND, UMBER))
+    s.stay(pm, plough_at().point(v3(-1.45, 0.0, 0.05)), PI * 0.5 - PLOUGH_A + PI * 0.5, holding(.Stand, .Cane, UMBER), 12, 3)
+    // On the stair: a porter, a woman with fodder, children home from school.
+    let st: [(u64, f32); 5] = [(5, 0.45), (8, 0.55), (4, 0.5), (3, 0.5), (0, 0.8)]
+    for i in 0..5 {
+        let q = st[i]
+        let a: f32 = 0.930 - 0.012 * f(q.0)
+        let p = on_hill(a, mix(edge_of(q.0, a) + 0.7, edge_of(q.0 + 1, a), q.1), rise_of(q.0 + 1) + 0.06)
+        if i == 0 { let w = s.dress(hillman(25, OCHRE, NAVY, SCARLET)); s.stay(w, p, 0.7, holding(.Stand, .Crate, HONEY), 12, 3) }
+        else if i == 1 { let w = s.dress(hillwoman(26, CRIMSON, EMERALD, WHITE)); s.stay(w, p, 0.8, holding(.Stand, .Basket, GREEN), 12, 3) }
+        else if i == 2 { let w = s.dress(child(12, SKYBLUE, NAVY)); s.stay(w, p, 0.7, holding(.Stand, .Books, SCARLET), 12, 3) }
+        else if i == 3 { let w = s.dress(child(13, SKYBLUE, NAVY)); s.stay(w, p, 0.9, doing(.Wave), 12, 2) }
+        else { let w = s.dress(hillwoman(28, SCARLET, MUSTARD, YELLOW)); s.stay(w, p, -2.2, holding(.Stand, .Tray, ORANGE), 12, 3) }
+    }
+    // The tap, the resting place, the yards.
+    let w1 = s.dress(hillwoman(29, TEAL, ROSE, YELLOW))
+    s.stay(w1, on_hill(0.50, edge_of(5, 0.50) + 1.35, y6), -1.6, doing(.Haul), 12, 3)
+    let r1 = s.dress(hillman(30, WHITE, CREAM, CRIMSON))
+    s.stay(r1, on_hill(0.34, 22.25, y6 + 0.18), 0.9, Doing { act: .Chat, high: 0.3 }, 12, 3)
+    let r2 = s.dress(hillman(31, OLIVE, UMBER, EMERALD))
+    s.stay(r2, on_hill(0.41, 22.2, y6 + 0.18), 1.1, Doing { act: .Flute, high: 0.3 }, 12, 3)
+    let k1 = s.dress(hillwoman(32, ORANGE, NAVY, CRIMSON))
+    s.stay(k1, on_hill(0.55, 13.2, y2), 0.9, Doing { act: .Fan, high: 0.05 }, 12, 3)
+    let k2 = s.dress(hillwoman(33, ROSE, EMERALD, WHITE))
+    s.stay(k2, on_hill(1.22, 12.9, y2), 0.4, Doing { act: .Hammer }, 12, 3)
+    let k3 = s.dress(child(15, ORANGE, COBALT))
+    s.stay(k3, on_hill(1.16, 22.0, y6), 0.3, holding(.Stand, .Kite, SCARLET), 12, 2)
+    let k4 = s.dress(hillman(34, CRIMSON, CREAM, ORANGE))
+    s.stay(k4, on_hill(0.785, 7.2, rise_of(0) + 0.06), -2.35, doing(.Folded), 12, 3)
+    // Reapers in the ripe rice.
+    for q in [(3u64, 0.0f32, 0u32), (5, 0.22, 1), (10, 0.88, 2), (1, 0.30, 3)] { if q.1 < 0.1 { continue }; let w = s.dress(hillwoman(40 + q.2, [CRIMSON, EMERALD, ORANGE, COBALT][q.2.to_u64()], [NAVY, ROSE, TEAL, YELLOW][q.2.to_u64()], [WHITE, YELLOW, SCARLET, ORANGE][q.2.to_u64()])); s.stay(w, on_hill(q.1, mix(edge_of(q.0 - 1, q.1), edge_of(q.0, q.1), 0.55), rise_of(q.0)), 0.6 + f(q.2.to_u64()), doing(.Plant), 12, 3) }
+    s.glide(Doing { act: .Moth, dye: ORANGE }, [on_hill(0.8, 14.8, y2 + 1.4), on_hill(0.7, 15.6, y2 + 1.0), on_hill(0.62, 14.6, y2 + 1.6), on_hill(0.7, 14.0, y2 + 1.2)], 96, 24, 4)
+    let o = EYE.mul(-10.0)
+    s.glide(Doing { act: .Dove }, [o.go(RIGHT, 7.0).go(UP, 12.0), o.go(RIGHT, 11.0).go(UP, 10.6), o.go(RIGHT, 9.4).go(UP, 8.4), o.go(RIGHT, 5.6).go(UP, 10.0)], 88, 10, 8)
+    s
+}

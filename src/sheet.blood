@@ -1,0 +1,140 @@
+/// The whole sheet of paper: which rooms there are and where each one lies.
+/// To add a room, give it a line in `places` and one in `make`.
+namespace city
+
+/// From the middle of one room to the middle of the next, in meters.
+pub const PITCH: f32 = 39.0
+
+/// A room's spot in the grid. `i` counts down and to the right, `j` down and to the left.
+pub struct Place { pub name: str, pub i: f32, pub j: f32 }
+
+/// Listed from back to front, the order they are drawn in. Snow at the top, the Kathmandu valley down the middle and at the foot.
+pub fn places() -> Vec<Place> {
+    [
+        Place { name: "khumbu", i: 0.0, j: 0.0 },
+        Place { name: "phewa", i: 0.0, j: 1.0 },
+        Place { name: "gorge", i: 1.0, j: 0.0 },
+        Place { name: "terraces", i: 0.0, j: 2.0 },
+        Place { name: "swayambhu", i: 1.0, j: 1.0 },
+        Place { name: "chitwan", i: 2.0, j: 0.0 },
+        Place { name: "boudha", i: 1.0, j: 2.0 },
+        Place { name: "durbar", i: 2.0, j: 1.0 },
+        Place { name: "pashupati", i: 2.0, j: 2.0 },
+    ]
+}
+
+/// Where a room's own origin lies on the sheet, in meters right and down.
+pub fn Place.at(p: Place) -> V2 {
+    let o = v3(p.i * PITCH, 0.0, p.j * PITCH)
+    v2(o.dot(RIGHT), -o.dot(UP))
+}
+
+pub fn make(name: str) -> Option<Room> needs { std.tasks.Tasks } {
+    match name {
+        "khumbu" => .Some(khumbu())
+        "phewa" => .Some(phewa())
+        "terraces" => .Some(terraces())
+        "swayambhu" => .Some(swayambhu())
+        "gorge" => .Some(gorge())
+        "chitwan" => .Some(chitwan())
+        "boudha" => .Some(boudha())
+        "durbar" => .Some(durbar())
+        "pashupati" => .Some(pashupati())
+        "icon" => .Some(icon())
+        _ => .None
+    }
+}
+
+/// Builds moving part `i` of a room into `k`, as it is at `t` of its loop, from 0 up to 1. The loop must close: 1 looks like 0.
+pub fn move_part(room: str, mut k: Kit, i: u64, t: f32, stage: Stage) needs { std.tasks.Tasks } {
+    k.at = Xf {}
+    k.look = STONE
+    k.dye = 0
+    match room {
+        "phewa" => phewa_move(mut k, i, t, stage)
+        "chitwan" => chitwan_move(mut k, i, t, stage)
+        _ => {}
+    }
+    // Whatever comes next starts from the middle of the room again.
+    k.at = Xf {}
+    k.look = STONE
+    k.dye = 0
+}
+
+/// The little picture in the browser's tab: a rose window seen straight on.
+fn icon() -> Room {
+    let k = Kit.new(1)
+    let _ = k.put(Xf { x: RIGHT, y: UP, z: EYE.mul(-1.0) })
+    k.rose(0.0, 0.0, 2.1, 8, JEWELS, 0.35)
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks: all_looks(), paints: dyes(), day, hand: Hand {}, tint: Tint {}, left: 3.0, right: 3.0, top: 3.0, bottom: 3.0 }
+}
+
+/// A room after the pen and the brush are done with it, before any of it touches paper.
+pub struct Drawn {
+    pub fr: Frame
+    pub wash: Wash
+    pub lines: Drawing
+    /// Where each kind of line begins: shadow strokes, contours, creases, loose marks, highlights.
+    pub kinds: Vec<u64>
+}
+
+/// Models, lights and draws a room at `ppm` dots to the meter.
+pub fn draw(move room: Room, ppm: f32) -> Drawn needs { std.tasks.Tasks } {
+    let scene = Scene.new(room.kit.tris, room.looks, room.paints, room.day)
+    let fr = room.frame(ppm)
+    let spots = look_once(scene.all, scene.tris, room.looks, fr)
+    let glows = light_all(scene, guest(room.ghosts), fr, spots, 24)
+    let tone = tones(spots, glows, room.looks, room.hand)
+    let lines = Drawing.new()
+    let kinds: Vec<u64> = [0]
+    lines.append(hatch(spots, tone, room.looks, fr, room.hand))
+    kinds.push(lines.strokes.len())
+    let edge = edges(spots, fr)
+    lines.append(outline(edge, spots, tone, room.looks, fr))
+    kinds.push(lines.strokes.len())
+    lines.append(creases(spots, tone, room.looks, fr))
+    kinds.push(lines.strokes.len())
+    lines.append(loose_marks(room.kit, spots, tone, fr))
+    kinds.push(lines.strokes.len())
+    lines.append(heighten(edge, spots, glows, tone, room.looks, fr, 1.0))
+    let wash = lay_wash(spots, glows, room.looks, room.paints, room.day, fr, room.tint, room.hand)
+    Drawn { fr, wash, lines, kinds }
+}
+
+/// All the rooms on one piece of paper, `zoom` dots of the result for every dot of the drawings.
+/// Returns the dots and how many make a row.
+pub fn whole_sheet(ppm: f32, zoom: f32, margin: f32, beat: u64) -> (Vec<V3>, u64) needs { std.tasks.Tasks } {
+    let left: f32 = 1.0e9
+    let top: f32 = 1.0e9
+    let right: f32 = -1.0e9
+    let bottom: f32 = -1.0e9
+    let rooms: Vec<Drawn> = []
+    let corners: Vec<V2> = []
+    for p in places() {
+        let .Some(room) = make(p.name) else { continue }
+        people_in(p.name, mut room, beat, ppm)
+        let at = p.at()
+        left = min(left, at.x - room.left)
+        right = max(right, at.x + room.right)
+        top = min(top, at.y - room.top)
+        bottom = max(bottom, at.y + room.bottom)
+        let d = draw(room, ppm)
+        corners.push(v2(at.x * ppm - d.fr.cx, at.y * ppm - d.fr.cy))
+        rooms.push(d)
+    }
+    let ox = (left - margin) * ppm
+    let oy = (top - margin) * ppm
+    let w = ((right - left + margin * 2.0) * ppm * zoom).to_u64()
+    let h = ((bottom - top + margin * 2.0) * ppm * zoom).to_u64()
+    let px = Vec.filled<V3>(w * h, V3 {})
+    std.tasks.par_for_chunks_mut(mut px, w * 4, { b, mut run =>
+        for i in 0..run.len() { run[i] = paper((f(i % w) + 0.5) / zoom + ox, (f(b * 4 + i / w) + 0.5) / zoom + oy) }
+    })
+    for i in 0..rooms.len() {
+        let c = v2(corners[i].x - ox, corners[i].y - oy)
+        rooms[i].wash.over(mut px, w, zoom, c, v2(ox, oy))
+        ink_over(mut px, w, zoom, c, rooms[i].lines)
+    }
+    (px, w)
+}

@@ -1,0 +1,352 @@
+/// The Terai at Chitwan: a slow green river through elephant grass and tall sal forest, where rhinoceroses come to bathe.
+namespace city
+
+fn rapti() -> Vec<V2> { [v2(12.6, -2.6), v2(8.4, -1.6), v2(4.4, 0.4), v2(1.2, 3.0), v2(-1.2, 6.0), v2(-2.2, 9.0), v2(-2.4, 12.6)] }
+const BANK: f32 = 0.55
+fn chitwan_high(x: f32, z: f32) -> f32 {
+    let d = off_path(rapti(), x, z) + 0.45 * noise2(x * 0.45, z * 0.45, 21)
+    let edge = step(0.0, 1.0, min(12.0 - x, 12.0 - z))
+    let g = BANK + 0.10 * noise2(x * 0.5, z * 0.5, 22)
+    // Beyond the water a wide sandy beach on the near side, a low cut bank on the other.
+    let near_side = x + z > 5.0
+    let shore = if near_side { sat((d - 1.7) / 3.6) } else { sat(step(2.2, 3.1, d) + step(2.0, 2.5, d) * 0.46) }
+    mix(-0.40, mix(0.05, g, edge), shore)
+}
+
+/// A watchtower on stilts with a thatched roof and a ladder.
+pub fn Kit.machan(mut k: Kit, tall: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = WOOD
+    k.dye = 0
+    for m in [1.0f32, -1.0] { for n in [1.0f32, -1.0] { k.tube([v3(1.15 * m, -0.2, 1.15 * n), v3(0.95 * m, tall, 0.95 * n), v3(0.95 * m, tall + 1.9, 0.95 * n)], [0.085, 0.075, 0.06], 7) } }
+    for q in 0..2 {
+        let b = k.put(turn_y(f(q) * PI * 0.5))
+        for z in [1.08f32, -1.08] { k.rod(v3(-1.10, 0.5, z), v3(1.0, tall * 0.92, z * 0.92), 0.040, 5); k.rod(v3(1.10, 0.5, z), v3(-1.0, tall * 0.92, z * 0.92), 0.040, 5) }
+        for y in [0.45f32, 0.82] { k.rod(v3(-1.12, tall + y, 1.14), v3(1.12, tall + y, 1.14), 0.035, 5); k.rod(v3(-1.12, tall + y, -1.14), v3(1.12, tall + y, -1.14), 0.035, 5) }
+        k.at = b
+    }
+    k.look = DECK
+    k.box(-1.25, tall - 0.08, -1.25, 1.25, tall + 0.04, 1.25)
+    k.look = WOOD
+    for x in [-0.28f32, 0.28] { k.rod(v3(x, -0.1, 2.15), v3(x, tall + 0.5, 1.22), 0.04, 6) }
+    for i in 0..10 { let t = (f(i) + 0.5) / 10.0; k.rod(v3(-0.30, mix(0.0, tall, t), mix(2.12, 1.28, t)), v3(0.30, mix(0.0, tall, t), mix(2.12, 1.28, t)), 0.028, 5) }
+    let b = k.put(shift(0.0, tall + 1.85, 0.0))
+    for s in 0..4 {
+        let e = Eaves { y: 0.0, out_: 1.75, in_: 0.10, rise: 1.25 }
+        k.skin(16, 6, { _, _ => (THATCH, 0) }, { u, v => v2(v * 2.0, u * 3.4) }, { u, v => e.at(s, u, v).add(v3(0.0, 0.05 + 0.06 * noise2(u * 16.0, v * 3.0, 9), 0.0)) })
+        k.look = THATCH
+        k.sheet(16, 1, { u, v => e.at(s, u, 0.0).add(v3(0.0, 0.05 - 0.24 * (1.0 - v), 0.0)) })
+    }
+    k.at = b
+    k.look = look
+    k.dye = dye
+}
+
+pub fn chitwan() -> Room needs { std.tasks.Tasks } {
+    let k = Kit.new(77)
+    k.island(YELLOW, 43, [v3(0.0, -4.3, -0.4), v3(1.0, 0.6, 4.6)])
+    k.look = WATER
+    k.ground(-12.0, -12.0, 12.0, 12.0, 0.0)
+    k.massif(-12.0, -12.0, 12.0, 12.0, 0.20, -0.30, { x, z => chitwan_high(x, z) }, { p, n =>
+        let d = off_path(rapti(), p.x, p.z) + 0.45 * noise2(p.x * 0.45, p.z * 0.45, 21)
+        if d < 4.9 && p.x + p.z > 5.0 || d < 2.75 { return (EARTH, SAND) }
+        (GRASS, if noise2(p.x * 0.4, p.z * 0.4, 18) > 0.10 { OLIVE } else { 0 })
+    })
+    k.spill(-4.0, -0.7, 12.0, 3.8)
+    let east = k.put(turn_y(PI * 0.5))
+    k.spill(0.8, 4.3, 12.0, 3.8)
+    k.at = east
+    k.ripples(7.8, 0.0, -1.4, 3.0, 1.2, 28)
+    k.ripples(-1.4, 0.0, 7.6, 1.2, 3.2, 28)
+
+    // The rhinoceros and her calf, knee deep at the near bank.
+    let r = k.put(shift(4.9, -0.16, 3.5).then(turn_y(-0.95)).then(scale(1.12, 1.12, 1.12)))
+    k.rhino(0.35)
+    k.at = r
+    let c = k.put(shift(7.4, 0.02, 3.9).then(turn_y(-1.25)).then(scale(0.62, 0.62, 0.62)))
+    k.rhino(0.0)
+    k.at = c
+    for q in [(4.9f32, 3.5f32, 2.0f32)] { for i in 0..3 { let w = q.2 * (0.8 + 0.28 * f(i)); k.faint_mark([v3(q.0 + cos(f(j) / 12.0 * PI + 2.2) * w, 0.015, q.1 + sin(f(j) / 12.0 * PI + 2.2) * w * 0.8) for j in 0..13], 2.0, if i % 2 == 0 { 1 } else { 9 }, 0.85) } }
+    // An egret on her back, others fishing.
+    k.egret(5.25, 1.72, 3.30, 0.9, 0.62)
+    for q in [(2.9f32, 5.9f32, 0.4f32, 0.95f32), (1.7, 7.0, 2.2, 0.85), (8.6, 1.0, -0.8, 0.9), (0.9, 8.6, 0.9, 0.8)] { k.egret(q.0, max(chitwan_high(q.0, q.1), -0.05), q.1, q.2, q.3) }
+    // Gharials on the sand.
+    let g = k.put(shift(1.7, chitwan_high(1.7, 9.0) + 0.0, 9.0).then(turn_y(-0.75)))
+    k.gharial(3.7)
+    k.at = g
+    let g2 = k.put(shift(4.0, chitwan_high(4.0, 7.0) + 0.0, 7.0).then(turn_y(-1.10)))
+    k.gharial(3.0)
+    k.at = g2
+
+    // Elephant grass on both banks, and the forest behind.
+    k.tall_grass(9.2, 8.6, 2.5, 2.6, 120, 1.65, { x, z => chitwan_high(min(x, 11.7), min(z, 11.7)) })
+    k.tall_grass(4.0, -4.0, 2.3, 1.2, 70, 1.7, { x, z => chitwan_high(x, z) })
+    k.tall_grass(9.2, -5.7, 1.9, 0.9, 50, 1.7, { x, z => chitwan_high(x, z) })
+    k.tall_grass(-3.6, 1.4, 1.2, 1.3, 40, 1.6, { x, z => chitwan_high(x, z) })
+    let d = dice(39)
+    let greens: Vec<[u32; 4]> = [[SAGE, GREEN, EMERALD, DEEP_GREEN], [GREEN, OLIVE, SAGE, GREEN], [LEMON, GREEN, OLIVE, GREEN]]
+    let put_: Vec<V3> = []
+    for i in 0..900 {
+        if put_.len() > 40 { break }
+        let x = d.span(-11.4, 11.4)
+        let z = d.span(-11.4, 11.4)
+        let b = min(x, z)
+        if b > -6.6 || off_path(rapti(), x, z) < 3.4 || (x < -4.0 && z > -2.6) || (x > 5.2 && z > -9.6) { continue }
+        let p = v3(x, chitwan_high(x, z), z)
+        let clear = true
+        for q in put_ { if q.sub(p).len() < 1.45 { clear = false } }
+        if !clear { continue }
+        put_.push(p)
+        k.sal(x, p.y, z, d.span(7.0, 9.6) * mix(1.0, 0.82, step(-4.0, 6.0, max(x, z))), d.span(1.5, 2.1), greens[i % 3], d.seed())
+    }
+    for i in 0..60 { let x = d.span(-11.5, 6.0); let z = d.span(-11.5, 2.0); if min(x, z) > -5.6 || (x < -4.0 && z > 0.2) { continue }; k.tuft(v3(x, chitwan_high(x, z), z), 0.9, 9, 0.9, [GREEN, DEEP_GREEN, OLIVE]) }
+    // One silk-cotton tree in flower, before it has any leaves.
+    k.crowned(-1.2, chitwan_high(-1.2, -3.6), -3.6, 6.4, 2.1, [CORAL, SCARLET, ORANGE, SCARLET], 90)
+
+    // The village: long mud houses with painted walls.
+    for h in [(-8.7f32, 3.4f32, 5.2f32, SAND, 71u32), (-9.2, 7.3, 4.0, CLAY, 72), (-8.9, -0.5, 4.4, OCHRE, 73)] {
+        let b = k.put(shift(h.0, chitwan_high(h.0, h.1) - 0.02, h.1).then(turn_y(PI * 0.5 * 0.0)))
+        k.hut(Hut { w: h.2 * 0.92, d: 2.5, tall: 2.45, rise: 1.0, over: 0.34, wall_dye: h.3, top_dye: 0, roof: THATCH, trim: UMBER, floors: 1, porch: false, hung: if h.4 == 72 { SCARLET } else { YELLOW }, smoke_: if h.4 == 71 { 1.8 } else { 0.0 }, seed: h.4 })
+        k.tharu_paint(h.2 * 0.46, 1.25)
+        k.at = b
+    }
+    let m = k.put(shift(8.7, chitwan_high(8.7, -8.4), -8.4))
+    k.machan(3.7)
+    k.at = m
+    k.hayrick(-6.0, BANK, 6.3, 0.9, 2.2)
+    for q in [(-5.6f32, 4.3f32, 2.6f32), (-11.2, 5.4, 2.8), (-6.5, 8.6, 2.3)] { k.banana(q.0, chitwan_high(q.0, q.1), q.1, q.2) }
+    let bf = k.put(shift(-5.0, chitwan_high(-5.0, 8.3), 8.3).then(turn_y(2.2)))
+    k.buffalo(RAVEN, false, 0.9)
+    k.at = bf
+    k.meadow(-11.6, 5.0, -4.0, 11.6, 240, [YELLOW, WHITE], { x, z => chitwan_high(x, z) })
+    k.meadow(1.0, 5.0, 11.6, 11.6, 620, [YELLOW, WHITE, WISTERIA, CORAL], { x, z => let h = chitwan_high(x, z); if h > 0.4 { h } else { -1.0 } })
+    k.lilies(10.0, 0.0, -2.9, 1.2, 0.7, 12, [PINK, WHITE])
+    k.reeds(3.0, 0.0, -1.3, 0.5, 30, 1.1, YELLOW)
+    k.reeds(-3.6, 0.0, 4.7, 0.5, 30, 1.1, YELLOW)
+    k.ripples(-0.6, 0.0, 6.0, 1.2, 1.0, 6)
+
+    k.chitwan_life()
+
+    let looks = all_looks()
+    looks[WATER.to_u64()] = Look { wash: v3(0.40, 0.68, 0.52), ..looks[WATER.to_u64()] }
+    repaint(mut looks, HIDE, v3(0.62, 0.58, 0.60))
+    let tint = Tint { shade: v3(0.40, 0.30, 0.18), deep: v3(0.54, 0.44, 0.28) }
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks, paints: dyes(), day, hand: Hand { cross: 9 }, tint, left: 18.6, right: 18.6, top: 18.5, bottom: 13.0 }
+}
+
+/// What Tharu women paint on their walls: elephants, peacocks, plants, in white and red, on the wall at local z = `z`.
+fn Kit.tharu_paint(mut k: Kit, half: f32, z: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    for i in 0..umax((half * 2.0 / 1.15).to_u64(), 2) {
+        let n = umax((half * 2.0 / 1.15).to_u64(), 2)
+        // Between the windows, where there is room.
+        let x = f(i) / f(n) * half * 2.0 - half
+        if i == 0 { continue }
+        k.dye = WHITE
+        if i % 2 == 0 {
+            k.prism(oval(x, 0.98, 0.20, 0.13), z, z + 0.015)
+            k.prism(oval(x + 0.20, 1.05, 0.10, 0.10), z, z + 0.018)
+            for l in [-0.12f32, -0.04, 0.06, 0.14] { k.box(x + l - 0.022, 0.74, z, x + l + 0.022, 0.92, z + 0.015) }
+            k.mark([v3(x + 0.28, 1.04, z + 0.03), v3(x + 0.32, 0.92, z + 0.03), v3(x + 0.30, 0.80, z + 0.03)], 3.4, 1)
+        } else {
+            k.dye = SCARLET
+            k.prism(oval(x, 0.92, 0.09, 0.13), z, z + 0.015)
+            for q in 0..5 { let a = 0.5 + f(q) * 0.42; k.dye = if q % 2 == 0 { WHITE } else { COBALT }; k.prism(oval(x + cos(a) * 0.20, 1.02 + sin(a) * 0.20, 0.045, 0.045), z, z + 0.016) }
+        }
+    }
+    k.dye = SCARLET
+    k.box(-half, 0.42, z, half, 0.48, z + 0.012)
+    k.look = look
+    k.dye = dye
+}
+fn oval(x: f32, y: f32, rx: f32, ry: f32) -> Vec<V2> { [v2(x + cos(f(i) / 14.0 * TAU) * rx, y + sin(f(i) / 14.0 * TAU) * ry) for i in 0..14] }
+
+const TUSKER: Xf = Xf { x: V3 { x: 0.85, y: 0.0, z: 0.527 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: -0.527, y: 0.0, z: 0.85 }, o: V3 { x: 10.1, y: 0.42, z: 3.6 } }
+
+/// Everything that moves in the grass, and the village at the edge of it.
+fn Kit.chitwan_life(mut k: Kit) needs { std.tasks.Tasks } {
+    let d = dice(733)
+    let t = k.put(TUSKER)
+    k.tusker(CRIMSON, true)
+    k.at = t
+    // The tiger, striped among stripes.
+    let g = k.put(shift(3.2, chitwan_high(3.2, -2.8), -2.75).then(turn_y(-0.75)))
+    k.tiger()
+    k.at = g
+    for i in 0..26 { let x = 3.3 + d.sway(2.2); let z = -2.9 + d.sway(0.9) + 0.55 * d.sway(1.0); if z > -3.3 && abs(x - 3.5) < 1.6 { continue }; k.tuft(v3(x, chitwan_high(x, z), z), d.span(0.7, 1.25), 7, 0.5, [OCHRE, MUSTARD, OLIVE, SAGE]) }
+    // Spotted deer come down to drink.
+    for q in [(-1.9f32, -0.6f32, 0.6f32, true, false), (-3.0, -0.2, 1.1, false, true), (-0.7, -1.5, 0.3, false, false), (0.4, -1.0, 0.9, true, false), (-2.4, -2.0, -0.4, false, false), (0.6, -3.4, 1.5, true, false)] { let b = k.put(shift(q.0, chitwan_high(q.0, q.1), q.1).then(turn_y(q.2))); k.deer(q.3, q.4); k.at = b }
+    // Peacocks, langurs, kingfishers and parrots.
+    k.peacock(-4.6, chitwan_high(-4.6, 0.6), 0.6, 0.85, 0.95, true)
+    k.peacock(-5.6, chitwan_high(-5.6, 1.4), 1.2, 1.5, 0.95, false)
+    k.peacock(11.0, chitwan_high(11.0, -7.0), -6.6, 0.4, 0.95, false)
+    for q in [(-3.4f32, 2.7f32, 0.8f32), (-4.1, 2.2, 1.9), (7.0, -3.9, 0.7), (10.9, -5.2, 0.2)] { let m = k.put(shift(q.0, chitwan_high(q.0, q.1), q.1).then(turn_y(q.2)).then(scale(1.3, 1.3, 1.3))); k.monkey(SILVER); k.at = m }
+    for q in [(0.3f32, 2.0f32, 1.1f32, COBALT, SKYBLUE, ORANGE), (6.0, -2.2, 0.5, COBALT, SKYBLUE, ORANGE), (2.1, 5.2, -0.6, EMERALD, LEMON, SCARLET)] {
+        let y = chitwan_high(q.0, q.1)
+        k.look = WOOD
+        k.dye = 0
+        k.tube([v3(q.0, y - 0.3, q.1), v3(q.0 + 0.05, y + 0.7, q.1), v3(q.0 - 0.04, y + 1.5, q.1 + 0.03)], [0.055, 0.045, 0.035], 6)
+        k.bright_bird(q.0 - 0.04, y + 1.5, q.1 + 0.03, q.2, 0.52, q.3, q.4, q.5, 0.16)
+    }
+    for q in [(-3.0f32, 1.6f32, 1.6f32), (6.4, -4.0, 1.9), (11.0, 10.9, 1.4), (1.9, 11.4, 1.2)] { k.termite_hill(q.0, chitwan_high(q.0, q.1), q.1, q.2, d.seed()) }
+    // The forest floor: ferns, fallen trunks, mushrooms, flowers.
+    for i in 0..170 {
+        let x = d.span(-11.6, 8.0)
+        let z = d.span(-11.6, 3.0)
+        if off_path(rapti(), x, z) < 3.2 || (x < -4.4 && z > -2.4) || (x > 4.6 && z > -8.8) { continue }
+        let y = chitwan_high(x, z)
+        if i % 3 == 0 { k.wild_fern(v3(x, y, z), d.span(0.45, 0.85), 9) } else if i % 3 == 1 { k.bush(x, y, z, d.span(0.24, 0.42), d.span(0.4, 0.7), [SAGE, GREEN, EMERALD, DEEP_GREEN], [WISTERIA, YELLOW, CORAL, WHITE][i % 4], 14) } else { k.tuft(v3(x, y, z), 0.8, 8, 0.8, [GREEN, OLIVE, SAGE]) }
+    }
+    for q in [(-5.8f32, -4.2f32, 0.5f32, 2.6f32), (1.6, -5.2, 1.1, 2.2), (-2.2, -6.2, 0.2, 2.4)] {
+        let y = chitwan_high(q.0, q.1) + 0.20
+        let e = v3(sin(q.2), 0.0, cos(q.2)).mul(q.3 * 0.5)
+        k.look = BARK
+        k.dye = 0
+        k.tube([v3(q.0, y, q.1).sub(e), v3(q.0, y + 0.05, q.1), v3(q.0, y, q.1).add(e)], [0.27, 0.24, 0.20], 10)
+        for i in 0..5 { k.look = PAINTED; k.dye = [CORAL, CREAM][i % 2]; let p = v3(q.0, y + 0.2, q.1).add(e.mul(d.sway(0.8))); k.turned(p.x, p.y, p.z, [v2(0.02, 0.0), v2(0.02, 0.10), v2(0.09, 0.10), v2(0.0, 0.17)], 8) }
+        k.wild_fern(v3(q.0 + 0.4, y - 0.2, q.1 + 0.4), 0.7, 9)
+    }
+    // Creepers down the big trunks at the edge, and low growth on the cut bank.
+    for i in 0..70 { let a = f(i) / 69.0; let x = mix(-4.6, 11.4, a); let z = mix(9.0, -4.9, sqrt(a)) + d.sway(0.9); if off_path(rapti(), x, z) < 2.6 || off_path(rapti(), x, z) > 4.4 || x + z > 4.6 { continue }; k.wild_fern(v3(x, chitwan_high(x, z), z), d.span(0.30, 0.55), 7) }
+
+    // A small elephant that is learning the work, bananas for it; a log to sit on.
+    let e = k.put(shift(4.9, chitwan_high(4.9, 9.9), 9.7).then(turn_y(-0.5)).then(scale(0.52, 0.52, 0.52)))
+    k.tusker(MUSTARD, false)
+    k.at = e
+    k.doko(3.5, chitwan_high(3.5, 10.9), 10.9, 0.8, YELLOW)
+    k.look = BARK
+    k.dye = 0
+    k.tube([v3(6.2, chitwan_high(6.2, 11.2) + 0.20, 11.4), v3(8.0, chitwan_high(8.0, 11.2) + 0.20, 11.3)], [0.22, 0.18], 10)
+    for q in [(7.0f32, 9.9f32, 0.9f32), (10.9, 7.0, 1.3)] { k.peacock(q.0, chitwan_high(q.0, q.1), q.1, q.2, 0.85, q.0 < 8.0) }
+    // Gourds over the thatch of the village.
+    for h in [(-8.7f32, 3.4f32, 4.78f32, 54u32), (-9.2, 7.3, 3.68, 55), (-8.9, -0.5, 4.05, 56)] { let b = k.put(shift(h.0, chitwan_high(h.0, h.1) - 0.02, h.1)); k.roof_gourds(h.2, 2.5, 2.45, 1.0, 7, h.3); k.at = b }
+
+    // The jeep of the park, and visitors' things.
+    let j = k.put(shift(6.3, chitwan_high(6.3, -6.2), -6.2).then(turn_y(0.95)))
+    k.jeep(DEEP_GREEN)
+    k.at = j
+    k.signpost(7.4, chitwan_high(7.4, -5.0), -4.9, 0.7, 2, [YELLOW, EMERALD])
+    // The village yard: jars for grain, a loom, nets, pots, firewood, hens and goats.
+    for q in [(-5.75f32, 2.4f32, 1.0f32, CLAY), (-5.55, 3.2, 0.78, SAND), (-6.9, 6.1, 0.85, CLAY), (-6.6, -0.2, 0.95, SAND)] { k.grain_jar(q.0, chitwan_high(q.0, q.1), q.1, q.2, q.3) }
+    let lo = k.put(shift(-7.9, chitwan_high(-7.9, 5.5), 5.45).then(turn_y(0.5)).then(scale(0.86, 0.86, 0.86)))
+    k.loom()
+    k.at = lo
+    let nr = k.put(shift(-4.7, chitwan_high(-4.7, 5.9), 5.9).then(turn_y(1.2)))
+    k.net_rack(2.0, 1.4, 14)
+    k.at = nr
+    k.vessels(-10.4, chitwan_high(-10.4, 5.4), 5.4, 5, false, 15)
+    k.vessels(-6.3, chitwan_high(-6.3, 1.4), 1.6, 4, true, 16)
+    k.wood_stack(-6.9, chitwan_high(-6.9, 7.9) - 0.02, 7.7, PI * 0.5, 1.3, 1.0, 17)
+    k.drying_mat(-9.9, chitwan_high(-9.9, 9.4) + 0.02, 9.4, 0.1, 0.9, 0.55, [SCARLET, CRIMSON], 0.05, 18)
+    k.drying_mat(-7.2, chitwan_high(-7.2, 1.9) + 0.02, 1.75, 0.0, 0.9, 0.42, [MUSTARD, OCHRE], 0.0, 19)
+    k.washing(v3(-11.0, chitwan_high(-11.0, 9.3) + 1.8, 9.3), v3(-11.2, chitwan_high(-11.2, 11.5) + 1.8, 11.5), 20)
+    k.look = WOOD
+    k.dye = 0
+    for q in [(-11.0f32, 9.3f32), (-11.2, 11.5)] { let y = chitwan_high(q.0, q.1); k.rod(v3(q.0, y - 0.1, q.1), v3(q.0, y + 1.86, q.1), 0.03, 5) }
+    for q in [(-6.4f32, 6.9f32, 0.7f32, RUST, 0u32), (-5.8, 7.4, 1.9, AMBER, DEEP_GREEN), (-10.7, 9.0, 0.6, IVORY, 0), (-6.8, 2.6, 1.3, RUST, 0), (-5.9, 0.4, 0.8, AMBER, 0)] { k.hen(q.0, chitwan_high(q.0, q.1), q.1, q.2, q.3, q.4) }
+    for q in [(-10.2f32, 11.4f32, 1.0f32, WHITE, true), (-4.5, 7.3, 0.4, CHESTNUT, false), (-10.9, 1.3, 1.4, RAVEN, false)] { let b = k.put(shift(q.0, chitwan_high(q.0, q.1), q.1).then(turn_y(q.2))); k.goat(q.3, q.4); k.at = b }
+    k.plot(-4.9, 3.5, PI * 0.5, 2, 4, 1, { x, z => chitwan_high(x, z) })
+    // The landing with its dugouts.
+    let pr = k.put(shift(-5.1, 0.36, 10.2).then(turn_y(PI * 0.5)))
+    k.pier(1.9, 0.95, 0.9)
+    k.at = pr
+    for q in [(-3.2f32, 9.0f32, 0.12f32, OCHRE), (-3.5, 11.4, 1.2, UMBER)] { let b = k.put(shift(q.0, 0.0, q.1).then(turn_y(q.2))); k.doonga(3.4, 0.82, UMBER, q.3); k.at = b }
+    k.paddle(v3(-4.9, 0.42, 9.8), v3(-3.9, 0.46, 9.95), OCHRE)
+    // Flowers and driftwood on the sand; footprints of the tiger.
+    for i in 0..40 { let x = d.span(1.0, 11.4); let z = d.span(3.0, 11.4); if off_path(rapti(), x, z) < 3.6 || x + z < 9.0 || (x > 8.6 && z < 6.0) { continue }; let y = chitwan_high(x, z); if i % 2 == 0 { k.tuft(v3(x, y, z), 0.45, 7, 0.7, [OLIVE, SAGE, MUSTARD]) } else { k.look = ROCK; k.dye = 0; k.stone(x, y - 0.05, z, d.span(0.07, 0.20), d.seed()) } }
+    k.look = BARK
+    k.dye = GRAPHITE
+    k.tube([v3(5.6, chitwan_high(5.6, 5.6) + 0.10, 5.6), v3(6.3, chitwan_high(6.3, 6.1) + 0.16, 6.1), v3(7.1, chitwan_high(7.1, 6.3) + 0.12, 6.3)], [0.10, 0.13, 0.06], 7)
+    k.tube([v3(6.3, chitwan_high(6.3, 6.1) + 0.16, 6.1), v3(6.5, chitwan_high(6.5, 5.7) + 0.55, 5.8)], [0.06, 0.02], 6)
+    for i in 0..13 { let a = f(i) / 12.0; let x = mix(3.0, 8.2, a) + 0.12 * f(i % 2); let z = mix(10.8, 7.4, a) - 0.12 * f(i % 2); k.mark([v3(x - 0.05, chitwan_high(x, z) + 0.02, z + 0.03), v3(x + 0.05, chitwan_high(x, z) + 0.02, z - 0.03)], 3.6, 7) }
+    k.reeds(11.0, 0.0, -0.6, 0.4, 24, 1.1, YELLOW)
+    k.reeds(1.4, 0.0, 1.0, 0.4, 24, 1.0, YELLOW)
+    k.lilies(-0.3, 0.0, 4.0, 0.5, 0.6, 8, [PINK, WHITE])
+    k.lilies(3.6, 0.0, 2.6, 0.6, 0.5, 7, [WHITE, ROSE])
+    k.lilies(-3.0, 0.0, 9.9, 0.4, 0.7, 7, [PINK, WHITE])
+}
+
+const DUGOUT: Xf = Xf { x: V3 { x: 0.7071, y: 0.0, z: 0.7071 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: -0.7071, y: 0.0, z: 0.7071 }, o: V3 { x: -1.0, y: 0.0, z: 6.0 } }
+/// A dugout canoe going down the river with two visitors and a boatman standing behind.
+fn chitwan_move(mut k: Kit, i: u64, t: f32, stage: Stage) {
+    if i != 0 { return }
+    let c = cos(t * TAU)
+    let back = k.put(DUGOUT.then(shift(0.0, 0.015 * c, 0.06 * sin(t * TAU))).then(turn_z(0.025 * c)).then(turn_y(PI)))
+    let long: f32 = 4.9
+    let wide: f32 = 0.86
+    k.look = HULL
+    k.dye = 0
+    for s in [1.0f32, -1.0] {
+        k.skin(36, 9, { _, _ => (HULL, UMBER) }, { u, v => v2(u * long, v * 0.6) }, { u, v => boat_at(u, v, s, long, wide).per(v3(1.0, 0.78, 1.0)) })
+        k.skin(36, 6, { _, _ => (DECK, 0) }, { u, v => v2(u * long, v * 0.5) }, { u, v => boat_at(mix(0.015, 0.975, u), mix(0.36, 1.0, v), s, long, wide).per(v3(1.0, 0.78, 1.0)).add(v3(-s * 0.045, 0.0, 0.0)) })
+        k.look = HULL
+        k.tube([boat_at(f(q) / 30.0, 1.0, s, long, wide).per(v3(1.0, 0.78, 1.0)) for q in 0..31], [0.035], 6)
+    }
+    k.look = DECK
+    k.sheet(26, 3, { u, v => let p = boat_at(mix(0.02, 0.96, u), 0.46, 1.0, long, wide); v3(p.x * (1.0 - 2.0 * v), 0.03, p.z) })
+    k.somebody(stage, 0, Doing { act: .Stand, hold: .Pole, dye: UMBER }, t, shift(0.0, 0.05, long * 0.33).then(turn_y(PI)))
+    k.somebody(stage, 1, Doing { act: .Sit, high: 0.12 }, t, shift(0.0, 0.05, long * 0.06).then(turn_y(PI)))
+    k.somebody(stage, 2, Doing { act: .Sit, high: 0.12 }, t, shift(0.0, 0.05, -long * 0.16).then(turn_y(PI + 0.4)))
+    k.at = back
+}
+
+fn chitwan_folk() -> Stage needs { std.tasks.Tasks } {
+    let s = Stage.new(860)
+    let _ = s.dress(hillman(3, OCHRE, WHITE, WHITE))
+    let _ = s.dress(hatted(trekker(1, OLIVE, SAND, SAND), .Straw, SAND, UMBER))
+    let _ = s.dress(hatted(trekker(3, CORAL, SAND, SAND), .Straw, SAND, CRIMSON))
+    s.part(0, DUGOUT.o, 16, 3, 180.0)
+    let one = s.dress(hillwoman(4, WHITE, CRIMSON, SCARLET))
+    s.stay(one, v3(-6.6, chitwan_high(-6.6, 5.3), 5.3), 0.9, holding(.Stand, .Basket, OCHRE), 12, 3)
+    let two = s.dress(hillwoman(7, CRIMSON, NAVY, YELLOW))
+    s.stay(two, v3(-9.4, chitwan_high(-9.4, 5.45), 5.5), 0.3, Doing { act: .Sweep }, 12, 2)
+    let man = s.dress(hillman(9, TEAL, CREAM, WHITE))
+    s.stay(man, v3(-7.6, chitwan_high(-7.6, 9.5), 9.5), 1.0, Doing { act: .Sit, high: 0.05 }, 12, 3)
+    let kid = s.dress(child(3, ORANGE, NAVY))
+    s.stay(kid, v3(-8.6, chitwan_high(-8.6, 9.9), 9.9), 1.4, doing(.Clap), 12, 2)
+    // The elephant's driver and the visitors on the seat.
+    let mah = s.dress(hillman(15, OLIVE, UMBER, CRIMSON))
+    s.stay(mah, TUSKER.point(v3(0.0, 2.02, 0.72)), -0.555, Doing { act: .Sit, high: 0.30 }, 12, 3)
+    let v1 = s.dress(hatted(trekker(4, SKYBLUE, SAND, SAND), .Straw, SAND, NAVY))
+    s.stay(v1, TUSKER.point(v3(0.30, 2.60, -0.10)), -0.555 + 0.5, Doing { act: .Sit, high: 0.24 }, 12, 3)
+    let v2_ = s.dress(hatted(trekker(6, CORAL, NAVY, SAND), .Straw, SAND, CRIMSON))
+    s.stay(v2_, TUSKER.point(v3(-0.30, 2.60, -0.62)), -0.555 - 0.3, Doing { act: .Cheer, high: 0.24 }, 12, 2)
+    let ke = s.dress(hillman(31, WHITE, UMBER, SCARLET))
+    s.stay(ke, v3(3.9, chitwan_high(3.9, 10.5), 10.6), 2.2, doing(.Feed), 12, 3)
+    let t1 = s.dress(hatted(trekker(11, SKYBLUE, SAND, CRIMSON), .Straw, SAND, UMBER))
+    s.stay(t1, v3(6.6, chitwan_high(6.6, 11.3), 11.5), 0.3, Doing { act: .Write, high: 0.40 }, 12, 3)
+    let t2 = s.dress(hatted(trekker(12, ROSE, OLIVE, YELLOW), .Straw, SAND, NAVY))
+    s.stay(t2, v3(7.5, chitwan_high(7.5, 11.3), 11.45), -0.4, Doing { act: .Read, high: 0.40 }, 12, 3)
+    // The stick dance: five in a ring, a drummer to one side.
+    for i in 0..5 { let a = f(i) / 5.0 * TAU + 0.3; let x = -7.9 + cos(a) * 1.05; let z = 10.7 + sin(a) * 0.95; let w = if i % 2 == 0 { s.dress(hillwoman(50 + i.to_u32(), [CRIMSON, WHITE, EMERALD, WHITE, ORANGE][i], [NAVY, SCARLET, CRIMSON, RAVEN, COBALT][i], [YELLOW, SCARLET, WHITE, ORANGE, YELLOW][i])) } else { s.dress(hillman(50 + i.to_u32(), WHITE, WHITE, SCARLET)) }; s.stay(w, v3(x, chitwan_high(x, z), z), PI * 0.5 - a + PI, holding(if i % 2 == 0 { .Cheer } else { .Leap }, .Cane, UMBER), 12, 2) }
+    let dm = s.dress(hillman(17, WHITE, WHITE, CRIMSON))
+    s.stay(dm, v3(-6.0, chitwan_high(-6.0, 10.2), 10.2), -0.9, doing(.Drum), 12, 2)
+    // Work: at the loom, at the pots, painting the wall, at the landing.
+    let lw = s.dress(hillwoman(18, WHITE, COBALT, CRIMSON))
+    s.stay(lw, v3(-7.65, chitwan_high(-7.65, 5.9), 5.95), 0.5 + PI, Doing { act: .Knead, high: 0.28 }, 12, 3)
+    let pw = s.dress(hillwoman(19, ORANGE, WHITE, SCARLET))
+    s.stay(pw, v3(-9.9, chitwan_high(-9.9, 5.1), 5.1), PI, doing(.Paint), 12, 3)
+    let jw = s.dress(hillwoman(21, CRIMSON, WHITE, YELLOW))
+    s.stay(jw, v3(-5.0, chitwan_high(-5.0, 2.3), 2.3), 1.0, holding(.Stand, .Basket, OCHRE), 12, 3)
+    let fm = s.dress(hatted(hillman(23, OCHRE, CREAM, WHITE), .Straw, SAND, UMBER))
+    s.stay(fm, v3(-3.5, 0.42, 10.2), PI * 0.5, Doing { act: .Fish, far: 0.4 }, 12, 3)
+    let gd = s.dress(hillman(27, DEEP_GREEN, OLIVE, OLIVE))
+    s.stay(gd, v3(7.6, chitwan_high(7.6, -4.4), -4.4), -1.0, doing(.Point), 12, 3)
+    let ph = s.dress(hatted(trekker(9, YELLOW, SAND, SAND), .Straw, SAND, UMBER))
+    s.stay(ph, v3(8.3, chitwan_high(8.3, -4.7), -4.7), -0.8, doing(.Spy), 12, 3)
+    for i in 0..2 { s.glide(Doing { act: .Moth, dye: [YELLOW, SKYBLUE][i] }, [v3(-4.0 + f(i) * 5.0, 1.8, 1.0 - f(i) * 2.6), v3(-3.0 + f(i) * 5.0, 2.3, 1.6 - f(i) * 2.6), v3(-2.2 + f(i) * 5.0, 1.7, 0.6 - f(i) * 2.6), v3(-3.2 + f(i) * 5.0, 2.1, 0.0 - f(i) * 2.6)], 96, 24, 4) }
+    let y = chitwan_high(8.7, -8.4) + 3.74
+    let guide_ = s.dress(hillman(6, DEEP_GREEN, OLIVE, OLIVE))
+    s.stay(guide_, v3(8.4, y, -7.8), 0.4, doing(.Point), 12, 3)
+    let watcher = s.dress(hatted(trekker(2, SKYBLUE, SAND, SAND), .Straw, SAND, NAVY))
+    s.stay(watcher, v3(9.3, y, -7.8), 0.1, doing(.Spy), 12, 3)
+    s.glide(Doing { act: .Moth, dye: ORANGE }, [v3(8.0, 2.2, 10.0), v3(9.6, 2.8, 10.4), v3(10.4, 2.3, 9.0), v3(8.8, 2.7, 8.8)], 96, 24, 4)
+    for i in 0..3 { s.glide(Doing { act: .Duck, dye: OCHRE, side: if i == 1 { -1.0 } else { 1.0 } }, [v3(8.6 + 0.5 * f(i), 0.0, -1.2), v3(6.4 + 0.5 * f(i), 0.0, -0.7), v3(5.6, 0.0, 0.3 + 0.3 * f(i)), v3(7.6, 0.0, -0.4)], 240, 14, 6) }
+    let o = EYE.mul(-11.0)
+    for i in 0..3 { let r = f(i) * 1.1; s.glide(Doing { act: .Gull }, [o.go(RIGHT, 6.0 + r).go(UP, 12.4 - r * 0.5), o.go(RIGHT, 10.4 + r).go(UP, 11.0), o.go(RIGHT, 9.4).go(UP, 8.6 + r), o.go(RIGHT, 5.2 + r).go(UP, 10.4)], 190 + 12 * i, 8, 12) }
+    s
+}

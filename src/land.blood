@@ -1,0 +1,331 @@
+/// Ground, rock and water: the island every room stands on, pools, falls and fountains.
+namespace city
+
+/// Broken rock hanging under one side. Local x runs along the side, y down from 0, z out.
+fn Kit.crag(mut k: Kit, top: f32, seed: u32) {
+    let look = k.look
+    k.look = ROCK
+    let d = dice(seed)
+    let nu: u64 = 34
+    let nv: u64 = 5
+    let pts: Vec<V3> = []
+    for j in 0..nv + 1 {
+        for i in 0..nu + 1 {
+            let x = -12.0 + 24.0 * f(i) / f(nu)
+            let t = f(j) / f(nv)
+            let end = i == 0 || i == nu
+            // How far the rock has crept in under the edge. Both sides agree on it at the corners, so they close.
+            let under = 0.06 + 0.75 * t * t
+            let belly = sqrt(max(1.0 - x * x / 150.0, 0.0))
+            let deep = if end { 0.62 } else { max(0.55 + 1.05 * belly + noise2(x * 0.35, 1.5, seed) * 0.55 + noise2(x * 1.1, 4.5, seed) * 0.35, 0.4) }
+            let point = if j == nv { d.span(-0.45, 0.35) - if d.roll() < 0.14 { d.span(0.15, 0.5) } else { 0.0 } } else { d.sway(0.10) }
+            let y = top - deep * t + if j == 0 || end { 0.0 } else { point }
+            let z = -under + if j == 0 || end { 0.0 } else { d.sway(0.17) + noise2(x * 0.5, t * 2.0, seed + 5) * 0.28 }
+            pts.push(v3(if i == 0 { x + under } else if end { x - under } else { x + d.sway(0.24) }, y, z))
+        }
+    }
+    let w = nu + 1
+    for j in 0..nv {
+        for i in 0..nu {
+            // Rows run down, so the quads are wound to face outward.
+            let a = pts[(j + 1) * w + i]
+            let b = pts[(j + 1) * w + i + 1]
+            let c = pts[j * w + i + 1]
+            let e = pts[j * w + i]
+            let _ = k.fresh()
+            let split = d.roll()
+            if split < 0.5 {
+                k.flat3(a, b, c)
+                if d.roll() < 0.7 { let _ = k.fresh() }
+                k.flat3(a, c, e)
+            } else {
+                k.flat3(a, b, e)
+                if d.roll() < 0.7 { let _ = k.fresh() }
+                k.flat3(b, c, e)
+            }
+        }
+    }
+    k.look = look
+}
+
+/// The island a room stands on: a stone kerb, a band of earth, broken rock below, and flowers
+/// trailing over the two near sides. The top is left for the room to cover. Each gap is a side, 0 left or 1 right,
+/// and a stretch along it where the kerb is left out so water can run over.
+pub fn Kit.island(mut k: Kit, flower: u32, seed: u32, gaps: [V3]) {
+    let look = k.look
+    let d = dice(seed)
+    for q in 0..2 {
+        let back = k.put(if q == 0 { shift(0.0, 0.0, 12.0) } else { shift(12.0, 0.0, 0.0).then(turn_y(PI * 0.5)) })
+        k.look = KERB
+        let x: f32 = -12.0
+        while x < 12.0 {
+            let w = d.span(0.75, 1.5)
+            let e = if x + w > 11.4 { 12.0 } else { x + w }
+            let top = 0.06 + d.sway(0.018)
+            for g in gaps {
+                if g.x != f(q) { continue }
+                if x < g.y - 0.05 && e > g.y { e = g.y }
+                if x >= g.y - 0.05 && x < g.z - 0.05 { e = min(e, g.z); top = -0.04 }
+            }
+            k.box(x + 0.012, -0.32, -0.42, e - 0.012 + if e == 12.0 { 0.08 } else { 0.0 }, top, 0.06 + d.sway(0.022))
+            x = e
+        }
+        k.look = EARTH
+        k.sheet(48, 5, { u, v => v3(-12.0 + 24.0 * u, -0.30 - 0.62 * (1.0 - v), -0.08 + noise2(u * 40.0, v * 2.0, seed + 11) * 0.07) })
+        // Stones and roots in the earth.
+        for i in 0..22 {
+            let sx = d.span(-11.6, 11.6)
+            let back2 = k.put(shift(sx, d.span(-0.80, -0.48), -0.02).then(turn_x(PI * 0.5)))
+            k.look = ROCK
+            k.stone(0.0, 0.0, 0.0, d.span(0.07, 0.19), d.seed())
+            k.at = back2
+        }
+        for i in 0..26 {
+            let sx = d.span(-11.8, 11.8)
+            let l = d.span(0.35, 1.25)
+            let way = d.sway(0.5)
+            k.mark([v3(sx, -0.34, 0.05), v3(sx + way * 0.2, -0.34 - l * 0.35, 0.10), v3(sx + way * 0.35 + d.sway(0.12), -0.34 - l * 0.7, 0.05), v3(sx + way * 0.7, -0.34 - l, 0.0)], d.span(1.6, 3.6), 7)
+        }
+        k.crag(-0.86, seed + 21 + q.to_u32())
+        for i in 0..9 {
+            let sx = -11.0 + 22.0 * (f(i) + d.span(0.1, 0.9)) / 9.0
+            let wet = false
+            for g in gaps { if g.x == f(q) && sx > g.y - 0.7 && sx < g.z + 0.3 { wet = true } }
+            if wet { continue }
+            let bunch: u64 = 1 + (d.roll() * 3.0).to_u64()
+            for b in 0..bunch {
+                let b2 = k.put(shift(sx + f(b) * 0.24, 0.05, 0.10))
+                k.trailer(d.span(0.45, 1.7), [GREEN, SAGE, DEEP_GREEN], flower, 0.34)
+                k.at = b2
+            }
+        }
+        k.at = back
+    }
+    k.look = look
+}
+
+/// A flat patch of ground between two corners.
+pub fn Kit.ground(mut k: Kit, x0: f32, z0: f32, x1: f32, z1: f32, y: f32) {
+    k.flat([v3(x0, y, z1), v3(x1, y, z1), v3(x1, y, z0), v3(x0, y, z0)])
+}
+
+/// Falling water, `x0` to `x1` wide, following `path` of (out, height) points from the lip down.
+pub fn Kit.fall(mut k: Kit, x0: f32, x1: f32, path: [V2]) {
+    let look = k.look
+    k.look = FALL
+    let n = path.len() - 1
+    let wide = x1 - x0
+    k.sheet((wide * 6.0).to_u64() + 2, n * 4, { u, v =>
+        let t = (1.0 - v) * f(n)
+        let i = umin(t.to_u64(), n - 1)
+        let q = path[i].lerp(path[i + 1], t - f(i))
+        let x = mix(x0, x1, u)
+        v3(x, q.y, q.x + noise2(x * 3.0, (1.0 - v) * 0.6, 61) * 0.09)
+    })
+    // White strands over it, broken and bright.
+    let m = (wide * 11.0).to_u64()
+    for s in 0..m {
+        let x = mix(x0, x1, (f(s) + k.dice.roll()) / f(m))
+        let a = k.dice.span(0.0, 0.7)
+        let b = min(a + k.dice.span(0.15, 0.6), 1.0)
+        let line: Vec<V3> = []
+        for j in 0..6 {
+            let t = mix(a, b, f(j) / 5.0) * f(n)
+            let i = umin(t.to_u64(), n - 1)
+            let q = path[i].lerp(path[i + 1], t - f(i))
+            line.push(v3(x, q.y, q.x + 0.09))
+        }
+        if s % 3 == 0 { k.mark(line, k.dice.span(1.6, 3.2), if k.dice.roll() < 0.72 { 1 } else { 9 }); continue }
+        let whole: Vec<V3> = []
+        for j in 0..7 {
+            let t = f(j) / 6.0 * f(n)
+            let i = umin(t.to_u64(), n - 1)
+            let q = path[i].lerp(path[i + 1], t - f(i))
+            whole.push(v3(x, q.y, q.x + 0.09))
+        }
+        k.strand(whole, k.dice.span(1.8, 4.4), if k.dice.roll() < 0.76 { 1 } else { 9 })
+    }
+    k.look = look
+}
+
+/// Foam where water lands.
+pub fn Kit.foam(mut k: Kit, x: f32, y: f32, z: f32, rx: f32, rz: f32, count: u64) {
+    let look = k.look
+    k.look = FOAM
+    for i in 0..count {
+        let a = k.dice.roll() * TAU
+        let q = sqrt(k.dice.roll())
+        let s = k.dice.span(0.06, 0.17) * (1.15 - 0.5 * q)
+        k.ball(v3(x + cos(a) * rx * q, y + s * 0.3, z + sin(a) * rz * q), v3(s, s * 0.8, s), 8)
+        if i % 3 == 0 { k.splash(v3(x + cos(a) * rx * q, y + s, z + sin(a) * rz * q + 0.05), s * 3.0) }
+    }
+    k.look = look
+}
+
+/// Rings and glints on still water.
+pub fn Kit.ripples(mut k: Kit, x: f32, y: f32, z: f32, rx: f32, rz: f32, count: u64) {
+    for i in 0..count {
+        let a = k.dice.roll() * TAU
+        let q = sqrt(k.dice.roll())
+        k.glint(v3(x + cos(a) * rx * q, y + 0.015, z + sin(a) * rz * q), k.dice.span(0.14, 0.5), k.dice.span(1.6, 3.4), 1)
+    }
+}
+
+/// A three-tiered stone fountain, `r` meters across its basin's half width.
+pub fn Kit.fountain(mut k: Kit, x: f32, y: f32, z: f32, r: f32) {
+    let look = k.look
+    let back = k.put(shift(x, y, z))
+    k.look = CARVED
+    k.lathe([v2(r * 1.22, 0.0), v2(r * 1.22, 0.14), v2(r * 1.10, 0.16), v2(r * 1.02, 0.24), v2(r * 0.98, 0.52), v2(r * 1.10, 0.60), v2(r * 1.10, 0.72), v2(r * 0.93, 0.72), v2(r * 0.90, 0.30)], 8)
+    for i in 0..8 {
+        let a = (f(i) + 0.5) / 8.0 * TAU
+        k.block(cos(a) * r * 1.06, 0.14, sin(a) * r * 1.06, 0.2, 0.62, 0.2)
+        k.ball(v3(cos(a) * r * 1.06, 0.86, sin(a) * r * 1.06), v3(0.12, 0.12, 0.12), 10)
+    }
+    k.look = WATER
+    let _ = k.fresh()
+    for i in 0..24 { let a = f(i) / 24.0 * TAU; let b = f(i + 1) / 24.0 * TAU; k.flat3(v3(0.0, 0.58, 0.0), v3(cos(b) * r * 0.95, 0.58, sin(b) * r * 0.95), v3(cos(a) * r * 0.95, 0.58, sin(a) * r * 0.95)) }
+    k.look = CARVED
+    let r1 = r * 0.56
+    let r2 = r * 0.30
+    k.lathe([v2(r * 0.26, 0.5), v2(r * 0.24, 0.72), v2(r * 0.13, 0.86), v2(r * 0.11, 1.25), v2(r * 0.17, 1.36), v2(r1 * 0.72, 1.50), v2(r1, 1.68), v2(r1 * 1.04, 1.74), v2(r1 * 0.94, 1.76), v2(r1 * 0.86, 1.66)], 22)
+    k.lathe([v2(r * 0.12, 1.6), v2(r * 0.07, 1.95), v2(r * 0.07, 2.2), v2(r2 * 0.7, 2.34), v2(r2, 2.47), v2(r2 * 1.04, 2.52), v2(r2 * 0.92, 2.53), v2(r2 * 0.8, 2.45)], 20)
+    k.lathe([v2(r * 0.06, 2.42), v2(r * 0.05, 2.62), v2(r * 0.09, 2.74), v2(r * 0.03, 2.95), v2(0.0, 3.1)], 14)
+    k.look = WATER
+    for q in 0..2 {
+        let h: f32 = if q == 0 { 1.72 } else { 2.49 }
+        let w = if q == 0 { r1 * 0.93 } else { r2 * 0.92 }
+        let _ = k.fresh()
+        for i in 0..18 { let a = f(i) / 18.0 * TAU; let b = f(i + 1) / 18.0 * TAU; k.flat3(v3(0.0, h, 0.0), v3(cos(b) * w, h, sin(b) * w), v3(cos(a) * w, h, sin(a) * w)) }
+    }
+    // Water slipping over both rims.
+    for q in 0..2 {
+        let h: f32 = if q == 0 { 1.74 } else { 2.52 }
+        let low: f32 = if q == 0 { 0.6 } else { 1.74 }
+        let w = if q == 0 { r1 * 1.04 } else { r2 * 1.04 }
+        let n: u64 = if q == 0 { 26 } else { 16 }
+        for i in 0..n {
+            let a = (f(i) + k.dice.span(0.0, 0.7)) / f(n) * TAU
+            let o = v3(cos(a), 0.0, sin(a))
+            if o.dot(EYE) > 0.45 { continue }
+            let out = w + k.dice.span(0.06, 0.13)
+            let e = low + k.dice.span(0.0, 0.15)
+            let line = [o.mul(w * 0.99).add(v3(0.0, h, 0.0)), o.mul(out).add(v3(0.0, h - 0.07, 0.0)), o.mul(out + 0.04).add(v3(0.0, mix(h, e, 0.5), 0.0)), o.mul(out + 0.05).add(v3(0.0, e, 0.0))]
+            k.faint_mark(line, k.dice.span(1.2, 2.4), if k.dice.roll() < 0.5 { 14 } else { 9 }, 0.6)
+            k.strand(line, k.dice.span(2.2, 4.4), if k.dice.roll() < 0.72 { 1 } else { 14 })
+        }
+    }
+    k.foam(0.0, 0.58, 0.0, r1 * 1.25, r1 * 1.25, 34)
+    k.ripples(0.0, 0.58, 0.0, r * 0.86, r * 0.86, 20)
+    k.at = back
+    k.look = look
+}
+
+/// Water pouring over an edge into the open: a sheet that parts into strands, and strands that part into drops.
+pub fn Kit.spill(mut k: Kit, x0: f32, x1: f32, out: f32, drop: f32) {
+    let look = k.look
+    let path: Vec<V2> = [v2(out - 0.10, 0.004), v2(out + 0.06, 0.0), v2(out + 0.24, -0.16), v2(out + 0.36, -0.16 - drop * 0.18), v2(out + 0.44, -0.16 - drop * 0.42)]
+    let x = x0
+    while x < x1 - 0.05 {
+        let w = k.dice.span(0.35, 0.8)
+        let e = if x + w > x1 - 0.25 { x1 } else { x + w }
+        let cut_ = k.dice.span(0.55, 1.0)
+        k.fall(x - 0.03, e + 0.03, [if i < 4 { path[i] } else { path[3].lerp(path[4], cut_) } for i in 0..5])
+        x = e
+    }
+    let n = ((x1 - x0) * 8.5).to_u64()
+    for i in 0..n {
+        let sx = mix(x0 + 0.08, x1 - 0.08, (f(i) + k.dice.roll()) / f(n))
+        let w = k.dice.span(0.05, 0.15)
+        let from = k.dice.span(0.10, 0.34)
+        let to = k.dice.span(0.50, 1.0) * mix(0.78, 1.0, sin((sx - x0) / (x1 - x0) * PI))
+        let o = out + 0.40 + k.dice.span(0.02, 0.10)
+        k.look = if k.dice.roll() < 0.55 { FALL } else { FOAM }
+        k.sheet(1, 9, { u, v =>
+            let t = 1.0 - v
+            // Fat in the middle, drawn out to a point.
+            let wide = w * std.f32.pow(max(sin(min(t * 1.02 + 0.10, 1.0) * PI), 0.0), 0.55)
+            v3(sx + (u - 0.5) * wide + sin(t * 5.0 + sx * 3.0) * 0.02, -0.16 - drop * mix(from, to, t), o + 0.10 * t)
+        })
+        for q in 0..4 {
+            if k.dice.roll() < 0.40 { continue }
+            let r = k.dice.span(0.05, 0.15) * (1.0 - 0.16 * f(q))
+            let p = v3(sx + k.dice.sway(0.10), -0.16 - drop * (to + 0.02 + 0.050 * f(q) + k.dice.span(0.0, 0.04)), o + 0.10)
+            k.faint_mark([p, p.add(v3(0.0, -r * 0.6, 0.0)), p.add(v3(0.0, -r, 0.0))], k.dice.span(1.6, 3.4), 9, mix(0.60, 0.30, f(q) / 3.0))
+        }
+    }
+    k.look = look
+}
+
+/// A round hill of rock and moss.
+@derive(Copy)
+pub struct Knoll { pub x: f32, pub y: f32, pub z: f32, pub r: f32, pub tall: f32, pub seed: u32 }
+
+fn Knoll.reach(q: Knoll, a: f32) -> f32 { q.r * (1.0 + 0.16 * noise2(cos(a) * 1.5, sin(a) * 1.5, q.seed)) }
+/// Height of the ground there, or a little below the foot outside it.
+pub fn Knoll.at(q: Knoll, x: f32, z: f32) -> f32 {
+    let dx = x - q.x
+    let dz = z - q.z
+    let s = sqrt(dx * dx + dz * dz) / q.reach(std.f32.atan2(dz, dx))
+    if s >= 1.0 { return q.y - 0.15 }
+    q.y + q.tall * std.f32.pow(1.0 - s * s, 0.62) + noise2(x * 0.9, z * 0.9, q.seed + 3) * 0.10 * (1.0 - s)
+}
+
+/// The hill itself, ringed with boulders and sown with grass.
+pub fn Kit.knoll(mut k: Kit, q: Knoll, stones: u64) {
+    let look = k.look
+    k.look = LAWN
+    k.sheet(40, 9, { u, v =>
+        let a = u * TAU
+        let r = q.reach(a) * v * 0.995
+        let x = q.x + cos(a) * r
+        let z = q.z + sin(a) * r
+        v3(x, if v > 0.99 { q.y - 0.12 } else { q.at(x, z) }, z)
+    })
+    k.look = ROCK
+    let d = dice(q.seed + 9)
+    for i in 0..stones {
+        let a = (f(i) + d.span(0.0, 0.8)) / f(stones) * TAU
+        let up = i % 3 == 0
+        let s = if up { d.span(0.66, 0.82) } else { d.span(0.90, 1.04) }
+        let r = q.reach(a) * s
+        let x = q.x + cos(a) * r
+        let z = q.z + sin(a) * r
+        let size = if up { d.span(0.28, 0.6) } else { d.span(0.42, 0.95) }
+        k.stone(x, if up { q.at(x, z) - size * 0.45 } else { q.y - size * 0.35 }, z, size, d.seed())
+        if d.roll() < 0.5 { k.stone(x + d.sway(0.7), q.y - 0.1, z + d.sway(0.7), d.span(0.14, 0.3), d.seed()) }
+    }
+    for i in 0..(q.r * q.r * 14.0).to_u64() {
+        let a = d.roll() * TAU
+        let r = sqrt(d.roll()) * q.r * 0.86
+        let x = q.x + cos(a) * r
+        let z = q.z + sin(a) * r
+        let y = q.at(x, z)
+        for b in 0..3 {
+            let h = 0.22 * d.span(0.5, 1.2)
+            let bx = x + (f(b) - 1.0) * 0.045
+            let lean = (f(b) - 1.0) * 0.35 * h + d.sway(0.03)
+            k.mark([v3(bx, y, z), v3(bx + lean * 0.35, y + h * 0.62, z), v3(bx + lean, y + h, z)], d.span(1.5, 2.5), 5)
+        }
+    }
+    k.look = look
+}
+
+/// Lily pads crowding together, some in flower, none on top of another.
+pub fn Kit.lilies(mut k: Kit, x: f32, y: f32, z: f32, rx: f32, rz: f32, count: u64, flowers: [u32]) {
+    let kept: Vec<V3> = []
+    for i in 0..count * 6 {
+        if kept.len() >= count { break }
+        let a = k.dice.roll() * TAU
+        let q = sqrt(k.dice.roll())
+        let r = k.dice.span(0.20, 0.46)
+        let px = x + cos(a) * rx * q
+        let pz = z + sin(a) * rz * q
+        let clear = true
+        for o in kept { let dx = o.x - px; let dz = o.z - pz; if sqrt(dx * dx + dz * dz) < (o.y + r) * 0.94 { clear = false } }
+        if !clear { continue }
+        kept.push(v3(px, r, pz))
+        let flower = if k.dice.roll() < 0.52 && r > 0.26 { flowers[(k.dice.roll() * f(flowers.len())).to_u64()] } else { 0 }
+        k.pad(px, y + 0.02, pz, r, flower)
+    }
+}

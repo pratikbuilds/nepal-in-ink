@@ -1,0 +1,7 @@
+/// Rooms of a gothic city in ink and watercolor. Every mark is made by Blood code.
+Package {
+    name: "city"
+    src: "src"
+    deps: [Dep { name: "image", source: .Blood }]
+    ffi: Ffi { symbols: ["ink_*"] }
+}

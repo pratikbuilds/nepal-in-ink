@@ -1,0 +1,334 @@
+/// People, the heads: faces, hair, beards and hats. A head is built once, around its own middle, one head high,
+/// and then set on the neck for every pose.
+namespace city
+
+@derive(Copy)
+pub enum Hair { Short, Bun, Long, Tail, Bald, Curls, Braid, Bob, Swept }
+@derive(Copy)
+pub enum Beard { No, Full, Long_, Lip, Chin }
+@derive(Copy)
+pub enum Hat { No, Top, Tricorn, Wide, Bonnet, Cap, Beret, Scarf, Straw, Cook, Point, Wreath, Hood, Sailor }
+
+/// Faces look best a little simplified: one smooth egg, a nose, ears, and the rest drawn with the pen.
+fn head_clay(b: Body, h: f32) -> Clay {
+    let c = Clay.new()
+    let _ = c.put(scale(h, h, h))
+    let young = 1.0 - b.grown
+    c.k = 0.11 * h
+    c.egg(v3(0.0, 0.115 + 0.02 * young, -0.055), v3(0.325, 0.365, 0.395))
+    c.egg(v3(0.0, -0.125 + 0.035 * young, 0.055), v3(if b.woman { 0.252 } else { 0.268 }, 0.358 - 0.03 * young, 0.285))
+    c.k = 0.07 * h
+    c.egg(v3(0.0, -0.405 + 0.05 * young, 0.205), v3(if b.woman { 0.080 } else { 0.105 }, 0.075, 0.085))
+    for s in [1.0f32, -1.0] {
+        c.egg(v3(0.150 * s, -0.125, 0.215), v3(0.105, 0.105, 0.095))
+        c.k = 0.03 * h
+        c.egg(v3(0.318 * s, -0.035, -0.045), v3(0.040, 0.092, 0.060))
+        c.k = 0.07 * h
+    }
+    c.cut = true
+    c.k = 0.05 * h
+    for s in [1.0f32, -1.0] { c.egg(v3(0.128 * s, 0.010, 0.418), v3(0.085, 0.052, 0.090)) }
+    c.cut = false
+    c.k = 0.025 * h
+    let long = mix(0.020, 0.075, b.grown)
+    c.rope([v3(0.0, 0.035, 0.315), v3(0.0, -0.095, 0.335 + long)], [0.022, 0.040])
+    c
+}
+
+/// A point on the round of a head of hair: `e` down from the crown, `az` round from the front toward `s`.
+fn scalp(e: f32, az: f32, s: f32, r: f32) -> V3 {
+    v3(0.352 * r * sin(e) * sin(az) * s, 0.135 + 0.395 * r * cos(e), -0.075 + 0.418 * r * sin(e) * cos(az))
+}
+
+fn hair_clay(w: Wear, h: f32, seed: u32) -> Clay {
+    let d = dice(seed)
+    let c = Clay.new()
+    let _ = c.put(scale(h, h, h))
+    let hat = match w.hat { .No | .Wreath => false, _ => true }
+    c.k = 0.03 * h
+    c.egg(v3(0.0, 0.150, -0.085), v3(0.358, 0.385, 0.414))
+    c.cut = true
+    // The face stays free, down to the hairline.
+    let line: f32 = match w.style { .Bald => 0.0, .Swept => 0.40, _ => 0.365 }
+    c.egg(v3(0.0, -0.140, 0.405), v3(0.272, line, 0.430))
+    match w.style {
+        .Bald => c.egg(v3(0.0, 0.36, 0.02), v3(0.40, 0.35, 0.50))
+        _ => {}
+    }
+    c.cut = false
+    c.k = 0.012 * h
+    // Locks lie over the cap from the parting outward.
+    let falls: u64 = match w.style { .Bald => 0, .Curls => 0, _ => 9 }
+    for s in [1.0f32, -1.0] { for i in 0..falls {
+        let u = f(i) / f(falls - 1)
+        let az = mix(0.35, 2.95, u) + d.sway(0.07)
+        let ends = mix(1.02, 2.05, step(0.0, 0.35, u))
+        let up = match w.style { .Bun | .Swept => true, _ => false }
+        let path: Vec<V3> = []
+        for j in 0..6 {
+            let t = f(j) / 5.0
+            if up {
+                // Combed up and back, toward the knot.
+                let p = scalp(ends * (1.0 - t * 0.55), mix(az, PI, t * t), s, 1.01 + 0.03 * sin(t * PI))
+                path.push(p)
+            } else {
+                let sweep = mix(0.10 + 1.5 * u, az, step(0.0, 0.7, t))
+                path.push(scalp(mix(0.10, ends, t), sweep, s, 1.0 + 0.025 * t + 0.02 * sin(t * PI)))
+            }
+        }
+        c.bend(path, 0.030, d.span(0.040, 0.050), 0.018)
+    } }
+    match w.style {
+        .Bun => {
+            c.egg(v3(0.0, 0.330, -0.430), v3(0.165, 0.150, 0.150))
+            for i in 0..4 {
+                let a = f(i) * 1.6
+                c.bend([v3(0.15 * cos(a), 0.33 + 0.15 * sin(a), -0.40), v3(0.13 * cos(a + 0.9), 0.33 + 0.13 * sin(a + 0.9), -0.52), v3(0.05 * cos(a + 2.0), 0.33 + 0.05 * sin(a + 2.0), -0.585)], 0.030, 0.042, 0.020)
+            }
+        }
+        .Swept => c.egg(v3(0.0, 0.34, -0.17), v3(0.285, 0.265, 0.290))
+        .Long => {
+            for s in [1.0f32, -1.0] { for i in 0..7 {
+                let u = f(i) / 6.0
+                let az = mix(1.25, 3.0, u)
+                let end = v3(mix(0.42, 0.12, u) * s, d.span(-1.15, -0.95), mix(0.02, -0.40, u))
+                let a = scalp(1.75, az, s, 1.06)
+                c.bend([scalp(1.1, az, s, 1.04), a, a.lerp(end, 0.5).add(v3(0.05 * s, 0.0, -0.05 + d.sway(0.04))), end], 0.060, 0.092, 0.020)
+            } }
+        }
+        .Bob => {
+            for s in [1.0f32, -1.0] { for i in 0..6 {
+                let u = f(i) / 5.0
+                let az = mix(1.15, 3.0, u)
+                let a = scalp(1.7, az, s, 1.06)
+                c.bend([scalp(1.0, az, s, 1.05), a, v3(a.x * 1.10, d.span(-0.36, -0.30), a.z * 1.05), v3(a.x * 0.86, -0.42, a.z * 0.90)], 0.055, 0.090, 0.030)
+            } }
+        }
+        .Tail => c.bend([v3(0.0, -0.02, -0.46), v3(0.03, -0.30, -0.56), v3(0.0, -0.62, -0.50), v3(-0.03, -0.92, -0.46)], 0.050, 0.100, 0.020)
+        .Braid => {
+            for i in 0..7 { c.egg(v3(0.045 * if i % 2 == 0 { 1.0 } else { -1.0 }, -0.10 - 0.135 * f(i), -0.49 + 0.012 * f(i)), v3(0.095 - 0.006 * f(i), 0.095, 0.085 - 0.004 * f(i))) }
+        }
+        .Curls => {
+            for i in 0..34 {
+                let e = 0.25 + 1.95 * unit(hash(i.to_u32() * 7 + seed))
+                let az = (f(i) * 2.399) % TAU
+                if e > 0.95 && cos(az) > 0.62 { continue }
+                let p = scalp(e, az, 1.0, 1.02)
+                let r = d.span(0.085, 0.125)
+                c.egg(p, v3(r, r, r))
+            }
+        }
+        _ => {}
+    }
+    if hat {
+        // Whatever the hat covers goes flat.
+        c.cut = true
+        c.k = 0.02 * h
+        c.egg(v3(0.0, 0.80, -0.05), v3(0.95, 0.42, 0.95))
+        c.cut = false
+    }
+    c.k = 0.03 * h
+    match w.beard {
+        .Full | .Long_ => {
+            let low: f32 = match w.beard { .Long_ => -1.05, _ => -0.60 }
+            for i in 0..7 {
+                let x = (f(i) - 3.0) / 3.0
+                c.bend([v3(0.27 * x, -0.17 - 0.10 * (1.0 - x * x), 0.17 + 0.17 * (1.0 - x * x)), v3(0.22 * x, -0.42, 0.25 + 0.08 * (1.0 - x * x)), v3(0.10 * x, low + 0.10 * abs(x), 0.25)], 0.055, 0.080, 0.020)
+            }
+            c.cut = true
+            c.k = 0.02 * h
+            c.egg(v3(0.0, -0.215, 0.44), v3(0.075, 0.032, 0.12))
+            c.cut = false
+        }
+        .Chin => c.bend([v3(0.0, -0.34, 0.31), v3(0.0, -0.48, 0.30), v3(0.0, -0.60, 0.27)], 0.050, 0.060, 0.012)
+        _ => {}
+    }
+    match w.beard {
+        .Lip | .Full | .Long_ => { for s in [1.0f32, -1.0] { c.bend([v3(0.01 * s, -0.165, 0.395), v3(0.09 * s, -0.175, 0.365), v3(0.175 * s, -0.215 + 0.03 * unit(seed), 0.285)], 0.026, 0.036, 0.010) } }
+        _ => {}
+    }
+    c
+}
+
+/// Where a face stands out at `x`, `y`, in heads.
+fn on_face(face: Clay, h: f32, x: f32, y: f32) -> V3 { face.touch(v3(x * h, y * h, 0.8 * h), v3(0.0, 0.0, -1.0)).add(v3(0.0, 0.0, 0.004)) }
+
+/// Eyes, brows and mouth are single strokes.
+fn Kit.pen_face(mut k: Kit, face: Clay, b: Body, w: Wear, h: f32, seed: u32) {
+    let d = dice(seed)
+    let low = -0.02 - 0.05 * (1.0 - b.grown)
+    let gray = w.hair == SILVER
+    for s in [1.0f32, -1.0] {
+        let x = 0.128 * s
+        // The eye: a dark bead with a lash over it.
+        k.mark([on_face(face, h, x - 0.030, low - 0.006), on_face(face, h, x, low - 0.012), on_face(face, h, x + 0.030, low - 0.006)], 3.4, 0)
+        k.mark([on_face(face, h, x + 0.052 * s, low + 0.012), on_face(face, h, x, low + 0.030), on_face(face, h, x - 0.050 * s, low + 0.010)], 1.2, 0)
+        let up = 0.105 + d.sway(0.012)
+        k.faint_mark([on_face(face, h, x - 0.055 * s, low + up - 0.012), on_face(face, h, x + 0.01 * s, low + up + 0.012), on_face(face, h, x + 0.075 * s, low + up - 0.014)], if b.woman { 1.5 } else { 2.0 }, if gray { 8 } else { 7 }, 0.95)
+    }
+    let smile = d.span(0.010, 0.030)
+    let m = -0.265 + 0.03 * (1.0 - b.grown)
+    k.mark([on_face(face, h, -0.078, m + smile), on_face(face, h, -0.02, m - 0.004), on_face(face, h, 0.03, m - 0.004), on_face(face, h, 0.078, m + smile)], 1.5, 10)
+    k.faint_mark([on_face(face, h, -0.034, -0.140), on_face(face, h, 0.0, -0.160), on_face(face, h, 0.034, -0.140)], 1.0, 7, 0.9)
+}
+
+fn Kit.hat(mut k: Kit, w: Wear, h: f32, seed: u32) needs { std.tasks.Tasks } {
+    let back = k.put(scale(h, h, h))
+    let d = dice(seed)
+    k.look = FABRIC
+    k.dye = w.hat_dye
+    match w.hat {
+        .Top => {
+            let _ = k.put(shift(0.0, 0.250, -0.05).then(turn_x(-0.08)).then(turn_z(d.sway(0.05))))
+            k.lathe([v2(0.36, -0.02), v2(0.56, -0.035), v2(0.62, 0.0), v2(0.60, 0.030), v2(0.50, 0.012), v2(0.400, 0.030)], 24)
+            k.lathe([v2(0.392, 0.020), v2(0.378, 0.26), v2(0.408, 0.60), v2(0.400, 0.625), v2(0.0, 0.640)], 24)
+            k.dye = w.band
+            k.lathe([v2(0.408, 0.025), v2(0.396, 0.150)], 24)
+        }
+        .Tricorn => {
+            let _ = k.put(shift(0.0, 0.215, -0.04).then(turn_x(-0.05)))
+            k.ball(v3(0.0, 0.05, 0.0), v3(0.385, 0.270, 0.405), 20)
+            let rim: Vec<V3> = []
+            for i in 0..37 {
+                let a = f(i) / 36.0 * TAU
+                rim.push(brim3(a, 1.0))
+            }
+            k.sheet(36, 5, { u, v => brim3(u * TAU, v) })
+            k.dye = w.band
+            k.look = if w.band == 0 { GILT } else { FABRIC }
+            k.tube(rim, [0.022], 6)
+        }
+        .Wide | .Straw => {
+            let straw = match w.hat { .Straw => true, _ => false }
+            if straw { k.look = STRAW }
+            let _ = k.put(shift(0.0, 0.225, -0.05).then(turn_x(-0.10)).then(turn_z(d.sway(0.06))))
+            let phase = d.roll() * TAU
+            k.sheet(36, 5, { u, v =>
+                let a = u * TAU
+                let r = mix(0.33, if straw { 0.82 } else { 0.92 }, v)
+                v3(r * sin(a), 0.02 + v * v * (0.055 * sin(a * 2.0 + phase) - 0.06), r * 1.04 * cos(a))
+            })
+            k.lathe([v2(0.385, 0.0), v2(0.372, 0.18), v2(0.330, 0.290), v2(0.18, 0.335), v2(0.0, 0.345)], 24)
+            k.look = FABRIC
+            k.dye = w.band
+            k.lathe([v2(0.396, 0.010), v2(0.390, 0.115)], 24)
+            if !straw {
+                // A plume lies round the crown and nods behind.
+                let p = curve([v3(0.30, 0.10, 0.26), v3(0.46, 0.34, 0.05), v3(0.44, 0.40, -0.32), v3(0.30, 0.18, -0.66)], 6)
+                k.sheet(p.len() - 1, 4, { u, v =>
+                    let q = through3(p, u)
+                    let wide = 0.105 * power(sin(PI * min(u * 0.93 + 0.05, 1.0)), 0.6)
+                    q.add(v3((v - 0.5) * wide * 1.2, -abs(v - 0.5) * 0.10, (v - 0.5) * wide * -1.0))
+                })
+            }
+        }
+        .Bonnet => {
+            let c = Clay.new()
+            let _ = c.put(scale(h, h, h))
+            c.k = 0.03 * h
+            c.egg(v3(0.0, 0.120, -0.130), v3(0.395, 0.420, 0.425))
+            c.tilted(v3(0.0, 0.06, 0.12), v3(0.425, 0.465, 0.105), turn_x(-0.16))
+            c.cut = true
+            c.egg(v3(0.0, -0.075, 0.36), v3(0.315, 0.390, 0.52))
+            c.cut = false
+            k.stamp(c.cut_in(FABRIC, w.hat_dye, 0.024 * h, .Slices(v3(0.0, 0.3, 1.0))), scale(1.0 / h, 1.0 / h, 1.0 / h))
+            k.dye = w.band
+            for s in [1.0f32, -1.0] { k.tube([v3(0.37 * s, 0.02, 0.05), v3(0.28 * s, -0.30, 0.14), v3(0.04 * s, -0.49, 0.24)], [0.028], 6) }
+            k.ball(v3(0.0, -0.50, 0.26), v3(0.050, 0.040, 0.040), 8)
+            for s in [1.0f32, -1.0] { k.ball(v3(0.09 * s, -0.51, 0.25), v3(0.075, 0.045, 0.030), 8) }
+        }
+        .Cap => {
+            k.ball(v3(0.0, 0.330, -0.055), v3(0.410, 0.165, 0.450), 20)
+            k.lathe([v2(0.372, 0.200), v2(0.380, 0.290)], 24)
+            k.sheet(12, 3, { u, v =>
+                let a = (u - 0.5) * 2.0
+                v3(0.33 * a * (1.0 - 0.10 * v), 0.235 - 0.055 * v - 0.05 * a * a, 0.30 + 0.24 * v * (1.0 - 0.45 * a * a) - 0.12 * a * a)
+            })
+        }
+        .Beret => {
+            let _ = k.put(shift(0.05, 0.335, -0.07).then(turn_z(-0.20)))
+            k.ball(V3 {}, v3(0.460, 0.120, 0.470), 22)
+            k.lathe([v2(0.345, -0.13), v2(0.362, -0.03)], 24)
+            k.ball(v3(0.0, 0.13, 0.0), v3(0.025, 0.035, 0.025), 8)
+        }
+        .Sailor => {
+            let _ = k.put(shift(0.02, 0.29, -0.09).then(turn_x(-0.16)))
+            k.lathe([v2(0.355, -0.05), v2(0.365, 0.055), v2(0.44, 0.080), v2(0.45, 0.115), v2(0.30, 0.150), v2(0.0, 0.155)], 24)
+            k.dye = w.band
+            k.lathe([v2(0.368, -0.045), v2(0.378, 0.040)], 24)
+            for s in [0.0f32, 1.0] { k.sheet(2, 5, { u, v => v3(-0.05 + s * 0.09 + (u - 0.5) * 0.07, 0.0 - 0.34 * v, -0.37 - 0.10 * v + 0.03 * sin(v * 5.0 + s)) }) }
+        }
+        .Scarf | .Hood => {
+            let hood = match w.hat { .Hood => true, _ => false }
+            let c = Clay.new()
+            let _ = c.put(scale(h, h, h))
+            c.k = 0.04 * h
+            c.egg(v3(0.0, 0.140, -0.095), if hood { v3(0.425, 0.425, 0.470) } else { v3(0.385, 0.408, 0.440) })
+            if hood {
+                c.egg(v3(0.0, -0.20, -0.10), v3(0.400, 0.40, 0.40))
+                c.rope([v3(0.0, 0.34, -0.36), v3(0.0, 0.20, -0.62)], [0.20, 0.05])
+            } else {
+                c.rope([v3(0.0, -0.06, -0.47), v3(0.02, -0.34, -0.55), v3(0.05, -0.58, -0.52)], [0.10, 0.10, 0.04])
+            }
+            c.cut = true
+            c.k = 0.03 * h
+            c.egg(v3(0.0, -0.120, 0.43), if hood { v3(0.300, 0.425, 0.50) } else { v3(0.300, 0.350, 0.46) })
+            c.cut = false
+            k.stamp(c.cut_in(FABRIC, w.hat_dye, 0.024 * h, .Slices(v3(0.0, 1.0, 0.4))), scale(1.0 / h, 1.0 / h, 1.0 / h))
+        }
+        .Cook => {
+            let _ = k.put(shift(0.0, 0.235, -0.05).then(turn_x(-0.06)))
+            k.lathe([v2(0.375, -0.02), v2(0.380, 0.24)], 24)
+            k.sheet(40, 10, { u, v =>
+                let a = u * TAU
+                let e = mix(0.25, 1.0, v) * PI
+                let r = 0.52 * sin(e) * (1.0 + 0.05 * sin(a * 9.0) * (1.0 - v * 0.6))
+                v3(r * sin(a) + 0.05 * v, 0.40 - 0.26 * cos(e), r * cos(a))
+            })
+        }
+        .Point => {
+            let _ = k.put(shift(0.0, 0.215, -0.05).then(turn_x(-0.12)))
+            k.lathe([v2(0.34, -0.02), v2(0.72, -0.05), v2(0.74, -0.02), v2(0.39, 0.035)], 26)
+            k.tube(curve([v3(0.0, 0.0, 0.0), v3(0.0, 0.35, -0.03), v3(0.02, 0.72, -0.12), v3(0.06, 0.98, -0.34), v3(0.09, 1.02, -0.52)], 4), [0.392, 0.36, 0.33, 0.30, 0.27, 0.24, 0.21, 0.185, 0.16, 0.135, 0.112, 0.092, 0.074, 0.058, 0.044, 0.030, 0.012], 22)
+            k.dye = w.band
+            k.lathe([v2(0.402, 0.025), v2(0.385, 0.130)], 24)
+        }
+        .Wreath => {
+            for i in 0..15 {
+                let a = f(i) / 15.0 * TAU
+                let p = v3(0.375 * sin(a), 0.265 - 0.05 * cos(a), -0.085 + 0.430 * cos(a))
+                k.dye = if i % 3 == 0 { w.hat_dye } else if i % 3 == 1 { w.band } else { GREEN }
+                let r = if i % 3 == 2 { 0.050 } else { d.span(0.058, 0.078) }
+                k.ball(p, v3(r, r * 0.8, r), 8)
+            }
+        }
+        _ => {}
+    }
+    k.at = back
+    k.dye = 0
+}
+
+/// The brim of a three-cornered hat: folded up on three sides, with points between.
+fn brim3(a: f32, v: f32) -> V3 {
+    let q = power((1.0 + cos(a * 3.0)) * 0.5, 1.4)
+    let r = mix(0.36, 0.47 + 0.40 * q, v)
+    v3(r * sin(a), v * mix(0.330, 0.085, q), r * cos(a))
+}
+/// A point on a line of points.
+pub fn through3(p: [V3], t: f32) -> V3 {
+    let s = sat(t) * f(p.len() - 1)
+    let i = umin(s.to_u64(), p.len() - 2)
+    p[i].lerp(p[i + 1], s - f(i))
+}
+
+/// The whole head: face, hair and hat, middle of the head at the origin.
+fn make_head(b: Body, w: Wear, seed: u32) -> Kit needs { std.tasks.Tasks } {
+    let h = b.head_size()
+    let k = Kit.new(seed)
+    let face = head_clay(b, h)
+    k.stamp(face.cut_in(FLESH, w.skin, 0.030 * h, .Slices(v3(0.0, 1.0, 0.25))), Xf {})
+    k.stamp(hair_clay(w, h, seed).cut_in(LOCKS, w.hair, 0.030 * h, .Strands(v3(0.0, 0.0, 1.0))), Xf {})
+    k.pen_face(face, b, w, h, seed)
+    k.hat(w, h, seed)
+    k
+}

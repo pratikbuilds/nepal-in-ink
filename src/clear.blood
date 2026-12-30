@@ -1,0 +1,138 @@
+/// Paints cels: paint and ink on something see-through, for the page to lay over the rooms.
+namespace city
+
+/// Color of the shadows that people carry with them, and how strong they are.
+const DUSKY: V3 = V3 { x: 0.055, y: 0.045, z: 0.125 }
+const DUSKY_STRONG: f32 = 0.40
+
+/// Where in a larger picture something is to be painted: the picture is `row` dots wide, the place `w` by `h` with its
+/// corner at (`x`, `y`). `fx` and `fy` push the drawing on by part of a dot.
+@derive(Copy)
+pub struct Spread { pub row: u64, pub x: u64, pub y: u64, pub w: u64, pub h: u64, pub fx: f32 = 0.0, pub fy: f32 = 0.0 }
+
+/// The paint of a cel: `cw` by `ch` cells of `cell` dots, in runs of a count and a color. In a shadow (`kind` 1) the
+/// numbers say how deep it is instead, up to 8.
+@derive(Copy)
+pub struct Coat { pub cw: u64, pub ch: u64, pub cell: u64, pub kind: u32 }
+
+/// Paints one cel at `zoom` dots of the picture for every dot of the cel, as red, green, blue and cover.
+pub fn paint_cel(mut out: [u8], place: Spread, zoom: f32, paints: [u8], cover: [u8], coat: Coat, lines: [u8]) {
+    let w = place.w
+    let h = place.h
+    let px = Vec.filled<V3>(w * h, V3 {})
+    let thick = Vec.filled<f32>(w * h, 0.0)
+    let wet = Vec.filled<f32>(w * h, 0.0)
+    let cw = coat.cw
+    let ch = coat.ch
+    let cells = Vec.with_capacity<u8>(cw * ch)
+    let i: u64 = 0
+    while i + 1 < cover.len() { for _ in 0..cover[i].to_u64() { cells.push(cover[i + 1]) }; i += 2 }
+    while cells.len() < cw * ch { cells.push(0) }
+    let mixed: Vec<V3> = []
+    for q in 0..paints.len() / 3 { mixed.push(v3(from_screen(f(paints[q * 3].to_u64()) / 255.0), from_screen(f(paints[q * 3 + 1].to_u64()) / 255.0), from_screen(f(paints[q * 3 + 2].to_u64()) / 255.0)).per(PAPER)) }
+    let each = f(coat.cell) * zoom
+    let shade = coat.kind == 1
+    // Every dot takes the paint of the cells around it, more of them the smaller the picture.
+    let wide = max(if each > 1.4 { 1.6 } else { 1.0 }, 0.8 / each)
+    // Close enough to see it, pigment gathers in the grain of the paper.
+    let rough = zoom > 0.45 && !shade
+    for y in 0..h {
+        let v = (f(y) + 0.5 - place.fy) / each - 0.5
+        let y0 = max(v - wide + 1.0, 0.0).to_u64()
+        let y1 = max(v + wide, 0.0).to_u64()
+        for x in 0..w {
+            let u = (f(x) + 0.5 - place.fx) / each - 0.5
+            let x0 = max(u - wide + 1.0, 0.0).to_u64()
+            let x1 = max(u + wide, 0.0).to_u64()
+            let all: f32 = 0.0
+            let some: f32 = 0.0
+            let c = V3 {}
+            for q in y0..y1 + 1 {
+                let kv = 1.0 - abs(f(q) - v) / wide
+                if kv <= 0.0 { continue }
+                for r in x0..x1 + 1 {
+                    let k = kv * (1.0 - abs(f(r) - u) / wide)
+                    if k <= 0.0 { continue }
+                    all += k
+                    if q >= ch || r >= cw { continue }
+                    let id = cells[q * cw + r].to_u64()
+                    if id == 0 { continue }
+                    if shade { some += k * f(id) * 0.125; continue }
+                    if id > mixed.len() { continue }
+                    some += k
+                    c = c.go(mixed[id - 1], k)
+                }
+            }
+            if some <= 0.0 { continue }
+            let at = y * w + x
+            let m = some / all
+            // Up close the edge is cut clean instead of fading out.
+            let a = if each > 1.4 { sat((m - 0.5) * each * (if shade { 0.4 } else { 0.8 }) + 0.5) } else { m }
+            if shade { px[at] = DUSKY.mul(a * DUSKY_STRONG); thick[at] = a * DUSKY_STRONG; continue }
+            let light = if rough { 1.0 + 0.10 * tooth(u * f(coat.cell) * 1.3, v * f(coat.cell) * 1.3) } else { 1.0 }
+            px[at] = c.mul(a / some * light)
+            thick[at] = a
+        }
+    }
+    let win = Window { w, h, ox: -place.fx / zoom, oy: -place.fy / zoom, zoom }
+    let d = open_all(lines)
+    let round: Vec<Dab> = []
+    for s in d.strokes {
+        if zoom < CLOSE * 0.5 { ink_stroke_clear(mut px, mut thick, mut wet, win, d.dabs, s); continue }
+        supple(d.dabs, s, zoom, mut round)
+        ink_stroke_clear(mut px, mut thick, mut wet, win, round, Stroke { from: 0, count: round.len().to_u32(), ink: s.ink, strong: s.strong, when: s.when })
+    }
+    for q in 0..w * h {
+        let at = ((place.y + q / w) * place.row + place.x + q % w) * 4
+        if at + 4 > out.len() { continue }
+        let a = thick[q]
+        if a <= 0.002 { for r in 0..4 { out[at + r] = 0 }; continue }
+        let c = px[q].mul(1.0 / a)
+        out[at] = (to_screen(sat(c.x)) * 255.0 + 0.5).to_u8()
+        out[at + 1] = (to_screen(sat(c.y)) * 255.0 + 0.5).to_u8()
+        out[at + 2] = (to_screen(sat(c.z)) * 255.0 + 0.5).to_u8()
+        out[at + 3] = (sat(a) * 255.0 + 0.5).to_u8()
+    }
+}
+
+/// How much of a figure the room hides, as cover, for the page to cut away. The picture is `w` by `h` dots, every one of
+/// them `each` dots of the room, and its corner lies at (`x`, `y`) in the room. The foot of the figure lies at height `foot`
+/// there and `deep` from the eye. `cloth` is the room's veil in blocks and `index` says which block lies where.
+pub fn hide_figure(mut out: [u8], w: u64, h: u64, each: f32, x: f32, y: f32, foot: f32, deep: f32, shade: bool, index: [u16], cloth: [u16], across: u64) {
+    let left = std.f32.floor(x) - 1.0
+    let top = std.f32.floor(y) - 1.0
+    let gw = (f(w) * each).to_u64() + 5
+    let gh = (f(h) * each).to_u64() + 5
+    let hid = Vec.filled<f32>(gw * gh, 0.0)
+    for q in 0..gw * gh {
+        let ax = left + f(q % gw)
+        let ay = top + f(q / gw)
+        if ax < 0.0 || ay < 0.0 { continue }
+        let ix = ax.to_u64()
+        let iy = ay.to_u64()
+        let slot = iy / BLOCK * across + ix / BLOCK
+        if ix / BLOCK >= across || slot >= index.len() { continue }
+        let block = index[slot].to_u64()
+        if block == 65535 { continue }
+        if before(cloth[block * BLOCK * BLOCK + iy % BLOCK * BLOCK + ix % BLOCK].to_u32(), deep, (foot - ay - 0.5) / 90.0, shade) { hid[q] = 1.0 }
+    }
+    let wide = max(1.0, each)
+    for i in 0..w * h {
+        let u = (f(i % w) + 0.5) * each + x - left - 0.5
+        let v = (f(i / w) + 0.5) * each + y - top - 0.5
+        let sum: f32 = 0.0
+        let all: f32 = 0.0
+        for q in max(v - wide + 1.0, 0.0).to_u64()..umin((v + wide).to_u64() + 1, gh) {
+            let kv = 1.0 - abs(f(q) - v) / wide
+            if kv <= 0.0 { continue }
+            for r in max(u - wide + 1.0, 0.0).to_u64()..umin((u + wide).to_u64() + 1, gw) {
+                let k = kv * (1.0 - abs(f(r) - u) / wide)
+                if k <= 0.0 { continue }
+                all += k
+                sum += hid[q * gw + r] * k
+            }
+        }
+        let m = if all > 0.0 { sum / all } else { 0.0 }
+        out[i * 4 + 3] = (sat(if each < 0.7 { (m - 0.5) * 0.8 / each + 0.5 } else { m }) * 255.0 + 0.5).to_u8()
+    }
+}

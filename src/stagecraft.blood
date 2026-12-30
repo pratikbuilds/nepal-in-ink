@@ -1,0 +1,907 @@
+/// What a playhouse is made of: stage and pit, the gilded arch with its curtains, old stage machinery, boxes and seats.
+namespace city
+
+/// The stage floor, the floor of the orchestra pit, and the middle line of stage and hall.
+pub const STAGE_HIGH: f32 = 1.1
+pub const PIT_FLOOR: f32 = -0.85
+pub const HALL_MID: f32 = 1.2
+/// The front of the proscenium, and the front of the boxes on the left.
+pub const STAGE_ARCH: f32 = -8.7
+pub const LOGE_FRONT: f32 = -9.6
+/// The pit's rail and the rows of seats all curve round one point far behind the stage.
+const SEAT_FOCUS: f32 = -17.0
+const PIT_RAIL: f32 = 14.6
+const PIT_HALF: f32 = 8.6
+
+/// A place `r` from the point everything curves round and `a` radians to the right of the middle line.
+pub fn round_hall(r: f32, a: f32, y: f32) -> V3 { v3(HALL_MID + r * sin(a), y, SEAT_FOCUS + r * cos(a)) }
+/// How far forward the stage reaches at `x`.
+pub fn stage_lip(x: f32) -> f32 { -6.0 + 0.5 * (1.0 - power(abs(x - HALL_MID) / 10.8, 2.0)) }
+
+/// The floor of the house with the pit sunk into it. Floor plans are drawn as x and -z, then laid down.
+pub fn Kit.house_floor(mut k: Kit) {
+    let far = std.f32.asin(PIT_HALF / PIT_RAIL)
+    let edge: Vec<V2> = []
+    for i in 0..29 { let p = round_hall(PIT_RAIL, mix(-far, far, f(i) / 28.0), 0.0); edge.push(v2(p.x, -p.z)) }
+    let floor_: Vec<V2> = [v2(-12.0, -11.7), v2(11.7, -11.7), v2(11.7, 6.6), v2(HALL_MID + PIT_HALF, 6.6)]
+    for i in 0..29 { floor_.push(edge[28 - i]) }
+    floor_.push(v2(HALL_MID - PIT_HALF, 6.6))
+    floor_.push(v2(-12.0, 6.6))
+    let laid = k.put(turn_x(-PI * 0.5))
+    k.look = TILES
+    k.prism(floor_, PIT_FLOOR, 0.0)
+    k.look = DECK
+    let low = edge.clone()
+    low.push(v2(HALL_MID + PIT_HALF, 6.6))
+    low.push(v2(HALL_MID - PIT_HALF, 6.6))
+    k.prism(low, PIT_FLOOR - 0.1, PIT_FLOOR)
+    k.at = laid
+}
+
+/// The raised stage, its boards running from side to side.
+pub fn Kit.stage_floor(mut k: Kit) {
+    let front: Vec<V2> = []
+    let wall: Vec<V2> = []
+    for i in 0..25 { let x = mix(-9.6, 12.0, f(i) / 24.0); front.push(v2(x, -stage_lip(x))); wall.push(v2(x, 0.14 - stage_lip(x))) }
+    for p in [v2(12.0, 12.0), v2(-9.6, 12.0)] { front.push(p); wall.push(p) }
+    let laid = k.put(turn_x(-PI * 0.5))
+    k.look = PLASTER
+    k.dye = IVORY
+    k.prism([v2(min(q.x, 10.35), q.y) for q in wall], PIT_FLOOR - 0.05, STAGE_HIGH - 0.12)
+    k.dye = 0
+    k.look = DECK
+    k.prism(front, STAGE_HIGH - 0.12, STAGE_HIGH)
+    k.at = laid
+    k.under_stage()
+}
+/// The room under the open side of the stage, seen through three low arches: a wheel that works the waves, a barrel and a trunk.
+fn Kit.under_stage(mut k: Kit) {
+    let high = STAGE_HIGH - 0.12
+    k.look = PLASTER
+    k.dye = IVORY
+    k.box(10.35, -0.05, -5.98 - 0.20, 11.80, high, -5.98)
+    let side = k.put(shift(11.80, 0.0, 0.0).then(turn_y(PI * 0.5)))
+    let holes: Vec<Vec<V2>> = []
+    for i in 0..3 {
+        let x = 7.05 + 1.92 * f(i)
+        let h: Vec<V2> = [v2(x - 0.72, 0.08), v2(x + 0.72, 0.08), v2(x + 0.72, 0.38)]
+        for j in 1..12 { let a = f(j) / 12.0 * PI; h.push(v2(x + 0.72 * cos(a), 0.38 + 0.44 * sin(a))) }
+        h.push(v2(x - 0.72, 0.38))
+        holes.push(h)
+    }
+    k.plate([v2(5.98, -0.05), v2(12.0, -0.05), v2(12.0, high), v2(5.98, high)], holes, 0.0, 0.20)
+    k.look = GILT
+    k.dye = 0
+    k.box(5.98, high - 0.10, 0.20, 12.0, high - 0.04, 0.225)
+    k.at = side
+    k.look = WOOD
+    k.box(10.35, -0.05, -12.0, 11.80, 0.02, -6.18)
+    k.look = PLASTER
+    k.dye = OCHRE
+    k.box(10.35, 0.0, -12.0, 10.42, high, -6.18)
+    for i in 0..3 { k.lamp(v3(11.2, 0.78, -6.75 - 1.92 * f(i)), 1.3, 0.08, 2.4, v3(1.0, 0.72, 0.38)) }
+    k.look = CASK
+    k.dye = 0
+    let w = k.put(shift(11.25, 0.40, -8.97).then(turn_y(PI * 0.5)))
+    k.prism_ring(0.30, 0.38, -0.05, 0.05, 24)
+    for i in 0..3 { let a = f(i) / 3.0 * PI + 0.3; k.rod(v3(cos(a) * 0.34, sin(a) * 0.34, 0.0), v3(-cos(a) * 0.34, -sin(a) * 0.34, 0.0), 0.022, 6) }
+    for i in 0..12 { let a = f(i) / 12.0 * TAU; k.rod(v3(cos(a) * 0.37, sin(a) * 0.37, 0.0), v3(cos(a) * 0.46, sin(a) * 0.46, 0.0), 0.022, 5) }
+    k.at = w
+    k.turned(11.25, 0.02, -7.15, [v2(0.19, 0.0), v2(0.25, 0.20), v2(0.25, 0.36), v2(0.19, 0.56), v2(0.0, 0.55)], 14)
+    k.look = CLOTH
+    k.dye = PETROL
+    k.box(10.95, 0.02, -11.25, 11.45, 0.40, -10.50)
+    k.look = GILT
+    k.dye = 0
+    for z in [-11.10f32, -10.66] { k.box(10.93, 0.02, z - 0.03, 11.47, 0.42, z + 0.03) }
+}
+
+// ---- The proscenium. Its own frame: x from the middle of the opening, y up from the boards, z = 0 its front.
+
+/// Half the width of the stage opening, where its arch begins, and how far the arch rises above that.
+const ARCH_HALF: f32 = 6.7
+const ARCH_FOOT: f32 = 5.2
+const ARCH_TALL: f32 = 2.9
+
+/// Half the width of the niches in its piers.
+const NICHE_HALF: f32 = 0.62
+
+/// The edge of the stage opening, or a line `out_` meters outside it: up the left side, over the arch and down the right.
+fn arch_edge(out_: f32, n: u64) -> Vec<V2> {
+    let p: Vec<V2> = [v2(-ARCH_HALF - out_, 0.0)]
+    for i in 0..n + 1 { let t = PI * (1.0 - f(i) / f(n)); p.push(v2((ARCH_HALF + out_) * cos(t), ARCH_FOOT + (ARCH_TALL + out_) * sin(t))) }
+    p.push(v2(ARCH_HALF + out_, 0.0))
+    p
+}
+/// The curved top of the wall over the opening.
+fn arch_brow(x: f32) -> f32 { 7.9 + 2.15 * sqrt(1.0 - x * x / 47.0) }
+
+/// A band of gilded beads or dentils from `x0` to `x1`.
+fn Kit.house_dentils(mut k: Kit, x0: f32, x1: f32, y: f32, z: f32, w: f32, tall: f32, deep: f32) {
+    let n = umax(((x1 - x0) / (w * 2.0)).to_u64(), 1)
+    let pitch_ = (x1 - x0) / f(n)
+    for i in 0..n { let c = x0 + pitch_ * (f(i) + 0.5); k.box(c - w * 0.5, y, z, c + w * 0.5, y + tall, z + deep) }
+}
+
+/// A gilded flower of round petals lying on a wall that faces +z.
+fn Kit.gilt_flower(mut k: Kit, x: f32, y: f32, z: f32, r: f32, n: u64) {
+    for i in 0..n { let a = (f(i) + 0.5) / f(n) * TAU; k.ball(v3(x + cos(a) * r * 0.60, y + sin(a) * r * 0.60, z), v3(r * 0.38, r * 0.38, r * 0.20), 9) }
+    k.ball(v3(x, y, z + r * 0.10), v3(r * 0.30, r * 0.30, r * 0.24), 9)
+}
+
+/// The head of a column: two rows of gilded leaves, four curled horns and a slab on top. `r` is the column's radius.
+fn Kit.leafy_capital(mut k: Kit, r: f32, tall: f32) {
+    k.look = GILT
+    k.dye = 0
+    k.lathe([v2(r * 1.05, 0.0), v2(r * 1.22, tall * 0.04), v2(r * 1.22, tall * 0.09), v2(r * 0.98, tall * 0.12), v2(r * 1.02, tall * 0.55), v2(r * 1.40, tall * 0.86)], 18)
+    for row in 0..2 {
+        for i in 0..8 {
+            let a = (f(i) + 0.5 * f(row)) / 8.0 * TAU
+            let o = v3(sin(a), 0.0, cos(a))
+            if o.dot(EYE) > 0.45 { continue }
+            let y = tall * (0.14 + 0.30 * f(row))
+            let long = tall * 0.40
+            k.tube([v3(0.0, y, 0.0).go(o, r * 0.98), v3(0.0, y + long * 0.55, 0.0).go(o, r * 1.16), v3(0.0, y + long * 0.95, 0.0).go(o, r * 1.36), v3(0.0, y + long * 0.86, 0.0).go(o, r * 1.62)], [r * 0.30, r * 0.32, r * 0.24, r * 0.12], 7)
+        }
+    }
+    for i in 0..4 {
+        let a = (f(i) + 0.5) * PI * 0.5
+        let o = v3(sin(a), 0.0, cos(a))
+        k.tube([v3(0.0, tall * 0.62, 0.0).go(o, r * 1.0), v3(0.0, tall * 0.88, 0.0).go(o, r * 1.55), v3(0.0, tall * 0.84, 0.0).go(o, r * 1.88), v3(0.0, tall * 0.72, 0.0).go(o, r * 1.74)], [r * 0.14, r * 0.18, r * 0.17, r * 0.10], 7)
+    }
+    k.look = PLASTER
+    k.dye = IVORY
+    k.block(0.0, tall * 0.88, 0.0, r * 3.1, tall * 0.12, r * 3.1)
+    k.look = GILT
+    k.dye = 0
+    k.ball(v3(0.0, tall * 0.92, r * 1.55), v3(r * 0.32, r * 0.32, r * 0.18), 9)
+    k.ball(v3(r * 1.55, tall * 0.92, 0.0), v3(r * 0.18, r * 0.32, r * 0.32), 9)
+}
+
+/// A twisted column of rose marble, a gilded vine climbing in its groove. Stands at local origin on a square foot.
+fn Kit.twisted_column(mut k: Kit, tall: f32, r: f32, way: f32) {
+    let foot: f32 = 0.30
+    let head: f32 = 0.62
+    k.look = PLASTER
+    k.dye = IVORY
+    k.block(0.0, 0.0, 0.0, r * 3.0, 0.09, r * 3.0)
+    k.lathe([v2(r * 1.42, 0.09), v2(r * 1.50, 0.13), v2(r * 1.42, 0.18), v2(r * 1.18, 0.20)], 22)
+    k.look = GILT
+    k.dye = 0
+    k.lathe([v2(r * 1.18, 0.20), v2(r * 1.30, 0.225), v2(r * 1.30, 0.25), v2(r * 1.10, 0.27), v2(r * 1.05, foot)], 22)
+    let shaft = tall - foot - head
+    let turns: f32 = 4.5
+    let n: u64 = 90
+    let path: Vec<V3> = []
+    for i in 0..n + 1 {
+        let t = f(i) / f(n)
+        let a = way * t * turns * TAU + 0.6
+        let off = r * 0.34 * step(0.0, 0.07, t) * step(1.0, 0.93, t)
+        path.push(v3(cos(a) * off, foot + shaft * t, sin(a) * off))
+    }
+    k.look = MARBLE
+    k.dye = ROSE
+    k.tube(path, [r * 0.86], 20)
+    // The vine lies opposite the bulge, on the side that can be seen.
+    k.look = GILT
+    k.dye = 0
+    let vine: Vec<V3> = []
+    for i in 0..n * 2 + 1 {
+        let t = 0.03 + 0.94 * f(i) / f(n * 2)
+        let a = way * t * turns * TAU + 0.6 + PI
+        vine.push(v3(cos(a) * r * 0.80, foot + shaft * t, sin(a) * r * 0.80))
+    }
+    k.tube(vine, [r * 0.17], 7)
+    for i in 0..n * 2 {
+        if i % 4 != 2 { continue }
+        let p = vine[i]
+        let o = v3(p.x, 0.0, p.z).norm()
+        if o.dot(EYE) > 0.25 { continue }
+        let d = vine[i + 1].sub(p).norm()
+        let up: f32 = if (i / 4) % 2 == 0 { 1.0 } else { -1.0 }
+        k.leaf(p.go(o, r * 0.10), d.go(v3(0.0, up, 0.0), 0.9).go(o, 0.35).norm(), o, r * 0.78, r * 0.50)
+    }
+    let e = k.put(shift(0.0, tall - head, 0.0))
+    k.leafy_capital(r, head)
+    k.at = e
+}
+
+/// A pair of columns on one side of the stage, on pedestals and under a piece of entablature. `s` is 1 on the right.
+fn Kit.column_pair(mut k: Kit, s: f32) {
+    let x0 = if s > 0.0 { 7.36 } else { -10.74 }
+    let x1 = x0 + 3.38
+    let z: f32 = 0.50
+    for q in 0..2 {
+        let x = s * if q == 0 { 7.92 } else { 10.20 }
+        // Pedestal with a panel of rose marble.
+        k.look = PLASTER
+        k.dye = IVORY
+        k.block(x, 0.0, z, 1.0, 0.14, 1.0)
+        k.block(x, 0.14, z, 0.90, 0.08, 0.90)
+        k.block(x, 0.22, z, 0.80, 0.72, 0.80)
+        k.block(x, 0.94, z, 0.90, 0.07, 0.90)
+        k.block(x, 1.01, z, 0.98, 0.09, 0.98)
+        for w in 0..2 {
+            let e = k.put(shift(x, 0.0, z).then(turn_y(f(w) * PI * 0.5)))
+            k.look = MARBLE
+            k.dye = ROSE
+            k.box(-0.24, 0.34, 0.39, 0.24, 0.82, 0.412)
+            k.look = GILT
+            k.dye = 0
+            k.bar([v2(0.27, 0.31), v2(0.27, 0.85), v2(-0.27, 0.85), v2(-0.27, 0.31)], 0.40, 0.045, 0.03, true)
+            k.gilt_flower(0.0, 0.58, 0.42, 0.13, 6)
+            k.box(-0.45, 0.955, 0.44, 0.45, 0.985, 0.462)
+            k.at = e
+        }
+        let c = k.put(shift(x, 1.10, z))
+        k.twisted_column(4.90, 0.245, s * if q == 0 { 1.0 } else { -1.0 })
+        k.at = c
+    }
+    // Architrave, blue frieze with gilded flowers, dentils and cornice.
+    k.look = PLASTER
+    k.dye = IVORY
+    k.box(x0, 6.00, -0.1, x1, 6.16, 0.94)
+    k.box(x0 - 0.03, 6.16, -0.1, x1 + 0.03, 6.32, 0.97)
+    k.look = GILT
+    k.dye = 0
+    k.box(x0 - 0.06, 6.32, -0.1, x1 + 0.06, 6.385, 1.00)
+    k.look = PAINTED
+    k.dye = PETROL
+    k.box(x0 + 0.02, 6.385, -0.1, x1 - 0.02, 6.86, 0.93)
+    k.look = GILT
+    k.dye = 0
+    for i in 0..5 { k.gilt_flower(x0 + 0.36 + 0.665 * f(i), 6.62, 0.945, if i % 2 == 0 { 0.17 } else { 0.11 }, 6) }
+    let e = k.put(shift(x1 - 0.02, 0.0, 0.44).then(turn_y(PI * 0.5)))
+    k.gilt_flower(0.0, 6.62, 0.015, 0.17, 6)
+    k.at = e
+    k.look = PLASTER
+    k.dye = IVORY
+    k.box(x0, 6.86, -0.1, x1, 7.00, 0.95)
+    k.house_dentils(x0, x1, 6.88, 0.95, 0.085, 0.11, 0.07)
+    let g = k.put(shift(x1, 0.0, 0.0).then(turn_y(PI * 0.5)))
+    k.house_dentils(-0.95, 0.0, 6.88, 0.0, 0.085, 0.11, 0.07)
+    k.at = g
+    k.box(x0 - 0.10, 7.00, -0.1, x1 + 0.10, 7.12, 1.08)
+    k.box(x0 - 0.20, 7.12, -0.1, x1 + 0.20, 7.25, 1.18)
+    k.look = GILT
+    k.dye = 0
+    k.box(x0 - 0.24, 7.25, -0.1, x1 + 0.24, 7.31, 1.22)
+    k.look = PLASTER
+    k.dye = IVORY
+    k.box(x0 - 0.14, 7.31, -0.1, x1 + 0.14, 7.38, 1.12)
+    k.gilded_spire(s * 10.18, 7.38, 0.50, 0.52, 1.95)
+}
+/// A slender pinnacle of ivory plaster with gilded buds and a gilded flower, about `tall` in all.
+fn Kit.gilded_spire(mut k: Kit, x: f32, y: f32, z: f32, w: f32, tall: f32) {
+    let h = w * 0.5
+    let shaft = tall * 0.38
+    let spike = tall * 0.52
+    k.look = PLASTER
+    k.dye = IVORY
+    k.block(x, y, z, w * 1.26, 0.09, w * 1.26)
+    k.block(x, y + 0.09, z, w, shaft - 0.09, w)
+    k.taper(x, y + shaft + w * 0.2, z, w * 0.88, w * 0.88, spike, 0.03, 0.03)
+    for i in 0..4 {
+        let e = k.put(shift(x, y, z).then(turn_y(f(i) * PI * 0.5)))
+        k.look = PLASTER
+        k.dye = IVORY
+        k.gablet(0.0, shaft, h * 1.12, w * 0.95, h * 0.6, h * 1.12, 0.0)
+        k.look = GILT
+        k.dye = 0
+        k.roll([v2(h * 1.14, shaft), v2(0.0, shaft + w * 0.97), v2(-h * 1.14, shaft)], h * 1.12, 0.028, false)
+        k.bar(opening(0.0, 0.18, w * 0.27, shaft * 0.34, 1.5, 5), h, 0.040, 0.03, false)
+        k.at = e
+    }
+    k.look = GILT
+    k.dye = 0
+    let foot = y + shaft + w * 0.2
+    for sx in [1.0f32, -1.0] { for sz in [1.0f32, -1.0] { k.buds(v3(x + sx * w * 0.44, foot, z + sz * w * 0.44), v3(x, foot + spike, z), v3(sx * 0.7, 0.1, sz * 0.7), 0.20, w * 0.27) } }
+    k.finial(x, foot + spike, z, w * 0.72)
+}
+
+/// The wall round the stage opening with all its gilding. Figures and crest are set on it afterward.
+pub fn Kit.proscenium(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    let back: f32 = -0.7
+    let outline_: Vec<V2> = [v2(ARCH_HALF, 0.0), v2(10.8, 0.0), v2(10.8, 7.6)]
+    for i in 0..33 { let x = mix(6.6, -6.6, f(i) / 32.0); outline_.push(v2(x, arch_brow(x))) }
+    outline_.push(v2(-10.8, 7.6))
+    outline_.push(v2(-10.8, 0.0))
+    let inside = arch_edge(0.0, 40)
+    for i in 0..inside.len() - 1 { outline_.push(inside[i]) }
+    k.look = PLASTER
+    k.dye = IVORY
+    let holes: Vec<Vec<V2>> = []
+    for w in [1.0f32, -1.0] {
+        let h: Vec<V2> = [v2(w * 9.06 - NICHE_HALF, 1.62), v2(w * 9.06 + NICHE_HALF, 1.62)]
+        for i in 0..17 { let a = f(i) / 16.0 * PI; h.push(v2(w * 9.06 + cos(a) * NICHE_HALF, 1.62 + 2.06 + sin(a) * NICHE_HALF)) }
+        holes.push(h)
+    }
+    k.plate(outline_, holes, back, 0.0)
+    k.shell_niche(9.06, 1.62, NICHE_HALF, 2.06)
+    k.shell_niche(-9.06, 1.62, NICHE_HALF, 2.06)
+    // The frame of the opening: a rose band with gilded flowers between two gilded rolls.
+    k.look = MARBLE
+    k.dye = ROSE
+    k.bar(arch_edge(0.30, 40), 0.0, 0.40, 0.05, false)
+    k.look = GILT
+    k.dye = 0
+    k.roll(arch_edge(0.06, 40), 0.0, 0.085, false)
+    k.roll(arch_edge(0.55, 40), 0.0, 0.070, false)
+    k.bar(arch_edge(0.70, 40), 0.0, 0.05, 0.045, false)
+    k.roll(arch_edge(0.05, 40), back + 0.05, 0.05, false)
+    let line = arch_edge(0.30, 180)
+    let gone: f32 = 0.15
+    for i in 1..line.len() {
+        let l = line[i].sub(line[i - 1]).len()
+        let at = gone
+        gone += l
+        // The straight sides are single long steps.
+        let n = (gone / 0.62).to_u64()
+        for q in (at / 0.62).to_u64()..n {
+            let p = line[i - 1].lerp(line[i], (f(q + 1) * 0.62 - at) / l)
+            k.gilt_flower(p.x, p.y, 0.055, 0.125, 5)
+        }
+    }
+    // Scrolls and flowers in the field above, spreading from the mask on the keystone.
+    k.look = GILT
+    k.dye = 0
+    for w in [1.0f32, -1.0] {
+        k.gilt_swirl(v2(0.78 * w, 9.02), v2(2.30 * w, 9.18), 1.05 * w, -1.05 * w, 0.2 * w, 0.03, 0.062)
+        k.gilt_swirl(v2(2.72 * w, 9.04), v2(4.10 * w, 8.72), 1.0 * w, -1.05 * w, 0.2 * w, 0.03, 0.055)
+        k.gilt_swirl(v2(4.50 * w, 8.52), v2(5.62 * w, 7.92), 0.95 * w, -1.0 * w, 0.1 * w, 0.03, 0.050)
+        k.gilt_flower(2.50 * w, 9.12, 0.03, 0.15, 7)
+        k.gilt_flower(4.28 * w, 8.62, 0.03, 0.13, 7)
+        // A round picture over each niche.
+        let e = k.put(shift(9.06 * w, 5.05, 0.0))
+        k.roll(ring2(0.0, 0.0, 0.36, 26), 0.0, 0.05, true)
+        k.gilt_flower(0.0, 0.0, 0.02, 0.24, 8)
+        k.at = e
+    }
+    // The curved cornice on top.
+    let top: Vec<V3> = [v3(mix(-6.85, 6.85, f(i) / 40.0), arch_brow(mix(-6.85, 6.85, f(i) / 40.0)), 0.0) for i in 0..41]
+    k.look = PLASTER
+    k.dye = IVORY
+    k.sweep(top, [v2(-0.42, 0.0), v2(-0.42, 0.07), v2(-0.28, 0.12), v2(-0.20, 0.30), v2(-0.10, 0.36), v2(-0.10, 0.46), v2(0.10, 0.46), v2(0.10, back)], v3(0.0, 0.0, 1.0), false)
+    k.look = GILT
+    k.dye = 0
+    k.sweep(top, [v2(0.10, 0.44), v2(0.10, 0.52), v2(0.17, 0.52), v2(0.17, 0.30), v2(0.10, 0.30)], v3(0.0, 0.0, 1.0), false)
+    k.sweep(top, [v2(-0.50, 0.0), v2(-0.50, 0.045), v2(-0.45, 0.045), v2(-0.45, 0.0)], v3(0.0, 0.0, 1.0), false)
+    // The gable ends in a gilded scroll on each side.
+    for s in [1.0f32, -1.0] {
+        let e = k.put(shift(6.98 * s, arch_brow(6.85) + 0.02, 0.0))
+        k.look = PLASTER
+        k.dye = IVORY
+        k.prism([v2(cos(f(i) / 24.0 * TAU) * 0.40, sin(f(i) / 24.0 * TAU) * 0.40) for i in 0..24], back, 0.50)
+        k.look = GILT
+        k.dye = 0
+        k.tube([v3(q.x, q.y, 0.515) for q in scroll(0.0, 0.0, 0.345, 1.7, PI * 0.5, -s)], [0.048], 8)
+        k.ball(v3(0.0, 0.0, 0.52), v3(0.085, 0.085, 0.06), 10)
+        k.at = e
+    }
+    for s in [1.0f32, -1.0] { k.column_pair(s) }
+    k.look = look
+    k.dye = dye
+}
+
+// ---- The boxes. One bay in its own frame: x along the front, y up from the floor of the box, z = 0 its front.
+
+/// Width of a bay, height from floor to floor, and how far a parapet swells out over the hall.
+const LOGE_WIDE: f32 = 3.08
+const LOGE_TALL: f32 = 2.8
+const LOGE_SWELL: f32 = 0.42
+
+/// How far the parapet stands out at `x`.
+fn loge_belly(x: f32) -> f32 { LOGE_SWELL * power(cos(sat(abs(x) / 1.40) * PI * 0.5), 0.75) }
+
+/// An arch with round shoulders that sweep up to a point, from the right foot over the tip to the left foot.
+fn loge_arch(half: f32, rise: f32, n: u64) -> Vec<V2> {
+    let p: Vec<V2> = []
+    for i in 0..2 * n + 1 {
+        let x = cos(f(i) / f(2 * n) * PI)
+        let t = 1.0 - abs(x)
+        p.push(v2(x * half, rise * (0.62 * sqrt(max(1.0 - x * x, 0.0)) + 0.38 * power(t, 4.0))))
+    }
+    p
+}
+/// How far the front of a solid parapet stands out at the height `y`.
+fn loge_bulge(x: f32, y: f32) -> f32 { 0.03 + loge_belly(x) + 0.07 * sin(sat((y - 0.02) / 0.80) * PI) }
+/// Gilded relief on a parapet: a blue medallion with a star, a garland of laurel to each side.
+fn Kit.parapet_relief(mut k: Kit) {
+    let z = loge_bulge(0.0, 0.42)
+    k.look = PAINTED
+    k.dye = PETROL
+    k.ball(v3(0.0, 0.42, z), v3(0.17, 0.215, 0.030), 22)
+    k.look = GILT
+    k.dye = 0
+    k.roll([v2(cos(f(i) / 28.0 * TAU) * 0.185, 0.42 + sin(f(i) / 28.0 * TAU) * 0.23) for i in 0..28], z, 0.030, true)
+    let e = k.put(shift(0.0, 0.42, z + 0.026))
+    k.star_plate(0.0, 0.0, 0.14, 8, 0.022)
+    k.at = e
+    for s in [1.0f32, -1.0] {
+        for i in 0..19 {
+            let t = (f(i) + 0.5) / 19.0
+            let x = mix(0.24, 1.16, t)
+            let y = 0.63 - 0.24 * 4.0 * t * (1.0 - t)
+            let r = 0.030 + 0.016 * sin(PI * t)
+            k.ball(v3(s * x, y, loge_bulge(x, y) + 0.012), v3(0.034, r, 0.026), 8)
+        }
+        k.gilt_flower(s * 1.20, 0.64, loge_bulge(1.20, 0.64) + 0.01, 0.085, 6)
+        k.gilt_flower(s * 0.70, 0.385, loge_bulge(0.70, 0.385) + 0.02, 0.060, 6)
+        k.tube([v3(s * 1.20, 0.60, loge_bulge(1.20, 0.60) + 0.02), v3(s * 1.22, 0.44, loge_bulge(1.22, 0.44) + 0.02), v3(s * 1.19, 0.30, loge_bulge(1.19, 0.30) + 0.01)], [0.012, 0.022, 0.006], 6)
+    }
+}
+
+/// A drape drawn aside to `s` and held by a gilded cord. It hangs from `y1` to `y0`, its outer edge at `x`.
+fn Kit.side_drape(mut k: Kit, x: f32, y0: f32, y1: f32, z: f32, s: f32, wide: f32, color: u32) {
+    let tie: f32 = 0.60
+    k.cloth(30, 16, 0.0, 0, { u, _ => if u > 0.90 { (GILT, 0) } else { (CLOTH, color) } }, { u, v =>
+        let w = mix(wide, wide * 0.20, step(0.0, tie, v)) + wide * 0.22 * step(tie, 1.0, v)
+        v3(x - s * w * u, mix(y1, y0, v), z + 0.045 * sin(u * TAU * 3.0) * mix(1.0, 0.45, step(0.2, tie, v)))
+    })
+    k.look = GILT
+    k.dye = 0
+    let y = mix(y1, y0, tie)
+    k.tube([v3(x + s * 0.02, y + 0.05, z), v3(x - s * wide * 0.10, y, z + 0.07), v3(x - s * wide * 0.23, y + 0.02, z)], [0.028], 6)
+    k.ball(v3(x - s * wide * 0.12, y - 0.10, z + 0.075), v3(0.035, 0.07, 0.035), 7)
+}
+
+/// A gilded chair with a round ruby seat, looking along +z.
+fn Kit.gilt_chair(mut k: Kit, color: u32) {
+    k.look = GILT
+    k.dye = 0
+    for s in [1.0f32, -1.0] {
+        k.tube([v3(0.17 * s, 0.44, 0.16), v3(0.19 * s, 0.22, 0.19), v3(0.17 * s, 0.0, 0.17)], [0.024, 0.018, 0.014], 6)
+        k.tube([v3(0.16 * s, 0.0, -0.20), v3(0.15 * s, 0.44, -0.17), v3(0.18 * s, 0.70, -0.20), v3(0.14 * s, 0.93, -0.25), v3(0.0, 0.99, -0.27)], [0.016, 0.022, 0.020, 0.020, 0.024], 6)
+    }
+    k.turned(0.0, 0.40, 0.0, [v2(0.20, 0.0), v2(0.23, 0.02), v2(0.23, 0.05), v2(0.20, 0.06)], 16)
+    k.look = CLOTH
+    k.dye = color
+    k.ball(v3(0.0, 0.455, 0.0), v3(0.205, 0.055, 0.205), 14)
+    let e = k.put(shift(0.0, 0.76, -0.225).then(turn_x(-0.22)))
+    k.ball(v3(0.0, 0.0, 0.0), v3(0.125, 0.155, 0.035), 14)
+    k.at = e
+}
+
+/// A gilded bracket with two little globes of light, on a wall facing +z.
+fn Kit.globe_bracket(mut k: Kit, x: f32, y: f32, z: f32, s: f32, power: f32) {
+    k.look = GILT
+    k.dye = 0
+    k.ball(v3(x, y, z), v3(0.06 * s, 0.10 * s, 0.03 * s), 10)
+    for w in [1.0f32, -1.0] {
+        k.tube(curve([v3(x, y - 0.04 * s, z), v3(x + 0.07 * w * s, y - 0.10 * s, z + 0.12 * s), v3(x + 0.15 * w * s, y + 0.02 * s, z + 0.16 * s)], 5), [0.016 * s], 5)
+        k.turned(x + 0.15 * w * s, y + 0.01 * s, z + 0.16 * s, [v2(0.015 * s, 0.0), v2(0.05 * s, 0.03 * s), v2(0.045 * s, 0.045 * s)], 8)
+        k.look = LAMP_GLASS
+        k.ball(v3(x + 0.15 * w * s, y + 0.115 * s, z + 0.16 * s), v3(0.070 * s, 0.080 * s, 0.070 * s), 11)
+        k.look = GILT
+    }
+    if power > 0.0 { k.lamp(v3(x, y + 0.12 * s, z + 0.24 * s), power, 0.12, 2.2 + 2.0 * sqrt(power), v3(1.0, 0.68, 0.34)) }
+}
+
+/// The post between two boxes, from the floor of one tier to the next: a panel below, a slim marble shaft above.
+fn Kit.loge_post(mut k: Kit, lit: f32) {
+    k.look = PAINTED
+    k.dye = IVORY
+    k.box(-0.19, -0.30, -0.10, 0.19, 0.94, 0.12)
+    k.look = GILT
+    k.dye = 0
+    k.box(-0.21, 0.94, -0.10, 0.21, 0.98, 0.15)
+    k.bar([v2(0.12, 0.08), v2(0.12, 0.80), v2(-0.12, 0.80), v2(-0.12, 0.08)], 0.12, 0.022, 0.018, true)
+    k.gilt_flower(0.0, 0.44, 0.13, 0.085, 6)
+    k.turned(0.0, 0.98, 0.02, [v2(0.10, 0.0), v2(0.115, 0.03), v2(0.10, 0.06), v2(0.075, 0.08)], 14)
+    k.look = MARBLE
+    k.dye = ROSE
+    k.turned(0.0, 1.06, 0.02, [v2(0.070, 0.0), v2(0.062, 1.04)], 14)
+    k.look = GILT
+    k.dye = 0
+    k.turned(0.0, 2.10, 0.02, [v2(0.062, 0.0), v2(0.085, 0.015), v2(0.075, 0.05), v2(0.10, 0.16), v2(0.145, 0.22), v2(0.145, 0.25)], 14)
+    k.globe_bracket(0.0, 1.42, 0.10, 1.0, lit)
+}
+
+/// One box. Tier 1 has a solid painted parapet hung with velvet, tier 2 a gilded balustrade.
+fn Kit.loge(mut k: Kit, tier: u64, lit: f32) {
+    let h = LOGE_WIDE * 0.5
+    let deep: f32 = -1.95
+    // Floor with its swelling front, back wall and the partition on the side that can be seen.
+    let plan: Vec<V2> = [v2(h, -0.10), v2(-h, -0.10)]
+    for i in 0..21 { let x = mix(-1.40, 1.40, f(i) / 20.0); plan.push(v2(x, -0.10 - loge_belly(x) - 0.06)) }
+    plan.reverse()
+    let laid = k.put(turn_x(-PI * 0.5))
+    k.look = PAINTED
+    k.dye = IVORY
+    k.prism([v2(q.x, q.y) for q in plan], -0.20, 0.0)
+    k.at = laid
+    k.look = WOOD
+    k.dye = 0
+    let boards: Vec<V3> = [v3(-h, 0.004, 0.10)]
+    for i in 0..21 { let x = mix(-1.40, 1.40, f(i) / 20.0); boards.push(v3(x, 0.004, 0.10 + loge_belly(x))) }
+    boards.push(v3(h, 0.004, 0.10))
+    boards.push(v3(h, 0.004, deep))
+    boards.push(v3(-h, 0.004, deep))
+    k.flat(boards)
+    k.look = PLASTER
+    k.dye = CORAL
+    k.box(-h, 0.0, deep - 0.05, h, LOGE_TALL - 0.2, deep)
+    k.box(-h - 0.05, 0.0, deep, -h + 0.05, LOGE_TALL - 0.2, -0.10)
+    // The front over the opening.
+    let hole: Vec<V2> = [v2(1.33, 0.0)]
+    for q in loge_arch(1.33, 0.46, 10) { hole.push(v2(q.x, 1.98 + q.y)) }
+    hole.push(v2(-1.33, 0.0))
+    let front: Vec<V2> = [v2(1.33, 0.0), v2(h, 0.0), v2(h, LOGE_TALL - 0.2), v2(-h, LOGE_TALL - 0.2), v2(-h, 0.0)]
+    for i in 1..hole.len() { front.push(hole[hole.len() - i]) }
+    k.look = PAINTED
+    k.dye = IVORY
+    k.prism(front, -0.16, 0.0)
+    k.look = GILT
+    k.dye = 0
+    k.roll([v2(q.x * 1.02, 2.01 + q.y) for q in loge_arch(1.33, 0.46, 14)], 0.0, 0.035, false)
+    k.bud(v3(0.0, 2.49, 0.02), v3(0.0, -0.2, 1.0).norm(), 0.15)
+    for s in [1.0f32, -1.0] { k.tube(curve([v3(0.10 * s, 2.50, 0.03), v3(0.45 * s, 2.44, 0.03), v3(0.85 * s, 2.36, 0.03), v3(1.12 * s, 2.44, 0.03), v3(1.06 * s, 2.52, 0.03)], 5), [0.028, 0.02], 6) }
+    // Drapes.
+    for s in [1.0f32, -1.0] { k.side_drape(1.36 * s, 0.60, 2.42, -0.24, s, 0.85, RUBY) }
+    k.cloth(48, 6, 0.0, 0, { _, v => if v > 0.80 { (GILT, 0) } else { (CLOTH, RUBY) } }, { u, v =>
+        v3(mix(-1.34, 1.34, u), mix(2.46, 2.10 - 0.19 * abs(sin(u * PI * 3.0)), v), -0.20 + 0.03 * sin(u * TAU * 9.0) * v)
+    })
+    k.lamp(v3(0.0, 1.95, -1.0), 1.5, 0.2, 3.4, v3(1.0, 0.70, 0.38))
+    // The parapet.
+    if tier == 1 {
+        k.look = PAINTED
+        k.dye = IVORY
+        k.sheet(28, 8, { u, v => let x = mix(-1.40, 1.40, u); v3(x, 0.02 + 0.80 * v, 0.03 + loge_belly(x) + 0.07 * sin(v * PI)) })
+        k.look = GILT
+        k.dye = 0
+        k.parapet_relief()
+        for y in [0.05f32, 0.72] { k.tube([v3(mix(-1.40, 1.40, f(i) / 24.0), y, 0.06 + loge_belly(mix(-1.40, 1.40, f(i) / 24.0)) + if y > 0.5 { 0.05 } else { 0.0 }) for i in 0..25], [0.026], 6) }
+    } else {
+        k.look = GILT
+        k.dye = 0
+        for i in 0..17 {
+            let x = mix(-1.30, 1.30, f(i) / 16.0)
+            k.turned(x, 0.05, 0.05 + loge_belly(x), [v2(0.030, 0.0), v2(0.018, 0.08), v2(0.042, 0.24), v2(0.040, 0.32), v2(0.016, 0.52), v2(0.030, 0.62), v2(0.030, 0.70)], 9)
+        }
+        k.tube([v3(mix(-1.40, 1.40, f(i) / 24.0), 0.04, 0.05 + loge_belly(mix(-1.40, 1.40, f(i) / 24.0))) for i in 0..25], [0.040], 6)
+        k.tube([v3(mix(-1.40, 1.40, f(i) / 24.0), 0.76, 0.05 + loge_belly(mix(-1.40, 1.40, f(i) / 24.0))) for i in 0..25], [0.030], 6)
+    }
+    // The padded rail.
+    k.look = CLOTH
+    k.dye = RUBY
+    k.tube([v3(mix(-1.42, 1.42, f(i) / 24.0), 0.85, 0.04 + loge_belly(mix(-1.42, 1.42, f(i) / 24.0))) for i in 0..25], [0.072], 9)
+    // Three chairs side by side, turned a little toward the stage.
+    for q in [(-0.80f32, -0.34f32), (0.0, -0.50), (0.80, -0.34)] {
+        let e = k.put(shift(q.0, 0.0, q.1).then(turn_y(0.35)))
+        k.gilt_chair(RUBY)
+        k.at = e
+    }
+    let p = k.put(shift(-h, 0.0, 0.0))
+    k.loge_post(lit)
+    k.at = p
+}
+
+// ---- The old sea scene. Scenery is cut from boards: outlines in x and y, given a little thickness along z.
+
+/// The edge of a row of wooden waves, `n` crests from `x0`, each `wide` long and curling over toward +x.
+fn stage_wave_line(x0: f32, n: u64, wide: f32, tall: f32) -> Vec<V2> {
+    let one: [V2; 13] = [v2(0.0, 0.03), v2(0.17, 0.07), v2(0.34, 0.20), v2(0.48, 0.42), v2(0.58, 0.68), v2(0.68, 0.90), v2(0.80, 1.0), v2(0.93, 0.97), v2(1.05, 0.80), v2(0.95, 0.80), v2(0.865, 0.68), v2(0.84, 0.44), v2(0.90, 0.18)]
+    let p: Vec<V2> = []
+    for i in 0..n { for q in one { p.push(v2(x0 + (f(i) + q.x) * wide, q.y * tall)) } }
+    p.push(v2(x0 + f(n) * wide, 0.03 * tall))
+    p
+}
+/// One row of waves on its board, standing `foot` above the stage.
+fn Kit.wave_row(mut k: Kit, foot: f32, wide: f32, tall: f32, color: u32, light: u32) {
+    let n = (17.0 / wide).to_u64()
+    let x0 = f(n) * wide * -0.5
+    let line = stage_wave_line(x0, n, wide, tall)
+    let board: Vec<V2> = [v2(x0, -foot), v2(-x0, -foot)]
+    for i in 0..line.len() { board.push(line[line.len() - 1 - i]) }
+    k.look = PAINTED
+    k.dye = color
+    k.prism(board, -0.05, 0.0)
+    k.dye = IVORY
+    k.bar(line, 0.0, 0.075, 0.03, false)
+    // Painted bands that follow every swell, and a curl inside each crest.
+    for i in 0..n {
+        let x = x0 + f(i) * wide
+        for b in 0..2 {
+            let d = 0.20 + 0.20 * f(b)
+            k.dye = light
+            k.bar([v2(x + (0.26 + 0.05 * f(b)) * wide, -d * 0.72 + 0.08 * tall), v2(x + 0.46 * wide, 0.36 * tall - d), v2(x + 0.60 * wide, 0.68 * tall - d), v2(x + 0.72 * wide, 0.86 * tall - d), v2(x + 0.83 * wide, 0.84 * tall - d * 1.1)], 0.0, 0.055 - 0.015 * f(b), 0.02, false)
+        }
+        k.mark([v3(q.x, q.y, 0.03) for q in scroll(x + 0.745 * wide, 0.70 * tall, 0.18 * tall, 1.2, 0.5, 1.0)], 1.7, 1)
+    }
+}
+
+/// A sail filled by wind blowing toward +x.
+fn stage_sail_line(x: f32, y0: f32, y1: f32, w0: f32, w1: f32, puff: f32) -> Vec<V2> {
+    let p: Vec<V2> = []
+    for i in 0..9 { let t = f(i) / 8.0; p.push(v2(x + mix(w0, w1, t) + puff * sin(t * PI), mix(y0, y1, t))) }
+    for i in 0..9 { let t = 1.0 - f(i) / 8.0; p.push(v2(x - mix(w0, w1, t) + puff * 0.55 * sin(t * PI), mix(y0, y1, t))) }
+    for i in 1..6 { let t = f(i) / 6.0; p.push(v2(x - w0 + 2.0 * w0 * t, y0 + 0.09 * sin(t * PI))) }
+    p
+}
+/// The painted wooden ship, three meters long, its waterline at y = 0, sailing toward +x.
+fn Kit.scenery_ship(mut k: Kit) {
+    k.look = PAINTED
+    k.dye = CRIMSON
+    k.prism([v2(-1.25, -0.40), v2(1.0, -0.40), v2(1.30, 0.02), v2(1.66, 0.44), v2(1.30, 0.42), v2(1.02, 0.36), v2(0.6, 0.27), v2(-0.2, 0.25), v2(-0.52, 0.40), v2(-0.58, 0.62), v2(-0.96, 0.72), v2(-1.02, 0.96), v2(-1.52, 1.10), v2(-1.44, 0.5)], -0.05, 0.0)
+    k.dye = IVORY
+    k.bar([v2(-1.40, 0.42), v2(-0.9, 0.24), v2(-0.2, 0.10), v2(0.6, 0.12), v2(1.38, 0.26)], 0.0, 0.10, 0.02, false)
+    k.look = GILT
+    k.dye = 0
+    k.bar([v2(-1.50, 1.08), v2(-1.02, 0.95), v2(-0.97, 0.71), v2(-0.58, 0.61), v2(-0.52, 0.39), v2(-0.2, 0.24), v2(0.6, 0.26), v2(1.02, 0.35), v2(1.64, 0.44)], 0.0, 0.055, 0.035, false)
+    k.bar([v2(-1.46, 0.62), v2(-1.0, 0.44)], 0.0, 0.035, 0.03, false)
+    for i in 0..4 { k.box(-1.36 + 0.14 * f(i), 0.70 - 0.035 * f(i), 0.0, -1.27 + 0.14 * f(i), 0.86 - 0.035 * f(i), 0.02) }
+    k.look = VOID
+    for i in 0..6 { let x = -0.95 + 0.36 * f(i); k.box(x, 0.10 + 0.05 * abs(f(i) - 3.2) * 0.8, 0.018, x + 0.09, 0.19 + 0.05 * abs(f(i) - 3.2) * 0.8, 0.03) }
+    // Masts, bowsprit, sails and flags.
+    k.look = CASK
+    for m in [(-0.98f32, 0.7f32, 2.25f32), (-0.12, 0.2, 3.15), (0.80, 0.3, 2.70)] { k.rod(v3(m.0, m.1, -0.03), v3(m.0, m.2, -0.03), 0.032, 6) }
+    k.rod(v3(1.2, 0.36, -0.03), v3(2.12, 0.98, -0.03), 0.028, 6)
+    k.look = SAIL
+    for q in [(-0.98f32, 1.15f32, 1.98f32, 0.34f32, 0.24f32), (-0.12, 0.72, 1.75, 0.50, 0.42), (-0.12, 1.86, 2.78, 0.40, 0.27), (0.80, 0.70, 1.55, 0.42, 0.35), (0.80, 1.66, 2.42, 0.33, 0.22)] {
+        k.dye = 0
+        k.prism(stage_sail_line(q.0, q.1, q.2, q.3, q.4, 0.15), 0.0, 0.03)
+        k.look = CASK
+        k.rod(v3(q.0 - q.4 - 0.04, q.2 + 0.01, 0.02), v3(q.0 + q.4 + 0.04, q.2 + 0.01, 0.02), 0.020, 5)
+        k.look = SAIL
+    }
+    k.prism([v2(2.06, 0.98), v2(1.05, 1.98), v2(1.22, 1.35), v2(1.36, 0.80)], 0.0, 0.025)
+    k.look = GILT
+    let e = k.put(shift(-0.02, 1.24, 0.035))
+    k.star_plate(0.0, 0.0, 0.24, 8, 0.02)
+    k.at = e
+    for m in [(-0.98f32, 2.25f32, 0.34f32), (-0.12, 3.15, 0.48), (0.80, 2.70, 0.40)] {
+        k.look = CLOTH
+        k.dye = RUBY
+        k.flat([v3(m.0, m.1, 0.0), v3(m.0, m.1 - 0.17, 0.0), v3(m.0 + m.2, m.1 - 0.05, 0.0)])
+        k.look = GILT
+        k.dye = 0
+        k.ball(v3(m.0, m.1 + 0.03, -0.02), v3(0.045, 0.045, 0.045), 8)
+    }
+    for q in [(v2(-0.98, 2.2), v2(-1.5, 1.08)), (v2(-0.12, 3.1), v2(-0.98, 2.2)), (v2(0.80, 2.65), v2(-0.12, 3.1)), (v2(0.80, 2.65), v2(2.1, 0.98)), (v2(-0.12, 1.8), v2(-0.56, 0.62)), (v2(0.80, 1.6), v2(1.3, 0.42))] { k.mark([v3(q.0.x, q.0.y, 0.04), v3(q.1.x, q.1.y, 0.04)], 1.3, 7) }
+}
+
+/// A cloud cut from a board, `w` and `h` half its size, with a gilded rim and scrolls painted in it.
+fn Kit.board_cloud(mut k: Kit, w: f32, h: f32, lobes: f32, turn: f32, cord: f32) {
+    let edge: Vec<V2> = []
+    for i in 0..96 {
+        let a = f(i) / 96.0 * TAU
+        let r = 0.86 + 0.20 * abs(sin(a * lobes * 0.5 + turn))
+        edge.push(v2(cos(a) * r * w, sin(a) * r * h * if sin(a) < 0.0 { 0.62 } else { 1.0 }))
+    }
+    k.look = PAINTED
+    k.dye = IVORY
+    k.prism(edge, -0.04, 0.0)
+    k.look = GILT
+    k.dye = 0
+    k.roll(edge, 0.0, 0.026, true)
+    for q in [(-0.42f32, 0.10f32, 0.40f32), (0.16, 0.26, 0.50), (0.52, -0.08, 0.34)] {
+        let r = q.2 * h
+        k.mark([v3(p.x * 1.35 + q.0 * w, p.y + q.1 * h, 0.012) for p in scroll(0.0, 0.0, r, 1.1, 2.6, -1.0)], 1.7, 9)
+        k.mark([v3(q.0 * w - r * 1.3 - 0.02, q.1 * h, 0.012), v3(q.0 * w - r * 0.4, q.1 * h - r * 1.05, 0.012), v3(q.0 * w + r * 1.4, q.1 * h - r * 1.0, 0.012)], 1.4, 9)
+    }
+    k.look = CASK
+    k.dye = 0
+    for s in [1.0f32, -1.0] { k.rod(v3(s * w * 0.55, h * 0.70, -0.02), v3(s * w * 0.55, cord, -0.02), 0.013, 4) }
+}
+
+/// The gilded sun's face, `r` across half, looking along +z.
+fn Kit.paper_sun_face(mut k: Kit, r: f32) needs { std.tasks.Tasks } {
+    let c = Clay.new()
+    let _ = c.put(scale(r, r, r))
+    c.k = 0.02 * r
+    c.egg(v3(0.0, 0.0, 0.0), v3(0.80, 0.80, 0.24))
+    c.k = 0.12 * r
+    for s in [1.0f32, -1.0] {
+        c.egg(v3(0.36 * s, -0.16, 0.17), v3(0.20, 0.17, 0.12))
+        c.bend([v3(0.10 * s, 0.22, 0.25), v3(0.30 * s, 0.33, 0.23), v3(0.54 * s, 0.22, 0.14)], 0.05, 0.055, 0.03)
+    }
+    c.k = 0.05 * r
+    c.rope([v3(0.0, 0.24, 0.24), v3(0.0, -0.02, 0.33), v3(0.0, -0.12, 0.35)], [0.05, 0.060, 0.085])
+    for s in [1.0f32, -1.0] { c.egg(v3(0.27 * s, 0.10, 0.22), v3(0.13, 0.065, 0.07)) }
+    c.rope([v3(-0.26, -0.33, 0.20), v3(-0.10, -0.40, 0.26), v3(0.0, -0.41, 0.27), v3(0.10, -0.40, 0.26), v3(0.26, -0.33, 0.20)], [0.03, 0.055, 0.05, 0.055, 0.03])
+    c.egg(v3(0.0, -0.60, 0.17), v3(0.15, 0.10, 0.08))
+    k.stamp(c.cut_in(GILT, 0, 0.032 * r, .Slices(v3(0.0, 1.0, 0.0))), Xf {})
+    k.look = GILT
+    k.dye = 0
+    k.roll(ring2(0.0, 0.0, 0.84 * r, 40), -0.02, 0.05 * r, true)
+    for s in [1.0f32, -1.0] {
+        k.mark([q.mul(r) for q in [v3(0.14 * s, 0.09, 0.295), v3(0.21 * s, 0.135, 0.300), v3(0.30 * s, 0.135, 0.290), v3(0.40 * s, 0.075, 0.250)]], 2.4, 7)
+        k.mark([q.mul(r) for q in [v3(0.16 * s, 0.075, 0.295), v3(0.27 * s, 0.040, 0.300), v3(0.38 * s, 0.07, 0.255)]], 1.5, 7)
+        k.mark([q.mul(r) for q in [v3(0.255 * s, 0.10, 0.310), v3(0.285 * s, 0.085, 0.310)]], 3.6, 7)
+        k.mark([q.mul(r) for q in [v3(0.08 * s, 0.25, 0.315), v3(0.28 * s, 0.37, 0.300), v3(0.56 * s, 0.25, 0.180)]], 2.2, 7)
+        k.mark([q.mul(r) for q in [v3(0.10 * s, -0.17, 0.355), v3(0.06 * s, -0.20, 0.385)]], 1.8, 7)
+    }
+    k.mark([q.mul(r) for q in [v3(-0.27, -0.325, 0.235), v3(-0.10, -0.385, 0.325), v3(0.0, -0.395, 0.330), v3(0.10, -0.385, 0.325), v3(0.27, -0.325, 0.235)]], 2.2, 7)
+}
+/// A ring of `n` rays between `r0` and `r1`; `wavy` ones flicker like flames.
+fn Kit.paper_sun_rays(mut k: Kit, n: u64, r0: f32, r1: f32, wide: f32, wavy: bool, spin: f32) {
+    k.look = GILT
+    k.dye = 0
+    for i in 0..n {
+        let e = k.put(turn_z(f(i) / f(n) * TAU + spin).then(shift(0.0, r0, 0.0)))
+        let l = r1 - r0
+        if wavy {
+            let p: Vec<V2> = []
+            for j in 0..9 { let t = f(j) / 8.0; p.push(v2(wide * (1.0 - t) + 0.75 * wide * sin(t * 7.0) * (0.3 + 0.7 * t), l * t)) }
+            for j in 0..8 { let t = 1.0 - f(j + 1) / 8.0; p.push(v2(-wide * (1.0 - t) + 0.75 * wide * sin(t * 7.0) * (0.3 + 0.7 * t), l * t)) }
+            k.prism(p, -0.03, 0.0)
+        } else {
+            k.flat([v3(0.0, 0.0, 0.03), v3(wide, 0.0, 0.0), v3(0.0, l, 0.0)])
+            k.flat([v3(0.0, 0.0, 0.03), v3(0.0, l, 0.0), v3(-wide, 0.0, 0.0)])
+        }
+        k.at = e
+    }
+}
+
+/// Painted canvas: hardly hatched, so its colors stay clear behind the arch.
+pub const SCENE_PAINT: u32 = PLUME
+
+/// The painted coast on the back cloth: a sky in bands of cloud, the far sea, cliffs, and a castle above them.
+/// x from the middle of what can be seen, y up from the stage.
+fn Kit.back_cloth(mut k: Kit) {
+    k.look = SCENE_PAINT
+    k.dye = PETROL
+    k.box(-8.0, 0.0, -0.06, 8.0, 5.2, 0.0)
+    // Each band of sky ends in a scalloped edge over the next.
+    for b in 0..4 {
+        k.dye = [SEA, SURF, SALMON, CREAM][b]
+        let top = 4.35 - 0.72 * f(b)
+        let p: Vec<V2> = [v2(-8.0, 0.0), v2(8.0, 0.0)]
+        for i in 0..113 { let x = 8.0 - 16.0 * f(i) / 112.0; p.push(v2(x, top + 0.22 * abs(sin(x * (1.5 + 0.35 * f(b)) + 1.7 * f(b))) + 0.30 * sin(x * 0.45 + 1.9 * f(b)))) }
+        k.prism(p, 0.012 * f(b), 0.012 * f(b) + 0.03)
+    }
+    let z = k.put(shift(0.0, 0.0, 0.08))
+    k.dye = ULTRAMARINE
+    k.box(-8.0, 0.0, 0.0, 8.0, 1.62, 0.02)
+    k.dye = SEA
+    k.box(-8.0, 0.0, 0.02, 8.0, 1.36, 0.035)
+    // Far hills, then the cliff.
+    k.dye = DUSK
+    k.prism([v2(-1.6, 1.5), v2(1.3, 1.5), v2(1.3, 2.55), v2(0.8, 2.42), v2(0.3, 2.10), v2(-0.3, 1.98), v2(-0.9, 1.74)], 0.02, 0.05)
+    k.dye = SALMON
+    k.prism([v2(0.6, 0.0), v2(8.0, 0.0), v2(8.0, 3.55), v2(6.6, 3.50), v2(5.4, 3.40), v2(4.4, 3.42), v2(3.3, 3.34), v2(2.3, 3.22), v2(1.95, 2.86), v2(1.80, 2.40), v2(1.35, 2.05), v2(1.20, 1.30)], 0.03, 0.09)
+    k.dye = SAGE
+    k.prism([v2(2.0, 3.06), v2(2.4, 3.10), v2(3.3, 3.20), v2(4.4, 3.28), v2(5.4, 3.26), v2(6.6, 3.36), v2(8.0, 3.40), v2(8.0, 3.62), v2(6.6, 3.60), v2(5.4, 3.50), v2(4.4, 3.52), v2(3.3, 3.44), v2(2.3, 3.33)], 0.05, 0.11)
+    let d = dice(31)
+    for i in 0..30 { let x = d.span(1.5, 6.4); let y = d.span(1.2, 2.8); k.mark([v3(x, y, 0.10), v3(x + d.sway(0.10), y - 0.16, 0.10), v3(x + d.sway(0.14), y - d.span(0.28, 0.5), 0.10)], 1.7, 7) }
+    // The castle: towers from left to right, each with its foot, width, height and roof.
+    for q in [(2.58f32, 3.26f32, 0.28f32, 0.78f32, 0.50f32), (3.64, 3.34, 0.60, 1.02, 0.0), (3.10, 3.30, 0.38, 1.28, 0.66), (4.06, 3.38, 0.32, 0.98, 0.56), (4.60, 3.36, 0.44, 0.62, 0.0), (5.05, 3.36, 0.28, 0.95, 0.50)] {
+        let h = q.2 * 0.5
+        k.dye = IVORY
+        k.box(q.0 - h, q.1, 0.10, q.0 + h, q.1 + q.3, 0.16)
+        if q.4 > 0.0 {
+            k.box(q.0 - h * 1.25, q.1 + q.3 - 0.10, 0.10, q.0 + h * 1.25, q.1 + q.3, 0.18)
+            k.dye = CRIMSON
+            k.prism([v2(q.0 + h * 1.35, q.1 + q.3), v2(q.0, q.1 + q.3 + q.4), v2(q.0 - h * 1.35, q.1 + q.3)], 0.11, 0.17)
+            k.look = GILT
+            k.dye = 0
+            k.ball(v3(q.0, q.1 + q.3 + q.4 + 0.02, 0.14), v3(0.03, 0.03, 0.03), 7)
+            k.look = SCENE_PAINT
+        } else {
+            let n = (q.2 / 0.13).to_u64()
+            for i in 0..n { let x = q.0 - h + q.2 * (f(i) + 0.25) / f(n); k.box(x, q.1 + q.3, 0.10, x + q.2 * 0.5 / f(n), q.1 + q.3 + 0.10, 0.16) }
+        }
+        for i in 0..(q.3 / 0.40).to_u64() { k.mark([v3(q.0 - 0.01, q.1 + 0.28 + 0.36 * f(i), 0.19), v3(q.0 - 0.01, q.1 + 0.42 + 0.36 * f(i), 0.19)], 3.4, 7) }
+    }
+    k.at = z
+    k.look = GILT
+    k.dye = 0
+    k.rod(v3(-8.0, 5.22, 0.02), v3(8.0, 5.22, 0.02), 0.05, 8)
+}
+
+// ---- Velvet over the stage. The frame is the proscenium's.
+
+/// A place on the hand of cloth drawn to one side of the stage, `s` 1 on the right: `u` from the outer edge to the
+/// inner one, `v` from the arch over the tie to the floor. A ripple runs down it as `t` goes from 0 to 1.
+const CURTAIN_TIE: f32 = 0.62
+fn curtain_at(s: f32, u: f32, v: f32, t: f32) -> V3 {
+    let a = mix(0.10, 1.30, u)
+    let top = v2((ARCH_HALF + 0.25) * cos(a), ARCH_FOOT + (ARCH_TALL + 0.25) * sin(a))
+    let tie = v2(6.75 - 1.15 * u, 3.0 - 0.28 * u)
+    let foot = v2(6.95 - 1.95 * u, 0.02)
+    let up = sat(v / CURTAIN_TIE)
+    let down = sat((v - CURTAIN_TIE) / (1.0 - CURTAIN_TIE))
+    let p = if v < CURTAIN_TIE {
+        // The cloth hangs a little before it gives way to the cord.
+        top.lerp(tie, up).add(v2(0.70 * u * sin(PI * up) * (1.0 - up), -0.45 * u * sin(PI * up)))
+    } else {
+        tie.lerp(foot, down).add(v2(-0.10 * u * sin(PI * down), 0.0))
+    }
+    let folds = u * 11.0 + 0.5 * sin(v * 5.0 + u * 3.0)
+    let deep = if v < CURTAIN_TIE { mix(0.13, 0.06, up) } else { mix(0.06, 0.12, down) }
+    let run = 4.0 * up * (1.0 - up) + 2.6 * down * (1.0 - down)
+    let wave = sin(TAU * (2.0 * v - t) + 2.6 * u) * run
+    v3(s * (p.x + 0.045 * wave * u), p.y + 0.030 * wave * u, -1.0 + deep * sin(folds * TAU) + 0.055 * wave)
+}
+pub fn Kit.stage_curtain(mut k: Kit, s: f32, t: f32) {
+    k.cloth(132, 96, 0.0, 0, { u, v => if u > 0.945 || u > 0.905 && u < 0.918 || v > 0.965 { (GILT, 0) } else { (CLOTH, RUBY) } }, { u, v => curtain_at(s, u, v, t) })
+    // Golden flowers worked along the edge.
+    for i in 0..17 {
+        let v = 0.05 + 0.90 * f(i) / 16.0
+        if abs(v - CURTAIN_TIE) < 0.05 { continue }
+        let q = seat_on({ a, b => curtain_at(s, a, b, t) }, 0.86, v, v3(0.5, 0.5, 0.7), 0.03)
+        let e = k.put(shift(q.o.x, q.o.y, q.o.z))
+        k.look = GILT
+        k.dye = 0
+        k.star_plate(0.0, 0.0, 0.085, 4, 0.012)
+        k.at = e
+    }
+    // The cord with its tassel.
+    k.look = GILT
+    k.dye = 0
+    let a = curtain_at(s, 0.0, CURTAIN_TIE, t)
+    let b = curtain_at(s, 1.0, CURTAIN_TIE, t)
+    let out_ = v3(0.0, 0.0, 0.16)
+    k.tube(curve([a.add(v3(0.12 * s, 0.10, 0.02)), a.add(out_), a.lerp(b, 0.5).add(out_).add(v3(0.0, -0.05, 0.05)), b.add(out_), b.add(v3(-0.08 * s, 0.05, 0.0))], 6), [0.055], 8)
+    let m = a.lerp(b, 0.42).add(out_).add(v3(0.0, -0.10, 0.07))
+    k.curtain_tassel(m, 0.62)
+}
+/// A golden tassel hanging from `p`, `s` long.
+pub fn Kit.curtain_tassel(mut k: Kit, p: V3, s: f32) {
+    k.look = GILT
+    k.dye = 0
+    k.turned(p.x, p.y - s, p.z, [v2(0.19 * s, 0.0), v2(0.16 * s, 0.42 * s), v2(0.10 * s, 0.56 * s), v2(0.17 * s, 0.64 * s), v2(0.17 * s, 0.74 * s), v2(0.07 * s, 0.84 * s), v2(0.03 * s, 1.0 * s)], 12)
+    for i in 0..5 { let x = (f(i) - 2.0) * 0.065 * s; k.mark([v3(p.x + x * 0.8, p.y - 0.60 * s, p.z + 0.15 * s), v3(p.x + x * 1.2, p.y - 0.98 * s, p.z + 0.19 * s)], 1.2, 7) }
+}
+
+/// Where the valance is hung: a point under the arch, for the angle `a` from the right.
+fn valance_at(a: f32) -> V2 { v2((ARCH_HALF + 0.12) * cos(a), ARCH_FOOT + (ARCH_TALL + 0.12) * sin(a)) }
+/// Five swags of velvet under the arch, fringed with gold, a tail and a tassel between each two.
+pub fn Kit.valance(mut k: Kit) {
+    let a0: f32 = 0.46
+    let step_ = (PI - 2.0 * a0) / 5.0
+    for i in 0..5 {
+        let from = valance_at(a0 + step_ * f(i))
+        let to = valance_at(a0 + step_ * f(i + 1))
+        let edge: f32 = 0.86
+        k.cloth(40, 40, 0.0, 0, { _, v => if v > edge { (GILT, 0) } else { (CLOTH, RUBY) } }, { u, v =>
+            let q = valance_at(a0 + step_ * (f(i) + u))
+            let line = from.lerp(to, u)
+            let p = q.lerp(line, 0.35 * v)
+            let drop = v * (0.30 + 0.98 * power(sin(PI * u), 0.75))
+            v3(p.x, p.y - drop, -0.82 + (0.05 + 0.16 * sin(PI * u)) * v + 0.045 * sin(v * TAU * 4.5) * sin(PI * mix(0.06, 0.94, u)))
+        })
+    }
+    for i in 0..6 {
+        let p = valance_at(a0 + step_ * f(i))
+        // A tail folded to and fro, with its gilded hem.
+        k.cloth(24, 14, 0.0, 0, { _, v => if v > 0.88 { (GILT, 0) } else { (CLOTH, RUBY) } }, { u, v =>
+            v3(p.x + (u - 0.5) * (0.34 + 0.16 * v), p.y + 0.03 - v * (0.78 + 0.34 * abs(u - 0.5) * 2.0), -0.66 + 0.045 * sin(u * TAU * 3.0))
+        })
+        k.look = GILT
+        k.dye = 0
+        k.gilt_flower(p.x, p.y - 0.02, -0.60, 0.17, 7)
+        k.curtain_tassel(v3(p.x, p.y - 0.12, -0.55), 0.52)
+    }
+}
+
+/// A niche in the front of a pier with a shell for its ceiling, `half` wide, its floor at `y`.
+fn Kit.shell_niche(mut k: Kit, x: f32, y: f32, half: f32, tall: f32) {
+    let e = k.put(shift(x, y, 0.0))
+    k.look = PLASTER
+    k.dye = CORAL
+    k.sheet(22, 8, { u, v => let a = PI * (1.0 - u); v3(cos(a) * half, tall * v, -sin(a) * half * 0.78) })
+    k.look = PAINTED
+    k.dye = IVORY
+    // Ribs of the shell fan out from the back.
+    k.sheet(44, 10, { u, v =>
+        let a = PI * (1.0 - u)
+        let b = v * PI * 0.5
+        let r = half * (1.0 - 0.05 * abs(sin(u * PI * 9.0)) * cos(b))
+        v3(cos(a) * r, tall + sin(a) * r * sin(b), -sin(a) * half * 0.78 * cos(b))
+    })
+    k.solid([v2(half, 0.02), v2(half * 0.7, 0.20), v2(-half * 0.7, 0.20), v2(-half, 0.02), v2(-half * 0.7, -half * 0.5), v2(half * 0.7, -half * 0.5)], -0.12, 0.0)
+    k.look = GILT
+    k.dye = 0
+    let rim_: Vec<V2> = [v2(half + 0.05, 0.0), v2(half + 0.05, tall)]
+    for i in 1..16 { let a = f(i) / 16.0 * PI; rim_.push(v2(cos(a) * (half + 0.05), tall + sin(a) * (half + 0.05))) }
+    rim_.push(v2(-half - 0.05, tall))
+    rim_.push(v2(-half - 0.05, 0.0))
+    k.roll(rim_, 0.0, 0.045, false)
+    k.gilt_swirl(v2(0.10, tall + half + 0.16), v2(half * 0.95, tall + half * 0.55), 1.0, 1.0, 0.8, 0.02, 0.035)
+    k.gilt_swirl(v2(-0.10, tall + half + 0.16), v2(-half * 0.95, tall + half * 0.55), -1.0, -1.0, -0.8, 0.02, 0.035)
+    k.gilt_flower(0.0, tall + half + 0.10, 0.02, 0.11, 6)
+    k.at = e
+}

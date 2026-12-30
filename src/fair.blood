@@ -1,0 +1,413 @@
+/// The fair: a carousel with carved horses, a puppet theater, flags on strings.
+namespace city
+
+// Paints that every horse gets its own color for.
+const COAT: u32 = 200
+const MANE: u32 = 201
+const CLOTH_ONE: u32 = 202
+const CLOTH_TWO: u32 = 203
+
+/// A leaping horse as carved for a carousel, 1.5 m from nose to tail, its pole through the origin, looking along +z.
+fn horse_clay(reach: f32) -> Clay {
+    let c = Clay.new()
+    c.k = 0.09
+    c.rope([v3(0.0, 0.03, -0.34), v3(0.0, -0.02, -0.04), v3(0.0, 0.03, 0.28)], [0.165, 0.160, 0.165])
+    c.egg(v3(0.0, 0.055, -0.36), v3(0.155, 0.168, 0.185))
+    c.egg(v3(0.0, -0.005, 0.34), v3(0.135, 0.180, 0.135))
+    c.k = 0.07
+    c.bend([v3(0.0, 0.06, 0.32), v3(0.0, 0.25, 0.46), v3(0.0, 0.43, 0.54), v3(0.0, 0.54, 0.53)], 0.150, 0.098, 0.074)
+    // Head: long face, round jaw, soft muzzle.
+    c.k = 0.035
+    c.rope([v3(0.0, 0.565, 0.525), v3(0.0, 0.47, 0.67), v3(0.0, 0.365, 0.795)], [0.070, 0.056, 0.043])
+    c.egg(v3(0.0, 0.475, 0.595), v3(0.050, 0.080, 0.085))
+    c.egg(v3(0.0, 0.350, 0.805), v3(0.045, 0.047, 0.055))
+    c.k = 0.012
+    for s in [1.0f32, -1.0] {
+        c.rope([v3(0.034 * s, 0.615, 0.505), v3(0.043 * s, 0.665, 0.510), v3(0.040 * s, 0.725, 0.525)], [0.022, 0.021, 0.004])
+        // Forelegs folded in the leap, one higher than the other.
+        let lift = if s > 0.0 { 0.0 } else { 0.10 }
+        c.k = 0.05
+        c.muscle(v3(0.080 * s, 0.02, 0.32), v3(0.098 * s, -0.115 + lift, 0.56 + reach), 0.085, 0.080, 0.043)
+        c.k = 0.018
+        c.rope([v3(0.098 * s, -0.115 + lift, 0.56 + reach), v3(0.098 * s, -0.345 + lift * 0.6, 0.500 + reach * 0.6)], [0.040, 0.026])
+        c.egg(v3(0.098 * s, -0.110 + lift, 0.570 + reach), v3(0.040, 0.044, 0.040))
+        c.rope([v3(0.098 * s, -0.345 + lift * 0.6, 0.500 + reach * 0.6), v3(0.098 * s, -0.405 + lift * 0.6, 0.445 + reach * 0.6)], [0.032, 0.028])
+        // Hind legs thrust back.
+        c.k = 0.06
+        c.muscle(v3(0.085 * s, 0.03, -0.36), v3(0.110 * s, -0.225, -0.335 - lift * 0.5), 0.130, 0.115, 0.066)
+        c.k = 0.03
+        c.muscle(v3(0.110 * s, -0.215, -0.335 - lift * 0.5), v3(0.105 * s, -0.355, -0.590 - lift), 0.068, 0.062, 0.036)
+        c.k = 0.016
+        c.rope([v3(0.105 * s, -0.355, -0.590 - lift), v3(0.102 * s, -0.580, -0.700 - lift)], [0.037, 0.026])
+        c.rope([v3(0.102 * s, -0.580, -0.700 - lift), v3(0.102 * s, -0.645, -0.665 - lift)], [0.032, 0.028])
+    }
+    c
+}
+/// Mane and tail in rolling locks.
+fn horse_hair(seed: u32) -> Clay {
+    let d = dice(seed)
+    let c = Clay.new()
+    c.k = 0.010
+    let crest: Vec<V3> = [v3(0.0, 0.625, 0.560), v3(0.0, 0.610, 0.485), v3(0.0, 0.535, 0.430), v3(0.0, 0.445, 0.385), v3(0.0, 0.350, 0.330), v3(0.0, 0.265, 0.265), v3(0.0, 0.205, 0.205)]
+    for i in 0..crest.len() {
+        for s in [1.0f32, -1.0] {
+            let p = crest[i]
+            let l = d.span(0.17, 0.25) * if i == 0 { 0.62 } else { 1.0 }
+            let fwd: f32 = if i == 0 { 0.10 } else { -0.10 }
+            c.bend([p, p.add(v3(0.055 * s, 0.010, fwd * 0.3)), p.add(v3(0.085 * s, -l * 0.45, fwd * 0.75)), p.add(v3((0.070 + d.sway(0.012)) * s, -l * 0.85, fwd * 1.2)), p.add(v3(0.090 * s, -l, fwd * 1.8))], 0.032, 0.034, 0.006)
+        }
+    }
+    for i in 0..7 {
+        let x = (f(i) - 3.0) * 0.017
+        let l = d.span(0.85, 1.05)
+        c.bend([v3(x * 0.5, 0.170, -0.500), v3(x, 0.215, -0.610), v3(x * 2.0, 0.110, -0.750 - 0.02 * f(i % 3)), v3(x * 2.6, -0.110 * l, -0.800), v3(x * 2.4, -0.300 * l, -0.760 - 0.03 * f(i % 2)), v3(x * 3.4, -0.420 * l, -0.850)], 0.030, 0.036, 0.008)
+    }
+    c
+}
+
+/// Saddle, cloth, bridle and roses, all in place on the horse.
+fn Kit.trappings(mut k: Kit, seed: u32) {
+    k.loose = true
+    // The saddle cloth: scalloped, with a gilded hem.
+    for s in [1.0f32, -1.0] {
+        k.look = CLOTH
+        k.dye = CLOTH_ONE
+        k.skin(16, 9, { _, v => if v < 0.72 { (CLOTH, CLOTH_ONE) } else { (CLOTH, CLOTH_TWO) } }, { u, v => v2(u, v) }, { u, v => saddle_at(s, if s > 0.0 { 1.0 - u } else { u }, v, 0.012) })
+        k.look = GILT
+        k.dye = 0
+        k.tube([saddle_at(s, f(i) / 16.0, 1.0, 0.014) for i in 0..17], [0.011], 5)
+        k.tube([saddle_at(s, f(i) / 16.0, 0.72, 0.014) for i in 0..17], [0.007], 5)
+        for i in 0..4 { let p = saddle_at(s, (f(i) + 0.5) / 4.0, 0.86, 0.018); k.ball(p, v3(0.012, 0.020, 0.020), 6) }
+        // Stirrup.
+        k.rod(v3(0.178 * s, 0.08, 0.02), v3(0.196 * s, -0.17, 0.03), 0.007, 4)
+        k.tube([v3(0.196 * s, -0.17, 0.03), v3(0.196 * s, -0.23, -0.005), v3(0.196 * s, -0.24, 0.03), v3(0.196 * s, -0.23, 0.065), v3(0.196 * s, -0.17, 0.03)], [0.007], 4)
+        // Bridle and reins.
+        k.tube([v3(0.0, 0.640, 0.535), v3(0.052 * s, 0.600, 0.550), v3(0.058 * s, 0.490, 0.625), v3(0.046 * s, 0.385, 0.735)], [0.008], 4)
+        k.tube([v3(0.0, 0.485, 0.735), v3(0.044 * s, 0.440, 0.715), v3(0.046 * s, 0.385, 0.735), v3(0.0, 0.335, 0.735)], [0.008], 4)
+        k.tube([v3(0.0, 0.585, 0.605), v3(0.050 * s, 0.560, 0.585)], [0.008], 4)
+        k.tube(curve([v3(0.047 * s, 0.380, 0.740), v3(0.110 * s, 0.300, 0.560), v3(0.120 * s, 0.200, 0.300), v3(0.030 * s, 0.215, 0.105)], 4), [0.007], 4)
+        k.ball(v3(0.052 * s, 0.385, 0.738), v3(0.010, 0.018, 0.018), 6)
+        // Eye and nostril.
+        k.mark([v3(0.052 * s, 0.535, 0.630), v3(0.055 * s, 0.543, 0.612), v3(0.055 * s, 0.535, 0.596)], 2.4, 0)
+        k.mark([v3(0.054 * s, 0.532, 0.618), v3(0.054 * s, 0.530, 0.608)], 3.4, 0)
+        k.mark([v3(0.043 * s, 0.365, 0.835), v3(0.046 * s, 0.355, 0.825)], 2.6, 0)
+    }
+    // Seat with its raised ends.
+    k.look = WOOD
+    k.dye = 0
+    k.sheet(10, 10, { u, v =>
+        let a = (u - 0.5) * 2.3
+        let z = mix(-0.155, 0.125, v)
+        let up = 0.185 + 0.060 * power(abs(v - 0.45) * 2.0, 2.2)
+        v3(sin(a) * 0.150, up * cos(a * 0.80), z)
+    })
+    k.look = GILT
+    k.tube([v3(sin((f(i) / 8.0 - 0.5) * 2.0) * 0.140, 0.245 * cos((f(i) / 8.0 - 0.5) * 1.7), -0.158) for i in 0..9], [0.016], 6)
+    k.ball(v3(0.0, 0.265, 0.120), v3(0.020, 0.034, 0.020), 8)
+    // Breast collar with roses, and the crupper.
+    let ring: Vec<V3> = [v3(sin(f(i) / 16.0 * PI * 2.0) * 0.158, 0.075 + cos(f(i) / 16.0 * PI * 2.0) * 0.190, 0.370 - cos(f(i) / 16.0 * PI * 2.0) * 0.085) for i in 3..14]
+    k.look = CLOTH
+    k.dye = CLOTH_TWO
+    k.tube(ring, [0.020], 6)
+    k.look = PETAL
+    for i in 0..5 { k.dye = if i % 2 == 0 { CRIMSON } else { YELLOW }; k.bloom(ring[1 + 2 * i], ring[1 + 2 * i].sub(v3(0.0, 0.05, 0.10)).norm(), 0.095, k.dye, AMBER, 6) }
+    k.look = GILT
+    k.dye = 0
+    for s in [1.0f32, -1.0] { k.tube([v3(0.150 * s, 0.10, -0.15), v3(0.158 * s, 0.13, -0.30), v3(0.120 * s, 0.185, -0.44), v3(0.0, 0.205, -0.515)], [0.009], 4) }
+    // A plume between the ears.
+    k.look = PETAL
+    k.dye = CLOTH_TWO
+    for i in 0..5 { k.leaf(v3(0.0, 0.650, 0.560), v3((f(i) - 2.0) * 0.16, 1.0, 0.10 - 0.16 * f(i % 2)).norm(), v3(0.0, 0.0, 1.0), 0.17, 0.055) }
+    k.loose = false
+}
+/// A point of the saddle cloth on side `s`: `u` along the horse, `v` down from the spine.
+fn saddle_at(s: f32, u: f32, v: f32, out_: f32) -> V3 {
+    let z = mix(-0.255, 0.235, u)
+    let long = 0.235 + 0.030 * abs(sin(u * PI * 3.0))
+    let a = v * long / 0.165 * 1.12
+    let r = 0.166 + out_ + 0.010 * v
+    v3(s * sin(a) * r, 0.012 + cos(a) * r * 1.02, z)
+}
+
+/// The whole horse as triangles, still in its place-holder paints.
+pub fn carved_horse(reach: f32, seed: u32, step_: f32) -> Vec<Tri> needs { std.tasks.Tasks } {
+    let k = Kit.new(seed)
+    k.loose = true
+    k.stamp(horse_clay(reach).cut_in(PAINTED, COAT, step_, .Slices(v3(0.0, 0.35, 1.0).norm())), Xf {})
+    k.stamp(horse_hair(seed).cut_in(PAINTED, MANE, step_ * 0.8, .Strands(v3(1.0, 0.0, 0.0))), Xf {})
+    // Hooves.
+    let n = k.tris.len()
+    for i in 0..n {
+        let t = k.tris[i]
+        if t.dye != COAT { continue }
+        let m = t.a.add(t.b).add(t.c).mul(0.3333)
+        let hind = m.y < -0.600 && m.z < -0.45
+        let fore = m.z > 0.25 && m.y < -0.300 && m.z + m.y * 0.9 < 0.150
+        if hind || fore { k.tris[i] = Tri { look: GILT, dye: 0, ..t } }
+    }
+    k.trappings(seed)
+    k.tris
+}
+
+/// Puts a copy of the horse at the pen's place, in its own colors.
+fn Kit.painted_horse(mut k: Kit, tris: [Tri], coat: u32, mane: u32, one: u32, two: u32) {
+    let own: Vec<Tri> = []
+    for t in tris { own.push(Tri { dye: if t.dye == COAT { coat } else if t.dye == MANE { mane } else if t.dye == CLOTH_ONE { one } else if t.dye == CLOTH_TWO { two } else { t.dye }, ..t }) }
+    k.stamp(own, Xf {})
+    let _ = k.fresh()
+}
+
+/// Eyes, nostrils and other pen marks of the horse, which are not part of its triangles.
+fn Kit.horse_face(mut k: Kit) {
+    for s in [1.0f32, -1.0] {
+        k.mark([v3(0.050 * s, 0.530, 0.636), v3(0.056 * s, 0.543, 0.614), v3(0.056 * s, 0.533, 0.594)], 2.2, 0)
+        k.mark([v3(0.055 * s, 0.533, 0.620), v3(0.055 * s, 0.529, 0.606)], 3.6, 0)
+        k.mark([v3(0.044 * s, 0.368, 0.838), v3(0.048 * s, 0.354, 0.822)], 2.6, 0)
+        k.mark([v3(0.030 * s, 0.322, 0.846), v3(0.046 * s, 0.334, 0.800)], 1.6, 0)
+    }
+}
+
+/// How big the horses are, how far from the middle, and how far their pole stands in front of the rider.
+const PONY: f32 = 1.15
+const ROUND: f32 = 2.02
+const REIN: f32 = 0.24
+
+/// All of the carousel that goes round: floor, mirrors, poles, horses and riders. The second half of the ring looks like the
+/// first, so half a turn closes the loop. The riders are the first four of the stage.
+pub fn Kit.carousel_ride(mut k: Kit, spin: f32, t: f32, stage: Stage) needs { std.tasks.Tasks } {
+    let sides: u64 = 16
+    let c = cos(PI / f(sides))
+    let wide = sin(PI / f(sides))
+    for i in 0..sides {
+        let e = k.put(turn_y(f(i) / f(sides) * TAU + spin))
+        k.look = DECK
+        k.dye = if i % 2 == 0 { 0 } else { SAND }
+        k.flat([v3(0.0, 0.434, 0.0), v3(-2.59 * wide, 0.434, 2.59 * c), v3(2.59 * wide, 0.434, 2.59 * c)])
+        k.at = e
+    }
+    // The drum in the middle: mirrors in gilded pointed frames.
+    let rd: f32 = 0.74
+    for i in 0..8 {
+        let e = k.put(turn_y(f(i) / 8.0 * TAU + spin).then(shift(0.0, 0.43, rd * 0.9239)))
+        let h = rd * 0.3827
+        k.look = PAINTED
+        k.dye = IVORY
+        k.plate([v2(h, 0.0), v2(h, 3.05), v2(-h, 3.05), v2(-h, 0.0)], [opening(0.0, 0.46, h * 0.70, 1.25, 1.9, 7)], -0.06, 0.0)
+        k.look = PANE
+        k.dye = SKYBLUE
+        k.flat([v3(-h, 0.40, -0.05), v3(h, 0.40, -0.05), v3(h, 2.4, -0.05), v3(-h, 2.4, -0.05)])
+        k.look = GILT
+        k.dye = 0
+        k.roll(opening(0.0, 0.46, h * 0.76, 1.25, 1.9, 7), 0.0, 0.026, false)
+        k.star_plate(0.0, 2.42, 0.10, 8, 0.015)
+        k.box(-h, 0.10, -0.02, h, 0.34, 0.03)
+        k.at = e
+        let g = k.put(turn_y((f(i) + 0.5) / 8.0 * TAU + spin))
+        k.rod(v3(0.0, 0.43, rd), v3(0.0, 3.4, rd), 0.036, 7)
+        k.at = g
+    }
+    // Horses on twisted brass poles, up and down three times in half a turn.
+    let one = carved_horse(0.0, 11, 0.017)
+    let two = carved_horse(0.06, 12, 0.017)
+    let coats: [(u32, u32, u32, u32); 4] = [(IVORY, OCHRE, CRIMSON, MUSTARD), (DUSK, IVORY, PLUM, MUSTARD), (OCHRE, IVORY, TEAL, IVORY), (GRAPHITE, IVORY, ORANGE, IVORY)]
+    for i in 0..8 {
+        let a = f(i) / 8.0 * TAU + spin
+        let u = spin * 6.0 + f(i) * PI * 0.5
+        let y = 1.42 + 0.17 * sin(u)
+        let p = v3(cos(a) * ROUND, 0.0, sin(a) * ROUND)
+        k.look = GOLD
+        k.dye = 0
+        k.rod(v3(p.x, 0.43, p.z), v3(p.x, 3.4, p.z), 0.030, 8)
+        for q in 0..15 { let yy = 0.55 + 0.19 * f(q); k.mark([v3(p.x, yy, p.z).go(RIGHT, -0.027).go(EYE, 0.0), v3(p.x, yy + 0.035, p.z).go(EYE, -0.035), v3(p.x, yy + 0.07, p.z).go(RIGHT, 0.027)], 1.5, 7) }
+        let place = shift(p.x, y, p.z).then(turn_y(-a))
+        let e = k.put(place.then(shift(0.0, 0.0, -0.17)).then(turn_x(0.09 * cos(u))).then(scale(PONY, PONY, PONY)))
+        let w = coats[i % 4]
+        k.painted_horse(if i % 2 == 0 { one } else { two }, w.0, w.1, w.2, w.3)
+        k.horse_face()
+        k.at = e
+        // One of the four sits sideways, as ladies do.
+        let seat = 0.215 + 0.004 * cos(u)
+        let beat = t * 4.0
+        beat = beat - std.f32.floor(beat)
+        if i % 4 == 2 {
+            k.somebody(stage, 2, Doing { act: .Sit, high: 0.52 }, beat, place.then(shift(0.06, seat - 0.52, -REIN)).then(turn_y(PI * 0.42)))
+        } else {
+            k.somebody(stage, (i % 4).to_u32(), Doing { act: .Ride, high: 1.0, far: REIN, side: if i % 4 == 1 { -1.0 } else { 1.0 } }, beat, place.then(shift(0.0, seat - 1.0, -REIN)))
+        }
+    }
+}
+
+/// The carousel, 5.6 m across: its steps, floor, painted crown and tent. Whatever goes round is in `carousel_ride`.
+pub fn Kit.carousel(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    let sides: u64 = 16
+    let c = cos(PI / f(sides))
+    let wide = sin(PI / f(sides))
+    // Platform: a painted step with gilded panels, and a floor of boards in two woods.
+    k.look = PAINTED
+    k.dye = PLUM
+    k.lathe([v2(2.82, 0.0), v2(2.82, 0.20)], sides)
+    k.dye = IVORY
+    k.lathe([v2(2.82, 0.20), v2(2.62, 0.20), v2(2.62, 0.40)], sides)
+    k.look = GILT
+    k.dye = 0
+    k.lathe([v2(2.82, 0.17), v2(2.87, 0.19), v2(2.87, 0.225), v2(2.80, 0.235)], sides)
+    k.lathe([v2(2.62, 0.37), v2(2.67, 0.39), v2(2.67, 0.425), v2(2.60, 0.432)], sides)
+    for i in 0..sides {
+        let e = k.put(turn_y(f(i) / f(sides) * TAU))
+        if k.at.z.dot(EYE) < 0.05 {
+            let q = k.put(shift(0.0, 0.0, 2.82 * c))
+            k.look = GILT
+            k.dye = 0
+            k.star_plate(0.0, 0.095, 0.072, 6, 0.010)
+            for s in [1.0f32, -1.0] { k.star_plate(s * 0.30, 0.095, 0.040, 4, 0.008) }
+            k.at = q
+        }
+        k.look = DECK
+        k.dye = if i % 2 == 0 { 0 } else { SAND }
+        k.flat([v3(0.0, 0.43, 0.0), v3(-2.61 * wide, 0.43, 2.61 * c), v3(2.61 * wide, 0.43, 2.61 * c)])
+        k.at = e
+    }
+    // The crown: painted boards with mirrors and stars, small gables above, lamps along the edge.
+    let rb: f32 = 2.62
+    let y0: f32 = 3.38
+    let y1: f32 = 3.98
+    k.look = PAINTED
+    k.dye = IVORY
+    k.lathe([v2(rb - 0.05, y0 + 0.05), v2(0.0, y0 + 0.05)], sides)
+    for i in 0..sides {
+        let turn = f(i) / f(sides) * TAU
+        let e = k.put(turn_y(turn).then(shift(0.0, 0.0, rb * c)))
+        let h = rb * wide
+        k.look = PAINTED
+        k.dye = if i % 2 == 0 { PLUM } else { TEAL }
+        k.box(-h, y0, -0.06, h, y1, 0.0)
+        if k.at.z.dot(EYE) < 0.10 {
+            k.look = GILT
+            k.dye = 0
+            k.box(-h - 0.01, y0 - 0.035, -0.05, h + 0.01, y0 + 0.035, 0.045)
+            k.box(-h - 0.01, y1 - 0.03, -0.05, h + 0.01, y1 + 0.03, 0.045)
+            if i % 2 == 0 { k.star_plate(0.0, (y0 + y1) * 0.5, 0.19, 8, 0.030) } else {
+                k.look = PANE
+                k.dye = SKYBLUE
+                k.prism(ring2(0.0, (y0 + y1) * 0.5, 0.165, 18), 0.0, 0.015)
+                k.look = GILT
+                k.dye = 0
+                k.roll(ring2(0.0, (y0 + y1) * 0.5, 0.175, 18), 0.012, 0.024, true)
+            }
+            for s in [1.0f32, -1.0] { k.bud(v3(s * 0.34, (y0 + y1) * 0.5, 0.01), v3(s, 0.0, 0.3).norm(), 0.12) }
+            k.look = PAINTED
+            k.dye = IVORY
+            k.gablet(0.0, y1 + 0.02, h * 0.62, 0.42, -0.05, 0.0, 0.0)
+            k.look = GILT
+            k.dye = 0
+            k.bar([v2(h * 0.66, y1 + 0.02), v2(0.0, y1 + 0.47), v2(-h * 0.66, y1 + 0.02)], 0.0, 0.03, 0.05, false)
+            k.ball(v3(0.0, y1 + 0.52, 0.0), v3(0.04, 0.05, 0.04), 8)
+            k.star_plate(0.0, y1 + 0.17, 0.075, 6, 0.012)
+            for q in 0..3 { k.look = LAMP_GLASS; k.ball(v3((f(q) - 1.0) * h * 0.66, y0 - 0.075, 0.02), v3(0.036, 0.042, 0.036), 8) }
+        }
+        k.at = e
+        let g = k.put(turn_y(turn + PI / f(sides)).then(shift(0.0, 0.0, rb)))
+        k.look = GILT
+        k.dye = 0
+        k.rod(v3(0.0, y0 - 0.10, 0.0), v3(0.0, y1 + 0.12, 0.0), 0.042, 7)
+        k.ball(v3(0.0, y1 + 0.17, 0.0), v3(0.055, 0.065, 0.055), 8)
+        k.taper(0.0, y0 - 0.26, 0.0, 0.01, 0.01, 0.16, 0.065, 0.065)
+        k.at = g
+    }
+    k.lamp(v3(0.0, 2.9, 0.0), 1.6, 0.4, 4.6, v3(1.0, 0.74, 0.42))
+    // The tent roof, striped, with a scalloped hem.
+    let prof: Vec<V2> = [v2(2.58, y1 - 0.12), v2(2.06, y1 + 0.24), v2(1.46, y1 + 0.74), v2(0.90, y1 + 1.36), v2(0.46, y1 + 2.08)]
+    for i in 0..sides * 2 {
+        let n = f(sides) * 2.0
+        let e = k.put(turn_y((f(i) + 0.5) / n * TAU))
+        let cc = cos(PI / n)
+        let ss = sin(PI / n)
+        k.look = CLOTH
+        k.dye = if i % 2 == 0 { ORANGE } else { IVORY }
+        let _ = k.fresh()
+        for q in 0..prof.len() - 1 {
+            let a = prof[q]
+            let b = prof[q + 1]
+            k.slope(v3(-a.x * ss, a.y, a.x * cc), v3(a.x * ss, a.y, a.x * cc), v3(b.x * ss, b.y, b.x * cc), v3(-b.x * ss, b.y, b.x * cc), v3(0.0, a.y, a.x * cc), 0.0)
+        }
+        k.at = e
+    }
+    k.look = GILT
+    k.dye = 0
+    // The little lantern on top.
+    let t = y1 + 2.08
+    k.lathe([v2(0.46, t - 0.08), v2(0.54, t - 0.02), v2(0.54, t + 0.05), v2(0.42, t + 0.07)], 8)
+    for i in 0..8 {
+        let e = k.put(turn_y((f(i) + 0.5) / 8.0 * TAU))
+        k.rod(v3(0.0, t, 0.38), v3(0.0, t + 0.62, 0.38), 0.030, 6)
+        k.at = e
+    }
+    k.look = LAMP_GLASS
+    k.ball(v3(0.0, t + 0.32, 0.0), v3(0.17, 0.22, 0.17), 12)
+    k.look = GILT
+    k.lathe([v2(0.42, t + 0.58), v2(0.50, t + 0.62), v2(0.50, t + 0.68), v2(0.40, t + 0.70)], 8)
+    k.look = PAINTED
+    k.dye = PLUM
+    k.lathe([v2(0.50, t + 0.67), v2(0.36, t + 0.88), v2(0.20, t + 1.22), v2(0.05, t + 1.72)], 8)
+    k.look = GILT
+    k.dye = 0
+    k.finial(0.0, t + 1.70, 0.0, 0.42)
+    let pole = t + 2.75
+    k.rod(v3(0.0, t + 2.0, 0.0), v3(0.0, pole, 0.0), 0.020, 6)
+    k.ball(v3(0.0, pole, 0.0), v3(0.05, 0.05, 0.05), 8)
+    k.pennant(v3(0.0, pole - 0.10, 0.0), RIGHT.mul(-1.0).go(UP, 0.10), 1.15, 0.36, CRIMSON, MUSTARD)
+    k.look = look
+    k.dye = dye
+}
+
+/// A swallow-tailed flag blowing along `way`, a direction of the room, from its pole at `p`. Only signs up: see flows.blood.
+pub fn Kit.pennant(mut k: Kit, p: V3, way: V3, long: f32, tall: f32, one: u32, two: u32) {
+    k.movers.push(Mover { kind: .Flag, at: k.at, a: p, b: way, s: long, r: tall, one, two, seed: k.dice.seed() })
+}
+/// A brass pole with a ball on top, and a pennant that streams from it with the wind.
+pub fn Kit.flagpole(mut k: Kit, p: V3, tall: f32, long: f32, high: f32, one: u32, two: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = GOLD
+    k.dye = 0
+    let top = p.add(v3(0.0, tall, 0.0))
+    k.rod(p, top, 0.032, 6)
+    k.ball(top.add(v3(0.0, 0.05, 0.0)), v3(0.075, 0.075, 0.075), 9)
+    k.pennant(top.add(v3(0.0, -0.06, 0.0)), DOWNWIND, long, high, one, two)
+    k.look = look
+    k.dye = dye
+}
+/// Which way the wind blows over all the rooms: to the left on the sheet, and a little up.
+pub const DOWNWIND: V3 = V3 { x: -0.70711, y: 0.10, z: 0.70711 }
+
+/// Little flags on a string from `a` to `b`.
+pub fn Kit.bunting(mut k: Kit, a: V3, b: V3, sag: f32, colors: [u32], seed: u32) {
+    if k.tick < 0.0 {
+        let from = k.shades.len().to_u32()
+        for c in colors { k.shades.push(c) }
+        k.movers.push(Mover { kind: .Bunting, at: k.at, a, b, s: sag, seed, from, count: colors.len().to_u32() })
+        return
+    }
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    k.mark([slung(a, b, sag, f(i) / 20.0) for i in 0..21], 1.8, 0)
+    k.look = FLAG
+    let n = umax((b.sub(a).len() / 0.44).to_u64(), 2)
+    let out_ = b.sub(a).cross(v3(0.0, 1.0, 0.0)).norm()
+    for i in 0..n {
+        let t = (f(i) + 0.5) / f(n)
+        let p = slung(a, b, sag, t - 0.40 / f(n))
+        let q = slung(a, b, sag, t + 0.40 / f(n))
+        // Square prayer flags, hung by their upper edge.
+        let blow = d.sway(0.06) + 0.11 * sin(k.tick * TAU - f(i) * 0.8)
+        let low = v3(0.0, -0.34, 0.0).go(out_, blow)
+        k.dye = colors[i % colors.len()]
+        k.flat([p, p.add(low), q.add(low).go(out_, blow * 0.35), q])
+    }
+    k.look = look
+    k.dye = dye
+}
+

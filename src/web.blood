@@ -1,0 +1,255 @@
+/// What the page calls. The sheet is inked in square tiles, and every dot of every tile is made here;
+/// the page only says which part of the sheet it wants and puts the finished tiles on the screen.
+///
+/// A tile is `size` dots wide. Its corner lies at (`x`, `y`) on the sheet, in dots of the drawings, and it shows
+/// `zoom` of its own dots for every dot of the drawings.
+namespace city.web
+
+/// Bare paper, kept as two bytes a dot: how light it is and how rough. It is the slowest part, so a tile that is
+/// drawn again and again only does it once.
+@export("ink_paper")
+pub fn paper_tile(mut shade: [u8], size: u32, x: f32, y: f32, zoom: f32) {
+    let n = size.to_u64()
+    // Seen from far away the tooth of the paper blends into its color.
+    let near = city.min(city.max(zoom * 1.3, 0.35), 1.0)
+    for i in 0..n * n {
+        let sx = (city.f(i % n) + 0.5) / zoom + x
+        let sy = (city.f(i / n) + 0.5) / zoom + y
+        let t = city.tooth(sx, sy) * near
+        shade[i * 2] = (city.sat((city.paper_light(sx, sy, t, near) - 0.8) * 2.5) * 255.0 + 0.5).to_u8()
+        shade[i * 2 + 1] = (city.sat(t * 0.4 + 0.5) * 255.0 + 0.5).to_u8()
+    }
+}
+
+/// Takes the kept paper out again: its color, and `grain`, how rough it is at every dot, for the washes.
+@export("ink_ground")
+pub fn ground_tile(mut px: [city.V3], mut grain: [f32], shade: [u8]) {
+    for i in 0..px.len() {
+        px[i] = city.PAPER.mul(shade[i * 2].to_f32() / 637.5 + 0.8)
+        grain[i] = (shade[i * 2 + 1].to_f32() / 255.0 - 0.5) * 2.5
+    }
+}
+
+@export("ink_copy")
+pub fn copy_tile(a: [city.V3], mut b: [city.V3]) { for i in 0..a.len() { b[i] = a[i] } }
+
+/// How far the wash has spread at time `t`, 0 to 1. It blooms from wet spots all over the room, from the ground up.
+@inline
+fn spread(late: f32, t: f32) -> f32 { city.step(late, late + 0.22, t) }
+
+/// How much of each color the paper has soaked up at (`u`, `v`), in dots of the wash, blended smoothly from the nine nearest.
+fn blot(wash: [u8], soak: [f32], w: u64, h: u64, u: f32, v: f32) -> city.V3 {
+    let iu = city.umin(city.max(u, 1.0).to_u64(), w - 2)
+    let iv = city.umin(city.max(v, 1.0).to_u64(), h - 2)
+    let a = city.sat(u - city.f(iu))
+    let b = city.sat(v - city.f(iv))
+    let sum = city.V3 {}
+    for y in 0..3 {
+        let q = if y == 0 { (1.0 - b) * (1.0 - b) * 0.5 } else if y == 1 { 0.75 - (b - 0.5) * (b - 0.5) } else { b * b * 0.5 }
+        for x in 0..3 {
+            let p = q * (if x == 0 { (1.0 - a) * (1.0 - a) * 0.5 } else if x == 1 { 0.75 - (a - 0.5) * (a - 0.5) } else { a * a * 0.5 })
+            let i = ((iv + y - 1) * w + iu + x - 1) * 3
+            sum = sum.go(city.v3(soak[wash[i].to_u64()], soak[wash[i + 1].to_u64()], soak[wash[i + 2].to_u64()]), p)
+        }
+    }
+    sum
+}
+
+/// Lays part of a room's washes over the tile. `wash` holds `ww` by `wh` dots of red, green and blue; its corner lies at
+/// (`wx`, `wy`) dots of the tile, and each of its dots covers `each` dots of the tile. The tile's corner lies at (`x`, `y`) in
+/// the room's drawing. `from` and `to` are times.
+@export("ink_wash")
+pub fn wash_tile(mut px: [city.V3], grain: [f32], size: u32, wash: [u8], ww: u32, wh: u32, wx: f32, wy: f32, each: f32, x: f32, y: f32, from: f32, to: f32, zoom: f32) {
+    let n = size.to_u64()
+    let w = ww.to_u64()
+    let h = wh.to_u64()
+    if w < 2 || h < 2 { return }
+    let soak = Vec.filled<f32>(256, 0.0)
+    for i in 0..256 { soak[i] = -std.f32.ln(city.max(city.from_screen(city.f(i) / 255.0), 0.004)) }
+    let whole = from <= 0.0 && to >= 1.0
+    let close = each > 2.6
+    let y0 = city.max(wy, 0.0).to_u64()
+    let y1 = city.umin(city.max(wy + city.f(h) * each, 0.0).to_u64(), n)
+    let x0 = city.max(wx, 0.0).to_u64()
+    let x1 = city.umin(city.max(wx + city.f(w) * each, 0.0).to_u64(), n)
+    for iy in y0..y1 {
+        let v = city.min(city.max((city.f(iy) + 0.5 - wy) / each - 0.5, 0.0), city.f(h) - 1.001)
+        let jy = v.to_u64()
+        let fv = v - city.f(jy)
+        for ix in x0..x1 {
+            let u = city.min(city.max((city.f(ix) + 0.5 - wx) / each - 0.5, 0.0), city.f(w) - 1.001)
+            let jx = u.to_u64()
+            let fu = u - city.f(jx)
+            let a = (jy * w + jx) * 3
+            let b = a + w * 3
+            if wash[a] & wash[a + 1] & wash[a + 2] & wash[a + 3] & wash[a + 4] & wash[a + 5] & wash[b] & wash[b + 1] & wash[b + 2] & wash[b + 3] & wash[b + 4] & wash[b + 5] == 255 { continue }
+            let q = iy * n + ix
+            let k = 1.0 - grain[q] * 0.32
+            if !whole {
+                let sx = city.f(ix) / zoom + x
+                let sy = city.f(iy) / zoom + y
+                let late = 0.40 + 0.20 * city.noise2(sx * 0.0045, sy * 0.0045, 811) + 0.10 * city.noise2(sx * 0.016, sy * 0.016, 812) + 0.18 * city.sat(1.0 - sy / 3400.0)
+                let more = spread(late, to) - spread(late, from)
+                if more <= 0.0 { continue }
+                k *= more
+            }
+            let p00 = (1.0 - fu) * (1.0 - fv)
+            let p10 = fu * (1.0 - fv)
+            let p01 = (1.0 - fu) * fv
+            let p11 = fu * fv
+            let r = soak[wash[a].to_u64()] * p00 + soak[wash[a + 3].to_u64()] * p10 + soak[wash[b].to_u64()] * p01 + soak[wash[b + 3].to_u64()] * p11
+            let g = soak[wash[a + 1].to_u64()] * p00 + soak[wash[a + 4].to_u64()] * p10 + soak[wash[b + 1].to_u64()] * p01 + soak[wash[b + 4].to_u64()] * p11
+            let l = soak[wash[a + 2].to_u64()] * p00 + soak[wash[a + 5].to_u64()] * p10 + soak[wash[b + 2].to_u64()] * p01 + soak[wash[b + 5].to_u64()] * p11
+            let c = px[q]
+            if close {
+                // Up close the paint is spread over its neighbors as well, so no dots of it show.
+                let e = blot(wash, soak, w, h, (city.f(ix) + 0.5 - wx) / each, (city.f(iy) + 0.5 - wy) / each)
+                px[q] = city.v3(c.x * std.f32.exp(-e.x * k), c.y * std.f32.exp(-e.y * k), c.z * std.f32.exp(-e.z * k))
+                continue
+            }
+            px[q] = city.v3(c.x * std.f32.exp(-r * k), c.y * std.f32.exp(-g * k), c.z * std.f32.exp(-l * k))
+        }
+    }
+}
+
+/// Draws a stroke a hair off where it was, by up to about `by`.
+fn waver(mut dabs: Vec<city.Dab>, seed: u32, by: f32) {
+    let ax = city.sway(seed)
+    let ay = city.sway(city.hash(seed))
+    let turn = city.unit(city.hash(seed + 5)) * city.TAU
+    for i in 0..dabs.len() {
+        let d = dabs[i]
+        let s = city.sin(city.f(i) * 0.55 + turn)
+        dabs[i] = city.Dab { x: d.x + (ax * 0.6 + s * 0.5 * ay) * by, y: d.y + (ay * 0.6 - s * 0.5 * ax) * by, w: d.w * (1.0 + s * 0.07) }
+    }
+}
+
+/// Inks a room's lines over the tile, those drawn from time `from` up to `to`, in 255ths. The room's corner lies at
+/// (`x`, `y`) dots of the drawing left of and above the tile's. `wet` is scratch, all zero before and after. On beats 1 and 2 contours
+/// and small marks are drawn once more by a hand that is never quite steady; shadow strokes stay put. Returns how many strokes it took.
+@export("ink_lines")
+pub fn lines_tile(mut px: [city.V3], mut wet: [f32], size: u32, lines: [u8], x: f32, y: f32, zoom: f32, from: u32, to: u32, beat: u32) -> u32 {
+    let n = size.to_u64()
+    let win = city.Window { w: n, h: n, ox: x, oy: y, zoom }
+    let far = city.f(n) / zoom
+    // The tile's bounds in the steps the file uses.
+    let step_ = 1.0 / city.FINE
+    let dabs: Vec<city.Dab> = []
+    let round: Vec<city.Dab> = []
+    let count: u32 = 0
+    let at: u64 = 0
+    let lo = from.to_u64()
+    let hi = to.to_u64()
+    while at + city.PATCH_HEAD <= lines.len() {
+        let len = city.get32(lines, at)
+        let x0 = city.f(city.get16(lines, at + 4)) - city.EDGE
+        let y0 = city.f(city.get16(lines, at + 6)) - city.EDGE
+        let x1 = city.f(city.get16(lines, at + 8)) - city.EDGE
+        let y1 = city.f(city.get16(lines, at + 10)) - city.EDGE
+        let loose = beat > 0 && city.get32(lines, at + 12) != 0
+        at += city.PATCH_HEAD
+        let end = at + len
+        if x1 < x || y1 < y || x0 > x + far || y0 > y + far { at = end; continue }
+        while at < end {
+            let qx = city.get16(lines, at)
+            let qy = city.get16(lines, at + 2)
+            let m = lines[at + 4].to_u64()
+            let ink = lines[at + 5].to_u32()
+            let strong = city.f(lines[at + 6].to_u64()) / 255.0
+            let when = lines[at + 7].to_u64()
+            let steps = at + city.STROKE_HEAD
+            let wides = steps + (m - 1) * 2
+            at = wides + m
+            if when < lo || when >= hi { continue }
+            dabs.clear()
+            let ax = city.f(qx) * step_ - city.EDGE
+            let ay = city.f(qy) * step_ - city.EDGE
+            let lx = ax
+            let ly = ay
+            let hx = ax
+            let hy = ay
+            for i in 0..m {
+                if i > 0 {
+                    ax += (city.f(lines[steps + i * 2 - 2].to_u64()) - 128.0) * step_
+                    ay += (city.f(lines[steps + i * 2 - 1].to_u64()) - 128.0) * step_
+                    lx = city.min(lx, ax)
+                    ly = city.min(ly, ay)
+                    hx = city.max(hx, ax)
+                    hy = city.max(hy, ay)
+                }
+                dabs.push(city.Dab { x: ax, y: ay, w: city.f(lines[wides + i].to_u64()) / city.WIDE })
+            }
+            if hx < x - 12.0 || hy < y - 12.0 || lx > x + far + 12.0 || ly > y + far + 12.0 { continue }
+            if loose { waver(mut dabs, city.hash3(qx.to_u32(), qy.to_u32(), beat), 0.42 / city.max(zoom, 0.55)) }
+            let s = city.Stroke { from: 0, count: m.to_u32(), ink, strong, when: 0.0 }
+            if zoom < city.CLOSE { city.ink_stroke(mut px, mut wet, win, dabs, s) } else {
+                city.supple(dabs, s, zoom, mut round)
+                city.ink_stroke(mut px, mut wet, win, round, city.Stroke { from: 0, count: round.len().to_u32(), ink, strong, when: 0.0 })
+            }
+            count += 1
+        }
+    }
+    count
+}
+
+/// The tile as the screen wants it, red, green, blue and full cover, a byte each.
+@export("ink_show")
+pub fn show_tile(px: [city.V3], mut out: [u8]) {
+    let table = Vec.filled<u8>(4097, 0)
+    for i in 0..4097 { table[i] = (city.to_screen(city.f(i) / 4096.0) * 255.0 + 0.5).to_u8() }
+    for i in 0..px.len() {
+        let c = px[i]
+        out[i * 4] = table[(city.sat(c.x) * 4096.0).to_u64()]
+        out[i * 4 + 1] = table[(city.sat(c.y) * 4096.0).to_u64()]
+        out[i * 4 + 2] = table[(city.sat(c.z) * 4096.0).to_u64()]
+        out[i * 4 + 3] = 255
+    }
+}
+
+/// Unfolds a room's lines. Returns how many bytes it wrote, or 0 if they do not fit or are damaged.
+@export("ink_unfold")
+pub fn unfold(small: [u8], mut out: [u8]) -> u32 {
+    let got = std.compress.deflate.inflate_raw(small, out.len()) catch { _ => return 0 }
+    if got.len() > out.len() { return 0 }
+    for i in 0..got.len() { out[i] = got[i] }
+    got.len().to_u32()
+}
+
+/// Opens a room's washes into red, green and blue, a byte each. Returns the bytes written, or 0 if they are damaged.
+@export("ink_unwash")
+pub fn unwash(jpeg: [u8], mut out: [u8]) -> u32 {
+    let got = image.jpeg_decode_with(jpeg, image.Caps { max_pixels: 40000000 }, image.JpegOptions {}) catch { _ => return 0 }
+    let n = got.pixels.len() / 4
+    if n * 3 > out.len() { return 0 }
+    for i in 0..n {
+        out[i * 3] = got.pixels[i * 4]
+        out[i * 3 + 1] = got.pixels[i * 4 + 1]
+        out[i * 3 + 2] = got.pixels[i * 4 + 2]
+    }
+    (n * 3).to_u32()
+}
+
+/// Half the size, for looking from further away.
+@export("ink_halve")
+pub fn halve_wash(a: [u8], w: u32, h: u32, mut out: [u8]) {
+    let hw = w.to_u64() / 2
+    let hh = h.to_u64() / 2
+    let row = w.to_u64() * 3
+    for y in 0..hh { for x in 0..hw { for c in 0..3 {
+        let i = y * 2 * row + x * 6 + c
+        out[(y * hw + x) * 3 + c] = ((a[i].to_u32() + a[i + 3].to_u32() + a[i + row].to_u32() + a[i + row + 3].to_u32() + 2) / 4).to_u8()
+    } } }
+}
+
+/// Paints one moving drawing into a picture that holds many, `row` dots wide, at (`x`, `y`). `zoom` is how many dots of the
+/// picture show one of the drawing, `fx` and `fy` push it on by part of a dot. See `city.Coat` for the rest.
+@export("ink_cel")
+pub fn cel_picture(mut out: [u8], row: u32, x: u32, y: u32, w: u32, h: u32, fx: f32, fy: f32, zoom: f32, paints: [u8], cover: [u8], cw: u32, ch: u32, cell: u32, kind: u32, lines: [u8]) {
+    city.paint_cel(mut out, city.Spread { row: row.to_u64(), x: x.to_u64(), y: y.to_u64(), w: w.to_u64(), h: h.to_u64(), fx, fy }, zoom, paints, cover, city.Coat { cw: cw.to_u64(), ch: ch.to_u64(), cell: cell.to_u64(), kind }, lines)
+}
+
+/// How much of a moving figure the room hides. See `city.hide_figure`.
+@export("ink_hide")
+pub fn hide_picture(mut out: [u8], w: u32, h: u32, each: f32, x: f32, y: f32, foot: f32, deep: f32, shade: u32, index: [u16], cloth: [u16], across: u32) {
+    city.hide_figure(mut out, w.to_u64(), h.to_u64(), each, x, y, foot, deep, shade == 1, index, cloth, across.to_u64())
+}

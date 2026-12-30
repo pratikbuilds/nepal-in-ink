@@ -1,0 +1,243 @@
+/// One cool light from the left for every room, the warm lamps inside each, and what bounces
+/// between the stones. The result decides how thick every pen line gets.
+namespace city
+
+pub struct Daylight {
+    /// Toward the light.
+    pub sun: V3 = V3 { x: -0.5216, y: 0.5617, z: 0.6420 }
+    pub sunlight: V3 = V3 { x: 2.5, y: 2.4, z: 2.25 }
+    /// Light that drifts in from the whole sky.
+    pub skylight: V3 = V3 { x: 0.40, y: 0.46, z: 0.66 }
+    /// How wide the light looks; wider makes softer shadow edges.
+    pub soft: f32 = 0.005
+    pub lamps: Vec<Lamp> = []
+    /// How far a stray ray may travel before it counts as open air.
+    pub far: f32 = 9.0
+    /// Where the sky is palest. Keeps the shaded sides from going flat.
+    pub pale_side: V3 = V3 { x: 0.78, y: 0.45, z: 0.43 }
+}
+/// Sky light along a direction.
+@inline(always)
+fn Daylight.sky(n: Daylight, d: V3) -> V3 {
+    let k = max(d.dot(n.pale_side), 0.0)
+    n.skylight.mul(0.30 + 0.35 * max(d.y, 0.0) + 1.5 * k * k)
+}
+
+/// Light on one dot: `c` with every bump and worn edge, `plain` as if the face were smooth.
+/// The pen follows the first, the brush the second.
+@derive(Copy)
+pub struct Glow {
+    pub c: V3 = V3 {}
+    pub plain: V3 = V3 {}
+    /// On water: the color of what it mirrors, how much of that is a thing and not open air,
+    /// and how far the nearest shore is.
+    pub mirror: V3 = V3 {}
+    pub hit: f32 = 0.0
+    pub shore: f32 = 9.0
+}
+
+/// The model made ready for light: what a ray can land on, what stops it, and the colored glass it passes through.
+pub struct Scene {
+    pub tris: Vec<Tri>
+    pub looks: Vec<Look>
+    pub paints: Vec<V3>
+    pub day: Daylight
+    /// Everything there is to see.
+    pub all: Tree
+    /// Whether the room has colored glass. Only then are the next three filled.
+    leaded: bool
+    solid: Tree
+    glass: Tree
+    panes: Vec<Tri>
+}
+
+pub fn Scene.new(tris: [Tri], looks: [Look], paints: [V3], day: Daylight) -> Scene {
+    let wall: Vec<Tri> = []
+    let panes: Vec<Tri> = []
+    for t in tris { if looks[t.look.to_u64()].clear { panes.push(t) } else { wall.push(t) } }
+    let leaded = panes.len() > 0
+    if !leaded { panes.push(tris[0]); wall = [tris[0]] }
+    let kept: Vec<Tri> = [t for t in tris]
+    Scene { all: grow(kept), solid: grow(wall), glass: grow(panes), tris: kept, looks: [l for l in looks], paints: [q for q in paints], day: day.clone(), leaded, panes }
+}
+
+/// Something that comes and goes in a room: people, a turning wheel. It stands in the light and throws shadows,
+/// but the room's own search tree does not have to be built again for it.
+pub struct Guest { pub tris: Vec<Tri>, pub tree: Tree, pub here: bool }
+
+pub fn guest(move tris: Vec<Tri>) -> Guest {
+    let here = tris.len() > 0
+    if !here {
+        let o = V3 {}
+        tris.push(Tri { a: o, b: o, c: o, na: o, nb: o, nc: o, ua: V2 {}, ub: V2 {}, uc: V2 {}, part: 0, look: 0, dye: 0 })
+    }
+    Guest { tree: grow(tris), tris, here }
+}
+@inline(always)
+fn Guest.blocked(g: Guest, p: V3, aim: V3, near: f32, far: f32) -> bool { g.here && g.tree.blocked(p, aim, near, far) }
+
+/// How much sun reaches `p` from the way `aim` points: none, all of it, or what colored glass lets through.
+fn Scene.sun(sc: Scene, g: Guest, p: V3, aim: V3) -> V3 {
+    if g.blocked(p, aim, 0.0, 200.0) { return V3 {} }
+    if !sc.leaded { return if sc.all.blocked(p, aim, 0.0, 200.0) { V3 {} } else { v3(1.0, 1.0, 1.0) } }
+    if sc.solid.blocked(p, aim, 0.0, 200.0) { return V3 {} }
+    let hit = sc.glass.meet(p, aim, 0.0, 200.0)
+    if hit.t < 0.0 { return v3(1.0, 1.0, 1.0) }
+    let t = sc.panes[hit.tri.to_u64()]
+    let lk = sc.looks[t.look.to_u64()]
+    // Stained glass is dark, so the sun behind it is made strong; a clear pane says in `thin` how much it lets through.
+    color_of(lk, sc.paints, t.dye, hit.tri).mul(if lk.thin > 0.0 { lk.thin } else { 3.2 })
+}
+/// Whether something solid stands between a point and a lamp.
+fn Scene.shut(sc: Scene, g: Guest, p: V3, aim: V3, far: f32) -> bool {
+    if g.blocked(p, aim, 0.0, far) { return true }
+    if sc.leaded { sc.solid.blocked(p, aim, 0.0, far) } else { sc.all.blocked(p, aim, 0.0, far) }
+}
+
+pub fn brightness(c: V3) -> f32 { c.x * 0.34 + c.y * 0.5 + c.z * 0.16 }
+
+/// Light straight from the sun and the lamps, for two facings at once: `n` with every bump, `flat` without.
+fn direct(sc: Scene, g: Guest, p: V3, n: V3, flat: V3, mut d: Dice, tries: u64) -> (V3, V3) {
+    let day = sc.day
+    let sum = V3 {}
+    let plain = V3 {}
+    let face = max(n.dot(day.sun), 0.0)
+    let face2 = max(flat.dot(day.sun), 0.0)
+    if face2 > 0.0 {
+        let seen = V3 {}
+        for i in 0..tries {
+            let aim = day.sun.add(v3(d.sway(day.soft), d.sway(day.soft), d.sway(day.soft))).norm()
+            seen = seen.add(sc.sun(g, p, aim))
+        }
+        let got = day.sunlight.per(seen).mul(1.0 / f(tries))
+        sum = sum.go(got, face)
+        plain = plain.go(got, face2)
+    }
+    for l in day.lamps {
+        let to = l.p.sub(p)
+        let r2 = to.dot(to)
+        if r2 > l.reach * l.reach { continue }
+        let r = sqrt(r2)
+        let c = max(n.dot(to), 0.0) / max(r, 0.001)
+        let c2 = max(flat.dot(to), 0.0) / max(r, 0.001)
+        if c2 <= 0.0 { continue }
+        let q = r2 / (l.reach * l.reach)
+        let edge = (1.0 - q) * (1.0 - q)
+        let power = l.power * edge / (r2 + l.size * l.size + 0.02)
+        if power * max(c, c2) < 0.0004 { continue }
+        let half = (tries + 1) / 2
+        let seen: f32 = 0.0
+        for i in 0..half {
+            let aim = l.p.add(v3(d.sway(l.size), d.sway(l.size), d.sway(l.size))).sub(p)
+            let far = aim.len()
+            if !sc.shut(g, p, aim.mul(1.0 / far), far - l.size * 0.9 - 0.06) { seen += 1.0 }
+        }
+        sum = sum.go(l.tint, power * c * seen / f(half))
+        plain = plain.go(l.tint, power * c2 * seen / f(half))
+    }
+    (sum, plain)
+}
+
+/// A stray direction, more likely straight out from the surface.
+@inline fn stray(n: V3, mut d: Dice) -> V3 {
+    let z = d.sway(1.0)
+    let a = d.roll() * TAU
+    let r = sqrt(1.0 - z * z)
+    v3(r * cos(a), r * sin(a), z).go(n, 1.001).norm()
+}
+
+/// What a ray sees where it lands, in light given back.
+fn Scene.seen(sc: Scene, g: Guest, o: V3, dir: V3, far: f32, mut d: Dice) -> V3 {
+    let hit = sc.all.meet(o, dir, 0.0, far)
+    let mine = false
+    if g.here {
+        let other = g.tree.meet(o, dir, 0.0, if hit.t < 0.0 { far } else { hit.t })
+        if other.t >= 0.0 { hit = other; mine = true }
+    }
+    if hit.t < 0.0 { return sc.day.sky(dir) }
+    let t = if mine { g.tris[hit.tri.to_u64()] } else { sc.tris[hit.tri.to_u64()] }
+    let lk = sc.looks[t.look.to_u64()]
+    let own = color_of(lk, sc.paints, t.dye, hit.tri)
+    if lk.glow > 0.0 { return own.mul(lk.glow * 0.45) }
+    let n = t.b.sub(t.a).cross(t.c.sub(t.a)).norm()
+    if n.dot(dir) > 0.0 { n = n.mul(-1.0) }
+    let p = o.go(dir, hit.t).go(n, 0.003)
+    direct(sc, g, p, n, n, mut d, 1).0.add(sc.day.skylight.mul(0.28)).per(own).mul(lk.pale)
+}
+
+/// Looks up from a dot of water at whatever stands behind it. Ripples tip the mirror, so things smear downward.
+fn mirrored(sc: Scene, p: V3, mut d: Dice) -> Glow {
+    let sum = V3 {}
+    let hit_: f32 = 0.0
+    let x = p.dot(RIGHT)
+    let y = p.dot(UP)
+    let tries: u64 = 7
+    for r in 0..tries {
+        let tip = noise2(x * 0.8, y * 6.0, 611) * 0.045 + noise2(x * 2.3, y * 17.0, 612) * 0.025
+        let n = v3(0.0, 1.0, 0.0).go(RIGHT, tip).add(v3(0.7071, 0.0, 0.7071).mul(d.sway(0.05))).norm()
+        let m = EYE.go(n, -2.0 * EYE.dot(n))
+        let hit = sc.all.meet(p, m, 0.0, 60.0)
+        if hit.t < 0.0 { continue }
+        let t = sc.tris[hit.tri.to_u64()]
+        let face = t.b.sub(t.a).cross(t.c.sub(t.a)).norm()
+        if face.dot(m) > 0.0 { face = face.mul(-1.0) }
+        sum = sum.go(color_of(sc.looks[t.look.to_u64()], sc.paints, t.dye, hit.tri), 0.62 + 0.38 * sat(face.dot(sc.day.sun) * 1.4))
+        hit_ += 1.0
+    }
+    let shore: f32 = 2.4
+    for r in 0..10 {
+        let a = (f(r) + d.roll()) / 10.0 * TAU
+        let hit = sc.all.meet(p.add(v3(0.0, 0.03, 0.0)), v3(cos(a), 0.0, sin(a)), 0.0, shore)
+        if hit.t >= 0.0 { shore = hit.t }
+    }
+    Glow { mirror: sum.mul(1.0 / max(hit_, 1.0)), hit: hit_ / f(tries), shore, ..Glow {} }
+}
+
+/// Lights every dot of the picture.
+pub fn light_all(sc: Scene, who: Guest, fr: Frame, spots: [Spot], rays: u64) -> Vec<Glow> needs { std.tasks.Tasks } {
+    let out = Vec.filled<Glow>(fr.w * fr.h, Glow {})
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 4, { b, mut rows =>
+        for i in 0..rows.len() {
+            let at = b * 4 * fr.w + i
+            let s = spots[at]
+            if s.deep < 0.0 { continue }
+            let lk = sc.looks[s.look.to_u64()]
+            if lk.glow > 0.0 {
+                let own = color_of(lk, sc.paints, s.dye, s.piece).mul(lk.glow)
+                rows[i] = Glow { c: own, plain: own, ..Glow {} }
+                continue
+            }
+            let p = fr.world(f(i % fr.w) + 0.5, f(b * 4 + i / fr.w) + 0.5).go(EYE, s.deep).go(s.flat, 0.004)
+            let d = dice(at.to_u32())
+            let both = direct(sc, who, p, s.n, s.flat, mut d, 6)
+            let round = V3 {}
+            for r in 0..rays {
+                let dir = stray(s.n, mut d)
+                if dir.dot(s.flat) <= 0.0 { continue }
+                let got = sc.seen(who, p, dir, sc.day.far, mut d)
+                // Folds and carving are drawn deeper than white stone would really look.
+                if lk.crease > 0.0 && (sc.all.blocked(p, dir, 0.0, 0.34) || who.blocked(p, dir, 0.0, 0.34)) { got = got.mul(0.30) }
+                round = round.add(got)
+            }
+            // Even in shadow the hand remembers where the light comes from.
+            if lk.crease > 0.0 { round = round.go(sc.day.sunlight, 0.15 * f(rays) * max(s.n.dot(sc.day.sun), 0.0)) }
+            let c = both.0.add(round.mul(1.0 / f(rays)))
+            let plain = both.1.add(round.mul(1.0 / f(rays)))
+            // Sun on the far side of a sail comes through it.
+            let behind = -s.n.dot(sc.day.sun)
+            if lk.thin > 0.0 && behind > 0.0 {
+                let through_ = sc.day.sunlight.per(sc.sun(who, p.go(s.flat, -0.07), sc.day.sun)).mul(behind * lk.thin)
+                c = c.add(through_)
+                plain = plain.add(through_)
+            }
+            if lk.shine > 0.0 {
+                let m = EYE.go(s.n, -2.0 * EYE.dot(s.n))
+                c = c.mul(1.0 - lk.shine).add(sc.seen(who, p, m, 60.0, mut d).mul(lk.shine * 1.4 / max(lk.pale, 0.05)))
+                plain = c
+            }
+            let g = if lk.lay == Lay.Water { mirrored(sc, p, mut d) } else { Glow {} }
+            rows[i] = Glow { c, plain, ..g }
+        }
+    })
+    out
+}

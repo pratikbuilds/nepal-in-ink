@@ -1,0 +1,634 @@
+/// The model box: plain solids, turned and swept shapes, sheets and carved blobs.
+/// A room is built by placing these; nothing here draws a line yet.
+namespace city
+
+@derive(Copy)
+pub struct Tri {
+    pub a: V3, pub b: V3, pub c: V3
+    pub na: V3, pub nb: V3, pub nc: V3
+    pub ua: V2, pub ub: V2, pub uc: V2
+    /// Faces that share a part have no pen line between them.
+    pub part: u32
+    pub look: u32
+    /// Color from the paint box, or 0 for the look's own.
+    pub dye: u32
+}
+
+/// A loose pen stroke in space: grass, cobweb, ivy, a crack. Hidden where something stands before it.
+@derive(Copy)
+pub struct Mark { pub from: u32, pub count: u32, pub wide: f32, pub ink: u32, pub strong: f32 }
+
+/// A flame or other small light.
+@derive(Copy)
+pub struct Lamp { pub p: V3, pub power: f32, pub size: f32, pub reach: f32, pub tint: V3 }
+
+pub struct Kit {
+    pub tris: Vec<Tri>
+    pub marks: Vec<Mark>
+    pub dots: Vec<V3>
+    pub lamps: Vec<Lamp>
+    pub at: Xf
+    pub look: u32
+    pub dye: u32
+    pub part: u32
+    pub dice: Dice
+    /// Leaning things carry their own grain; upright ones share the world's, so courses line up.
+    pub loose: bool
+    /// Things that move by themselves sign up here instead of being drawn, unless `tick` says which moment of their loop
+    /// is wanted (see flows.blood).
+    pub movers: Vec<Mover> = []
+    pub trails: Vec<V3> = []
+    pub shades: Vec<u32> = []
+    pub tick: f32 = -1.0
+    /// Makes loose strokes wider or thinner, to suit the size of the drawing.
+    pub fine: f32 = 1.0
+}
+
+pub fn Kit.new(seed: u32) -> Kit {
+    Kit { tris: [], marks: [], dots: [], lamps: [], at: Xf {}, look: 0, dye: 0, part: 1, dice: dice(seed), loose: false }
+}
+
+/// Moves the pen to a new place and hands back the old one: `let back = k.put(..); ..; k.at = back`.
+pub fn Kit.put(mut k: Kit, m: Xf) -> Xf {
+    let back = k.at
+    k.at = k.at.then(m)
+    back
+}
+pub fn Kit.fresh(mut k: Kit) -> u32 { k.part += 1; k.part }
+
+/// One triangle with its own corner normals and grain, all in local space.
+pub fn Kit.tri(mut k: Kit, a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, ua: V2, ub: V2, uc: V2) {
+    let m = k.at
+    k.tris.push(Tri {
+        a: m.point(a), b: m.point(b), c: m.point(c),
+        na: m.normal(na), nb: m.normal(nb), nc: m.normal(nc),
+        ua, ub, uc, part: k.part, look: k.look, dye: k.dye,
+    })
+}
+
+/// Grain for a flat face: across and up the slope, measured in meters.
+fn face_grain(p: V3, n: V3) -> V2 {
+    let up = v3(0.0, 1.0, 0.0)
+    if abs(n.y) > 0.98 { return v2(p.x, p.z) }
+    let t = up.cross(n).norm()
+    let b = n.cross(t)
+    v2(p.dot(t), p.dot(b))
+}
+
+/// A flat triangle that stays in the current part.
+pub fn Kit.flat3(mut k: Kit, a: V3, b: V3, c: V3) {
+    let m = k.at
+    let pa = m.point(a)
+    let pb = m.point(b)
+    let pc = m.point(c)
+    let n = pb.sub(pa).cross(pc.sub(pa))
+    if n.dot(n) < 0.00000000000001 { return }
+    n = n.norm()
+    if k.loose {
+        let l = b.sub(a).cross(c.sub(a)).norm()
+        k.tris.push(Tri { a: pa, b: pb, c: pc, na: n, nb: n, nc: n, ua: face_grain(a, l), ub: face_grain(b, l), uc: face_grain(c, l), part: k.part, look: k.look, dye: k.dye })
+    } else {
+        k.tris.push(Tri { a: pa, b: pb, c: pc, na: n, nb: n, nc: n, ua: face_grain(pa, n), ub: face_grain(pb, n), uc: face_grain(pc, n), part: k.part, look: k.look, dye: k.dye })
+    }
+}
+/// A flat outline without dents, as one new part.
+pub fn Kit.flat(mut k: Kit, p: [V3]) {
+    let _ = k.fresh()
+    for i in 1..p.len() - 1 { k.flat3(p[0], p[i], p[i + 1]) }
+}
+
+/// A block between two corners.
+pub fn Kit.box(mut k: Kit, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) {
+    let a = v3(x0, y0, z0)
+    let b = v3(x1, y0, z0)
+    let c = v3(x1, y0, z1)
+    let d = v3(x0, y0, z1)
+    let e = v3(x0, y1, z0)
+    let g = v3(x1, y1, z0)
+    let h = v3(x1, y1, z1)
+    let i = v3(x0, y1, z1)
+    k.flat([d, c, h, i])
+    k.flat([c, b, g, h])
+    k.flat([b, a, e, g])
+    k.flat([a, d, i, e])
+    k.flat([i, h, g, e])
+    k.flat([a, b, c, d])
+}
+/// A block standing on `y`, centered on x and z.
+pub fn Kit.block(mut k: Kit, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) {
+    k.box(x - w * 0.5, y, z - d * 0.5, x + w * 0.5, y + h, z + d * 0.5)
+}
+/// A block whose top is a different size from its foot.
+pub fn Kit.taper(mut k: Kit, x: f32, y: f32, z: f32, w0: f32, d0: f32, h: f32, w1: f32, d1: f32) {
+    let a = v3(x - w0 * 0.5, y, z - d0 * 0.5)
+    let b = v3(x + w0 * 0.5, y, z - d0 * 0.5)
+    let c = v3(x + w0 * 0.5, y, z + d0 * 0.5)
+    let d = v3(x - w0 * 0.5, y, z + d0 * 0.5)
+    let e = v3(x - w1 * 0.5, y + h, z - d1 * 0.5)
+    let g = v3(x + w1 * 0.5, y + h, z - d1 * 0.5)
+    let i = v3(x + w1 * 0.5, y + h, z + d1 * 0.5)
+    let j = v3(x - w1 * 0.5, y + h, z + d1 * 0.5)
+    k.flat([d, c, i, j])
+    k.flat([c, b, g, i])
+    k.flat([b, a, e, g])
+    k.flat([a, d, j, e])
+    if w1 > 0.001 && d1 > 0.001 { k.flat([j, i, g, e]) }
+    k.flat([a, b, c, d])
+}
+
+fn area2(p: [V2]) -> f32 {
+    let s: f32 = 0.0
+    for i in 0..p.len() {
+        let a = p[i]
+        let b = p[(i + 1) % p.len()]
+        s += a.x * b.y - b.x * a.y
+    }
+    s
+}
+@inline fn side2(a: V2, b: V2, c: V2) -> f32 { (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }
+
+/// Cuts an outline into triangles by clipping ears. The outline must run counterclockwise.
+fn ears(p: [V2]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let ring: Vec<u32> = []
+    for i in 0..p.len() { ring.push(i.to_u32()) }
+    let stuck: u64 = 0
+    let at: u64 = 0
+    while ring.len() > 3 && stuck <= ring.len() {
+        let n = ring.len()
+        let ia = ring[at % n]
+        let ib = ring[(at + 1) % n]
+        let ic = ring[(at + 2) % n]
+        let a = p[ia.to_u64()]
+        let b = p[ib.to_u64()]
+        let c = p[ic.to_u64()]
+        let ear = side2(a, b, c) > 0.0000001
+        if ear {
+            for j in 0..n {
+                let q = p[ring[j].to_u64()]
+                if (q.x == a.x && q.y == a.y) || (q.x == b.x && q.y == b.y) || (q.x == c.x && q.y == c.y) { continue }
+                if side2(a, b, q) >= 0.0 && side2(b, c, q) >= 0.0 && side2(c, a, q) >= 0.0 { ear = false; break }
+            }
+        }
+        if ear || side2(a, b, c).abs() <= 0.0000001 {
+            if ear { out.push(ia); out.push(ib); out.push(ic) }
+            let _ = ring.remove((at + 1) % n) ?? 0
+            stuck = 0
+        } else {
+            at += 1
+            stuck += 1
+        }
+        at = at % ring.len()
+    }
+    if ring.len() == 3 { out.push(ring[0]); out.push(ring[1]); out.push(ring[2]) }
+    out
+}
+
+/// Joins the holes to the outline with hair-thin bridges, so one ring describes it all.
+fn bridge(outer: [V2], holes: [Vec<V2>]) -> Vec<V2> {
+    let ring: Vec<V2> = []
+    if area2(outer) > 0.0 { for q in outer { ring.push(q) } } else { for i in 0..outer.len() { ring.push(outer[outer.len() - 1 - i]) } }
+    // Rightmost holes first, each bridged to the nearest ring point it can see.
+    let left: Vec<u64> = []
+    for i in 0..holes.len() { left.push(i) }
+    while left.len() > 0 {
+        let pick: u64 = 0
+        let far: f32 = -1000000.0
+        for i in 0..left.len() {
+            for q in holes[left[i]] { if q.x > far { far = q.x; pick = i } }
+        }
+        let hole = holes[left[pick]].clone()
+        let _ = left.remove(pick) ?? 0
+        if area2(hole) > 0.0 { hole.reverse() }
+        let start: u64 = 0
+        for i in 0..hole.len() { if hole[i].x > hole[start].x { start = i } }
+        let q = hole[start]
+        let best: u64 = 0
+        let near: f32 = 1000000000.0
+        for i in 0..ring.len() {
+            let r = ring[i]
+            let d = r.sub(q).dot(r.sub(q))
+            if d >= near { continue }
+            let clear = true
+            for j in 0..ring.len() {
+                let s = ring[j]
+                let t = ring[(j + 1) % ring.len()]
+                if (s.x == r.x && s.y == r.y) || (t.x == r.x && t.y == r.y) { continue }
+                if side2(q, r, s) * side2(q, r, t) < 0.0 && side2(s, t, q) * side2(s, t, r) < 0.0 { clear = false; break }
+            }
+            if clear { near = d; best = i }
+        }
+        let next: Vec<V2> = []
+        for i in 0..best + 1 { next.push(ring[i]) }
+        for i in 0..hole.len() + 1 { next.push(hole[(start + i) % hole.len()]) }
+        for i in best..ring.len() { next.push(ring[i]) }
+        ring = next
+    }
+    ring
+}
+
+/// The wall that runs round an extruded outline. Gentle bends stay smooth, sharp ones get an edge.
+fn Kit.rim(mut k: Kit, p: [V2], z0: f32, z1: f32, flip: f32) {
+    let n = p.len()
+    let along: f32 = 0.0
+    let _ = k.fresh()
+    for i in 0..n {
+        let a = p[i]
+        let b = p[(i + 1) % n]
+        let e = b.sub(a)
+        let l = e.len()
+        if l < 0.000001 { continue }
+        let d = e.mul(1.0 / l)
+        let before = a.sub(p[(i + n - 1) % n]).norm()
+        let after = p[(i + 2) % n].sub(b).norm()
+        let here = v2(d.y * flip, -d.x * flip)
+        let na = here
+        let nb = here
+        if before.dot(d) > 0.8 { na = here.add(v2(before.y * flip, -before.x * flip)).norm() } else { let _ = k.fresh() }
+        if after.dot(d) > 0.8 { nb = here.add(v2(after.y * flip, -after.x * flip)).norm() }
+        let v0 = v3(a.x, a.y, z0)
+        let v1 = v3(b.x, b.y, z0)
+        let v2_ = v3(b.x, b.y, z1)
+        let v3_ = v3(a.x, a.y, z1)
+        let n0 = v3(na.x, na.y, 0.0)
+        let n1 = v3(nb.x, nb.y, 0.0)
+        let u0 = v2(z0, along)
+        let u1 = v2(z0, along + l)
+        let u2 = v2(z1, along + l)
+        let u3 = v2(z1, along)
+        k.tri(v0, v1, v2_, n0, n1, n1, u0, u1, u2)
+        k.tri(v0, v2_, v3_, n0, n1, n0, u0, u2, u3)
+        along += l
+    }
+}
+
+/// An outline in local x and y, given thickness along z, with holes cut through.
+pub fn Kit.plate(mut k: Kit, outer: [V2], holes: [Vec<V2>], z0: f32, z1: f32) {
+    let ring = bridge(outer, holes)
+    let cut = ears(ring)
+    for side in 0..2 {
+        let z = if side == 0 { z1 } else { z0 }
+        let _ = k.fresh()
+        let i: u64 = 0
+        while i + 2 < cut.len() {
+            let a = ring[cut[i].to_u64()]
+            let b = ring[cut[i + 1].to_u64()]
+            let c = ring[cut[i + 2].to_u64()]
+            k.flat3(v3(a.x, a.y, z), v3(b.x, b.y, z), v3(c.x, c.y, z))
+            i += 3
+        }
+    }
+    k.rim(outer, z0, z1, if area2(outer) > 0.0 { 1.0 } else { -1.0 })
+    for h in holes { k.rim(h, z0, z1, if area2(h) > 0.0 { -1.0 } else { 1.0 }) }
+}
+pub fn Kit.prism(mut k: Kit, outer: [V2], z0: f32, z1: f32) { k.plate(outer, [], z0, z1) }
+
+/// Turns a profile of (radius, height) points around the y axis. Up to 12 sides stay flat, like cut stone.
+pub fn Kit.lathe(mut k: Kit, prof: [V2], sides: u64) {
+    let cut = sides <= 12
+    let spin = if cut { PI / f(sides) } else { 0.0 }
+    let along: f32 = 0.0
+    for i in 0..prof.len() - 1 {
+        let a = prof[i]
+        let b = prof[i + 1]
+        let e = b.sub(a)
+        let l = e.len()
+        if l < 0.000001 { continue }
+        let d = e.mul(1.0 / l)
+        let na = v2(d.y, -d.x)
+        let nb = na
+        let joined = false
+        if i > 0 {
+            let q = a.sub(prof[i - 1]).norm()
+            if q.dot(d) > 0.75 { na = na.add(v2(q.y, -q.x)).norm(); joined = true }
+        }
+        if i + 2 < prof.len() {
+            let q = prof[i + 2].sub(b).norm()
+            if q.dot(d) > 0.75 { nb = nb.add(v2(q.y, -q.x)).norm() }
+        }
+        if !joined || cut { let _ = k.fresh() }
+        let rm = max(a.x, b.x)
+        for s in 0..sides {
+            let t0 = f(s) / f(sides) * TAU + spin
+            let t1 = f(s + 1) / f(sides) * TAU + spin
+            let c0 = cos(t0)
+            let s0 = sin(t0)
+            let c1 = cos(t1)
+            let s1 = sin(t1)
+            let p00 = v3(a.x * c0, a.y, a.x * s0)
+            let p01 = v3(a.x * c1, a.y, a.x * s1)
+            let p10 = v3(b.x * c0, b.y, b.x * s0)
+            let p11 = v3(b.x * c1, b.y, b.x * s1)
+            if cut {
+                if s > 0 { let _ = k.fresh() }
+                k.flat3(p00, p01, p11)
+                k.flat3(p00, p11, p10)
+            } else {
+                let n00 = v3(na.x * c0, na.y, na.x * s0)
+                let n01 = v3(na.x * c1, na.y, na.x * s1)
+                let n10 = v3(nb.x * c0, nb.y, nb.x * s0)
+                let n11 = v3(nb.x * c1, nb.y, nb.x * s1)
+                let u00 = v2(t0 * rm, along)
+                let u01 = v2(t1 * rm, along)
+                let u10 = v2(t0 * rm, along + l)
+                let u11 = v2(t1 * rm, along + l)
+                if a.x > 0.00001 { k.tri(p00, p01, p11, n00, n01, n11, u00, u01, u11) }
+                if b.x > 0.00001 { k.tri(p00, p11, p10, n00, n11, n10, u00, u11, u10) }
+            }
+        }
+        along += l
+    }
+}
+/// A lathe standing at a point.
+pub fn Kit.turned(mut k: Kit, x: f32, y: f32, z: f32, prof: [V2], sides: u64) {
+    let back = k.put(shift(x, y, z))
+    k.lathe(prof, sides)
+    k.at = back
+}
+
+fn any_square(d: V3) -> V3 {
+    let pick = if abs(d.y) < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    d.cross(pick).norm()
+}
+
+/// A round rope along a path, with a thickness at every point. One smooth part.
+pub fn Kit.tube(mut k: Kit, path: [V3], rad: [f32], sides: u64) {
+    let _ = k.fresh()
+    let n = path.len()
+    if n < 2 { return }
+    let side = any_square(path[1].sub(path[0]).norm())
+    let along: f32 = 0.0
+    let ring: Vec<V3> = []
+    let norm: Vec<V3> = []
+    let run: Vec<f32> = []
+    for i in 0..n {
+        let d = if i == 0 { path[1].sub(path[0]) } else if i + 1 == n { path[n - 1].sub(path[n - 2]) } else { path[i + 1].sub(path[i - 1]) }
+        d = d.norm()
+        side = side.go(d, -side.dot(d)).norm()
+        let other = d.cross(side)
+        if i > 0 { along += path[i].sub(path[i - 1]).len() }
+        run.push(along)
+        let r = rad[if i < rad.len() { i } else { rad.len() - 1 }]
+        for s in 0..sides + 1 {
+            let t = f(s) / f(sides) * TAU
+            let q = side.mul(cos(t)).go(other, sin(t))
+            norm.push(q)
+            ring.push(path[i].go(q, r))
+        }
+    }
+    let w = sides + 1
+    for i in 0..n - 1 {
+        let ra = rad[if i < rad.len() { i } else { rad.len() - 1 }]
+        for s in 0..sides {
+            let a = i * w + s
+            let b = a + 1
+            let c = a + w
+            let d = c + 1
+            let u0 = f(s) / f(sides) * TAU * ra
+            let u1 = f(s + 1) / f(sides) * TAU * ra
+            k.tri(ring[a], ring[b], ring[d], norm[a], norm[b], norm[d], v2(u0, run[i]), v2(u1, run[i]), v2(u1, run[i + 1]))
+            k.tri(ring[a], ring[d], ring[c], norm[a], norm[d], norm[c], v2(u0, run[i]), v2(u1, run[i + 1]), v2(u0, run[i + 1]))
+        }
+    }
+}
+/// A straight round bar.
+pub fn Kit.rod(mut k: Kit, a: V3, b: V3, r: f32, sides: u64) { k.tube([a, b], [r, r], sides) }
+
+/// Carries a molding profile along a path that lies in one plane. `out` points out of that plane.
+/// Profile x is measured sideways in the plane, y along `out`.
+pub fn Kit.sweep(mut k: Kit, path: [V3], prof: [V2], out: V3, ring: bool) {
+    let n = path.len()
+    let m = prof.len()
+    let pts: Vec<V3> = []
+    let run: Vec<f32> = []
+    let along: f32 = 0.0
+    let sides: Vec<V3> = []
+    for i in 0..n {
+        let prev = if i > 0 { path[i].sub(path[i - 1]) } else if ring { path[0].sub(path[n - 1]) } else { path[1].sub(path[0]) }
+        let next = if i + 1 < n { path[i + 1].sub(path[i]) } else if ring { path[0].sub(path[n - 1]) } else { path[n - 1].sub(path[n - 2]) }
+        let a = prev.norm()
+        let b = next.norm()
+        let t = a.add(b).norm()
+        let side = out.cross(t).norm()
+        let stretch = 1.0 / max(side.dot(out.cross(b).norm()), 0.4)
+        sides.push(side)
+        if i > 0 { along += path[i].sub(path[i - 1]).len() }
+        run.push(along)
+        for q in prof { pts.push(path[i].go(side, q.x * stretch).go(out, q.y)) }
+    }
+    let spans = if ring { n } else { n - 1 }
+    for j in 0..m - 1 {
+        let e = prof[j + 1].sub(prof[j])
+        if e.len() < 0.000001 { continue }
+        let d = e.norm()
+        let na = v2(d.y, -d.x)
+        let nb = na
+        let joined = false
+        if j > 0 {
+            let q = prof[j].sub(prof[j - 1]).norm()
+            if q.dot(d) > 0.75 { na = na.add(v2(q.y, -q.x)).norm(); joined = true }
+        }
+        if j + 2 < m {
+            let q = prof[j + 2].sub(prof[j + 1]).norm()
+            if q.dot(d) > 0.75 { nb = nb.add(v2(q.y, -q.x)).norm() }
+        }
+        if !joined { let _ = k.fresh() }
+        for i in 0..spans {
+            let i2 = (i + 1) % n
+            let bend = sides[i].dot(sides[i2])
+            if bend < 0.8 && i > 0 { let _ = k.fresh() }
+            let a = pts[i * m + j]
+            let b = pts[i2 * m + j]
+            let c = pts[i2 * m + j + 1]
+            let g = pts[i * m + j + 1]
+            let r0 = run[i]
+            let r1 = if i2 == 0 { run[i] + path[0].sub(path[n - 1]).len() } else { run[i2] }
+            let s0 = sides[i]
+            let s1 = sides[i2]
+            if bend < 0.8 { let mid = s0.add(s1).norm(); s0 = mid; s1 = mid }
+            let n0a = s0.mul(na.x).go(out, na.y)
+            let n1a = s1.mul(na.x).go(out, na.y)
+            let n0b = s0.mul(nb.x).go(out, nb.y)
+            let n1b = s1.mul(nb.x).go(out, nb.y)
+            let w0 = prof[j].x + prof[j].y
+            let w1 = w0 + e.len()
+            k.tri(a, b, c, n0a, n1a, n1b, v2(r0, w0), v2(r1, w0), v2(r1, w1))
+            k.tri(a, c, g, n0a, n1b, n0b, v2(r0, w0), v2(r1, w1), v2(r0, w1))
+        }
+    }
+}
+
+/// An egg or ball.
+pub fn Kit.ball(mut k: Kit, c: V3, r: V3, n: u64) {
+    let _ = k.fresh()
+    let rows = n / 2 + 1
+    let rm = max(r.x, r.z)
+    for j in 0..rows {
+        let p0 = f(j) / f(rows) * PI
+        let p1 = f(j + 1) / f(rows) * PI
+        for i in 0..n {
+            let t0 = f(i) / f(n) * TAU
+            let t1 = f(i + 1) / f(n) * TAU
+            let a = v3(sin(p0) * cos(t0), cos(p0), sin(p0) * sin(t0))
+            let b = v3(sin(p0) * cos(t1), cos(p0), sin(p0) * sin(t1))
+            let d = v3(sin(p1) * cos(t0), cos(p1), sin(p1) * sin(t0))
+            let e = v3(sin(p1) * cos(t1), cos(p1), sin(p1) * sin(t1))
+            let inv = v3(1.0 / r.x, 1.0 / r.y, 1.0 / r.z)
+            let u00 = v2(t0 * rm, -p0 * r.y)
+            let u01 = v2(t1 * rm, -p0 * r.y)
+            let u10 = v2(t0 * rm, -p1 * r.y)
+            let u11 = v2(t1 * rm, -p1 * r.y)
+            if j > 0 { k.tri(c.add(a.per(r)), c.add(b.per(r)), c.add(e.per(r)), a.per(inv), b.per(inv), e.per(inv), u00, u01, u11) }
+            if j + 1 < rows { k.tri(c.add(a.per(r)), c.add(e.per(r)), c.add(d.per(r)), a.per(inv), e.per(inv), d.per(inv), u00, u11, u10) }
+        }
+    }
+}
+
+/// A bent sheet: `at(u, v)` gives the point for u and v in 0..1. One smooth part.
+pub fn Kit.sheet(mut k: Kit, nu: u64, nv: u64, at: (f32, f32) -> V3) {
+    let _ = k.fresh()
+    let w = nu + 1
+    let pts = Vec.with_capacity<V3>(w * (nv + 1))
+    for j in 0..nv + 1 { for i in 0..w { pts.push(at(f(i) / f(nu), f(j) / f(nv))) } }
+    let nor = Vec.with_capacity<V3>(w * (nv + 1))
+    let us = Vec.with_capacity<V2>(w * (nv + 1))
+    for j in 0..nv + 1 {
+        let run: f32 = 0.0
+        for i in 0..w {
+            let i0 = if i > 0 { i - 1 } else { i }
+            let i1 = if i < nu { i + 1 } else { i }
+            let j0 = if j > 0 { j - 1 } else { j }
+            let j1 = if j < nv { j + 1 } else { j }
+            nor.push(pts[j * w + i1].sub(pts[j * w + i0]).cross(pts[j1 * w + i].sub(pts[j0 * w + i])).norm())
+            if i > 0 { run += pts[j * w + i].sub(pts[j * w + i - 1]).len() }
+            let rise = if j > 0 { us[(j - 1) * w + i].y + pts[j * w + i].sub(pts[(j - 1) * w + i]).len() } else { 0.0 }
+            us.push(v2(run, rise))
+        }
+    }
+    for j in 0..nv {
+        for i in 0..nu {
+            let a = j * w + i
+            let b = a + 1
+            let c = a + w
+            let d = c + 1
+            k.tri(pts[a], pts[b], pts[d], nor[a], nor[b], nor[d], us[a], us[b], us[d])
+            k.tri(pts[a], pts[d], pts[c], nor[a], nor[d], nor[c], us[a], us[d], us[c])
+        }
+    }
+}
+
+/// Carves a shape out of a box of space. `depth(p)` is below zero inside it. One smooth part.
+pub fn Kit.carve(mut k: Kit, lo: V3, hi: V3, step_: f32, depth: V3 -> f32) {
+    let _ = k.fresh()
+    let nx = ((hi.x - lo.x) / step_).to_u64() + 2
+    let ny = ((hi.y - lo.y) / step_).to_u64() + 2
+    let nz = ((hi.z - lo.z) / step_).to_u64() + 2
+    let val = Vec.with_capacity<f32>(nx * ny * nz)
+    for z in 0..nz { for y in 0..ny { for x in 0..nx {
+        let edge = x == 0 || y == 0 || z == 0 || x + 1 == nx || y + 1 == ny || z + 1 == nz
+        let d = depth(v3(lo.x + f(x) * step_, lo.y + f(y) * step_, lo.z + f(z) * step_))
+        val.push(if edge { max(d, step_ * 0.1) } else { d })
+    } } }
+    let none: u32 = 0xffffffff
+    let own = Vec.filled<u32>(nx * ny * nz, none)
+    let pts: Vec<V3> = []
+    let nor: Vec<V3> = []
+    // One point per cell the surface passes through, at the middle of its crossings.
+    for z in 0..nz - 1 { for y in 0..ny - 1 { for x in 0..nx - 1 {
+        let base = (z * ny + y) * nx + x
+        let inside: u64 = 0
+        let c: [f32; 8] = [0.0; 8]
+        for q in 0..8 {
+            c[q] = val[base + (q & 1) + ((q >> 1) & 1) * nx + (q >> 2) * nx * ny]
+            if c[q] < 0.0 { inside += 1 }
+        }
+        if inside == 0 || inside == 8 { continue }
+        let s = V3 {}
+        let hits: f32 = 0.0
+        for q in 0..8 {
+            for axis in 0..3 {
+                let bit: u64 = 1 << axis
+                if q & bit != 0 { continue }
+                let r = q | bit
+                if (c[q] < 0.0) == (c[r] < 0.0) { continue }
+                let t = c[q] / (c[q] - c[r])
+                let px = f(q & 1) + if axis == 0 { t } else { 0.0 }
+                let py = f((q >> 1) & 1) + if axis == 1 { t } else { 0.0 }
+                let pz = f(q >> 2) + if axis == 2 { t } else { 0.0 }
+                s = s.add(v3(px, py, pz))
+                hits += 1.0
+            }
+        }
+        let m = s.mul(1.0 / hits)
+        let p = v3(lo.x + (f(x) + m.x) * step_, lo.y + (f(y) + m.y) * step_, lo.z + (f(z) + m.z) * step_)
+        let h = step_ * 0.35
+        let g = v3(
+            depth(v3(p.x + h, p.y, p.z)) - depth(v3(p.x - h, p.y, p.z)),
+            depth(v3(p.x, p.y + h, p.z)) - depth(v3(p.x, p.y - h, p.z)),
+            depth(v3(p.x, p.y, p.z + h)) - depth(v3(p.x, p.y, p.z - h)))
+        own[base] = pts.len().to_u32()
+        pts.push(p)
+        nor.push(g.norm())
+    } } }
+    for z in 1..nz - 1 { for y in 1..ny - 1 { for x in 1..nx - 1 {
+        let base = (z * ny + y) * nx + x
+        let here = val[base] < 0.0
+        let sx: u64 = 1
+        let sy = nx
+        let sz = nx * ny
+        if here != (val[base + sx] < 0.0) { k.net4(pts, nor, own[base - sy - sz], own[base - sz], own[base], own[base - sy]) }
+        if here != (val[base + sy] < 0.0) { k.net4(pts, nor, own[base - sx - sz], own[base - sz], own[base], own[base - sx]) }
+        if here != (val[base + sz] < 0.0) { k.net4(pts, nor, own[base - sx - sy], own[base - sy], own[base], own[base - sx]) }
+    } } }
+}
+fn Kit.net4(mut k: Kit, pts: [V3], nor: [V3], ia: u32, ib: u32, ic: u32, id: u32) {
+    let none: u32 = 0xffffffff
+    if ia == none || ib == none || ic == none || id == none { return }
+    let a = ia.to_u64()
+    let b = ib.to_u64()
+    let c = ic.to_u64()
+    let d = id.to_u64()
+    let g = v2(0.0, 0.0)
+    let ga = v2(pts[a].x + pts[a].z, pts[a].y)
+    let gb = v2(pts[b].x + pts[b].z, pts[b].y)
+    let gc = v2(pts[c].x + pts[c].z, pts[c].y)
+    let gd = v2(pts[d].x + pts[d].z, pts[d].y)
+    let _ = g
+    k.tri(pts[a], pts[b], pts[c], nor[a], nor[b], nor[c], ga, gb, gc)
+    k.tri(pts[a], pts[c], pts[d], nor[a], nor[c], nor[d], ga, gc, gd)
+}
+
+/// A smooth curve through a few points, `fine` steps between each two.
+pub fn curve(p: [V3], fine: u64) -> Vec<V3> {
+    let out: Vec<V3> = []
+    let n = p.len()
+    for i in 0..n - 1 {
+        let a = p[if i > 0 { i - 1 } else { 0 }]
+        let b = p[i]
+        let c = p[i + 1]
+        let d = p[umin(i + 2, n - 1)]
+        for j in 0..fine {
+            let t = f(j) / f(fine)
+            let u = b.mul(2.0).add(c.sub(a).mul(t)).add(a.mul(2.0).sub(b.mul(5.0)).add(c.mul(4.0)).sub(d).mul(t * t)).add(b.mul(3.0).sub(c.mul(3.0)).add(d).sub(a).mul(t * t * t))
+            out.push(u.mul(0.5))
+        }
+    }
+    out.push(p[n - 1])
+    out
+}
+
+/// Lays down a loose pen stroke in one of the inks.
+pub fn Kit.mark(mut k: Kit, path: [V3], wide: f32, ink: u32) {
+    let from = k.dots.len().to_u32()
+    for p in path { k.dots.push(k.at.point(p)) }
+    k.marks.push(Mark { from, count: path.len().to_u32(), wide: wide * k.fine, ink, strong: 1.0 })
+}
+/// The same with a drier pen: `strong` runs from 0 to 1.
+pub fn Kit.faint_mark(mut k: Kit, path: [V3], wide: f32, ink: u32, strong: f32) {
+    k.mark(path, wide, ink)
+    let i = k.marks.len() - 1
+    k.marks[i] = Mark { strong, ..k.marks[i] }
+}
+pub fn Kit.lamp(mut k: Kit, p: V3, power: f32, size: f32, reach: f32, tint: V3) {
+    k.lamps.push(Lamp { p: k.at.point(p), power, size, reach, tint })
+}

@@ -1,0 +1,696 @@
+/// What people hold and use. Everything is placed in the directions of the body that holds it.
+namespace city
+
+@derive(Copy, std.Eq)
+pub enum Prop {
+    Nothing
+    // On the way.
+    Basket, Flowers, Bouquet, Crate, Loaf, Books, Parasol, Balloons, Lantern, Kite, Tray, Cart, Loaves, Pole, Hoop, Pinwheel, Cane, Sack
+    // For some acts: something to paint on, a table to stand at, what a seller holds up.
+    Easel, Table, Bread, Fish, Fruit, Bloom, Cloth
+    // Nothing to see: both hands against something of the room that is pushed.
+    Push
+}
+
+/// The middle of what a closed hand holds.
+fn grip_at(q: Bones, i: u64) -> V3 { q.hand[i].point(v3(0.0, 0.085, 0.030)) }
+
+/// A violin or a cello, one unit from tail to scroll: strings along +y, front toward +z.
+fn Kit.fiddle(mut k: Kit, s: f32, wood: u32) {
+    let back = k.put(scale(s, s, s))
+    let half: [(f32, f32); 11] = [(0.0, 0.000), (0.110, 0.012), (0.168, 0.075), (0.150, 0.165), (0.100, 0.235), (0.096, 0.300), (0.128, 0.375), (0.138, 0.450), (0.105, 0.535), (0.045, 0.580), (0.0, 0.585)]
+    let line: Vec<V3> = []
+    for i in 0..11 { line.push(v3(half[i].0, half[i].1, 0.0)) }
+    for i in 1..10 { line.push(v3(-half[10 - i].0, half[10 - i].1, 0.0)) }
+    line.push(line[0])
+    let fine = curve(line, 3)
+    let plan: Vec<V2> = []
+    for i in 0..fine.len() - 1 { plan.push(v2(fine[i].x, fine[i].y)) }
+    k.look = PAINTED
+    k.dye = wood
+    k.prism(plan, -0.045, 0.035)
+    k.look = IRON
+    k.dye = 0
+    k.tube([v3(0.0, 0.200, 0.075), v3(0.0, 0.900, 0.055)], [0.032, 0.022], 6)
+    k.look = PAINTED
+    k.dye = wood
+    k.tube([v3(0.0, 0.560, 0.012), v3(0.0, 0.900, 0.020), v3(0.0, 0.970, 0.010), v3(0.0, 0.985, 0.045)], [0.026, 0.024, 0.030, 0.026], 8)
+    for m in [1.0f32, -1.0] { k.mark([v3(0.055 * m, 0.150, 0.037), v3(0.075 * m, 0.200, 0.037), v3(0.058 * m, 0.245, 0.037), v3(0.074 * m, 0.290, 0.037)], 1.3, 0) }
+    k.mark([v3(0.0, 0.05, 0.075), v3(0.0, 0.92, 0.080)], 0.8, 1)
+    k.at = back
+}
+
+/// A bow through the hand at `h` along `d`.
+fn Kit.fiddle_bow(mut k: Kit, h: V3, d: V3, long: f32) {
+    k.look = PAINTED
+    k.dye = RUST
+    k.tube([h.go(d, 0.06), h.go(d, -long * 0.5).add(v3(0.0, 0.018, 0.0)), h.go(d, -long)], [0.0080, 0.0070, 0.0060], 5)
+    k.mark([h.go(d, 0.02).add(v3(0.0, -0.016, 0.0)), h.go(d, -long).add(v3(0.0, -0.010, 0.0))], 0.9, 1)
+}
+
+/// A round table cloth, tray or drum: a disc from `y0` to `y1`.
+fn Kit.disc(mut k: Kit, c: V3, r: f32, tall: f32) { k.turned(c.x, c.y, c.z, [v2(0.0, 0.0), v2(r, 0.0), v2(r, tall), v2(0.0, tall)], 24) }
+
+/// Bread, fruit or flowers in a basket whose handle passes through `h`.
+fn Kit.basket(mut k: Kit, h: V3, kind: u32, dye: u32) {
+    let y = h.y - 0.335
+    k.look = STRAW
+    k.dye = 0
+    k.turned(h.x, y, h.z, [v2(0.0, 0.0), v2(0.115, 0.0), v2(0.150, 0.060), v2(0.170, 0.125), v2(0.178, 0.130), v2(0.170, 0.140), v2(0.140, 0.120), v2(0.0, 0.110)], 22)
+    k.tube(curve([v3(h.x - 0.165, y + 0.125, h.z), v3(h.x - 0.130, h.y - 0.09, h.z), v3(h.x, h.y, h.z), v3(h.x + 0.130, h.y - 0.09, h.z), v3(h.x + 0.165, y + 0.125, h.z)], 5), [0.0105], 6)
+    let d = dice(kind * 7 + dye)
+    if kind == 1 {
+        for i in 0..9 {
+            let a = f(i) * 2.4
+            let r = 0.115 * sqrt(f(i) / 8.0)
+            let p = v3(h.x + cos(a) * r, y + 0.150 + 0.045 * (1.0 - r / 0.12), h.z + sin(a) * r)
+            k.look = LEAF
+            k.dye = if i % 2 == 0 { GREEN } else { DEEP_GREEN }
+            k.leaf(p, v3(cos(a), 0.35, sin(a)).norm(), v3(0.0, 1.0, 0.0), 0.095, 0.045)
+            k.look = PETAL
+            k.bloom(p.add(v3(0.0, 0.030, 0.0)), v3(cos(a) * 0.6, 1.0, sin(a) * 0.6).norm(), d.span(0.085, 0.110), if i % 3 == 1 { CREAM } else { dye }, AMBER, 6)
+        }
+    } else {
+        k.look = PETAL
+        for i in 0..8 {
+            let a = f(i) * 2.4
+            let r = 0.100 * sqrt(f(i) / 7.0)
+            k.dye = if i % 3 == 0 { GREEN } else { dye }
+            k.ball(v3(h.x + cos(a) * r, y + 0.140 + 0.035 * (1.0 - r / 0.1), h.z + sin(a) * r), v3(0.045, 0.043, 0.045), 9)
+        }
+    }
+}
+
+/// A cloth canopy on a stick from `a` to its top at `b`.
+fn Kit.sunshade(mut k: Kit, a: V3, b: V3, r: f32, one: u32, two: u32) {
+    k.look = WOOD
+    k.dye = 0
+    let d = b.sub(a).norm()
+    k.rod(a.go(d, -0.16), b.go(d, 0.05), 0.0095, 6)
+    let back = k.put(bone(b, b.add(d), v3(0.0, 0.0, 1.0), 1.0))
+    k.cloth(40, 5, -1.0, FABRIC, { u, _ => (FABRIC, if (u * 10.0).to_u64() % 2 == 0 { one } else { two }) }, { u, v =>
+        let g = u * 10.0 - std.f32.floor(u * 10.0)
+        let dip = 4.0 * g * (1.0 - g)
+        let q = r * v * (1.0 - 0.075 * dip * v)
+        v3(sin(u * TAU) * q, 0.02 - 0.36 * r * v * v - 0.030 * v * (1.0 - dip), cos(u * TAU) * q)
+    })
+    k.at = back
+}
+
+/// A side drum hung at the waist.
+fn Kit.side_drum(mut k: Kit, dye: u32) {
+    k.look = PAINTED
+    k.dye = dye
+    k.disc(v3(0.0, 0.850, 0.325), 0.185, 0.20)
+    k.look = PAGE
+    k.dye = 0
+    k.disc(v3(0.0, 1.050, 0.325), 0.180, 0.008)
+    k.look = GOLD
+    for y in [0.850f32, 1.030] { k.turned(0.0, y, 0.325, [v2(0.184, 0.0), v2(0.196, 0.0), v2(0.196, 0.026), v2(0.184, 0.026)], 24) }
+    for i in 0..12 { let a = f(i) * TAU / 12.0; let b = f(i + 1) * TAU / 12.0; k.mark([v3(sin(a) * 0.19, if i % 2 == 0 { 0.880 } else { 1.030 }, 0.325 + cos(a) * 0.19), v3(sin(b) * 0.19, if i % 2 == 0 { 1.030 } else { 0.880 }, 0.325 + cos(b) * 0.19)], 1.2, 1) }
+}
+
+/// Draws what somebody holds or uses at `t` of what they do.
+pub fn Kit.prop(mut k: Kit, d: Doing, t: f32, q: Bones, who: Who) {
+    let look = k.look
+    let dye = k.dye
+    let s = 1.75 / who.body.tall
+    let r = grip_at(q, 1)
+    let l = grip_at(q, 0)
+    let w = sin(t * TAU)
+    let up = q.hips.o.y - HIPS * who.body.leg()
+    match d.act {
+        .Read => {
+            let m = q.wrist[0].lerp(q.wrist[1], 0.5).add(q.hand[0].y.mul(0.10))
+            let back = k.put(shift(0.0, m.y + 0.030, m.z)).then(turn_x(-0.62)).then(turn_y(PI))
+            k.open_book(0.42, 0.22, d.dye)
+            k.at = back
+        }
+        .Violin => {
+            let back = k.put(violin_at(up)).then(turn_x(PI * 0.5)).then(turn_y(PI))
+            k.fiddle(0.60, RUST)
+            k.at = back
+            let c = violin_at(up).point(v3(0.0, 0.055, 0.20))
+            k.fiddle_bow(c.go(BOWING, 0.17 + 0.34 * heave(t)), BOWING, 0.70)
+        }
+        .Cello if d.far > 0.5 => k.fiddle_bow(r, v3(-1.0, 0.0, 0.10).norm(), 0.74)
+        .Cello => {
+            let a = v3(-0.010, 0.175, 0.520)
+            let b = v3(0.150, 1.330 + up, 0.110)
+            let back = k.put(bone(a, b, v3(0.0, 0.35, 1.0), 1.0))
+            k.fiddle(1.22, RUST)
+            k.look = IRON
+            k.dye = 0
+            k.rod(v3(0.0, 0.01, 0.0), v3(0.0, -0.17, 0.0), 0.009, 5)
+            k.at = back
+            k.fiddle_bow(r, v3(-1.0, 0.03, 0.03).norm(), 0.72)
+        }
+        .Flute => {
+            let m = v3(0.045, 1.590 + up, 0.140)
+            k.look = GOLD
+            k.dye = 0
+            let e = r.add(v3(-0.03, 0.035, 0.0)).sub(m).norm()
+            k.rod(m, m.go(e, 0.64), 0.0125, 7)
+            for i in 0..5 { k.ball(m.go(e, 0.24 + 0.065 * f(i)).add(v3(0.0, 0.010, 0.006)), v3(0.010, 0.008, 0.010), 6) }
+        }
+        .Lute => {
+            let a = v3(-0.235, 1.045 + up, 0.215)
+            let b = v3(0.445, 1.300 + up, 0.260)
+            let back = k.put(bone(a, b, v3(0.0, 0.10, 1.0), 1.0))
+            k.look = PAINTED
+            k.dye = RUST
+            k.ball(v3(0.0, 0.165, -0.025), v3(0.145, 0.185, 0.085), 14)
+            k.dye = OCHRE
+            let plan = [v2(0.143 * sin(f(i) * TAU / 24.0) * (1.0 - 0.18 * max(-cos(f(i) * TAU / 24.0), 0.0)), 0.165 - 0.182 * cos(f(i) * TAU / 24.0)) for i in 0..24]
+            k.prism(plan, 0.005, 0.040)
+            k.look = IRON
+            k.dye = 0
+            k.prism([v2(0.036 * cos(f(i) * TAU / 12.0), 0.215 + 0.036 * sin(f(i) * TAU / 12.0)) for i in 0..12], 0.038, 0.044)
+            k.look = PAINTED
+            k.dye = UMBER
+            k.tube([v3(0.0, 0.32, 0.030), v3(0.0, 0.66, 0.030)], [0.024, 0.018], 7)
+            k.tube([v3(0.0, 0.66, 0.030), v3(0.0, 0.735, -0.045)], [0.022, 0.016], 7)
+            k.mark([v3(0.0, 0.06, 0.046), v3(0.0, 0.64, 0.054)], 0.8, 1)
+            k.at = back
+        }
+        .Drum => {
+            let own = d.far < 0.5
+            if own { k.side_drum(d.dye) }
+            k.look = WOOD
+            k.dye = 0
+            for i in 0..2 {
+                let h = grip_at(q, i)
+                let e = v3(h.x * if own { 0.30 } else { 0.9 }, h.y - 0.045, 0.375)
+                let dir = e.sub(h).norm()
+                k.tube([h.go(dir, -0.07), h.go(dir, 0.25)], [0.0090, 0.0075], 5)
+                let s = if own { 0.015 } else { 0.030 }
+                if !own { k.look = PAGE }
+                k.ball(h.go(dir, 0.26), v3(s, s, s), 7)
+                k.look = WOOD
+            }
+        }
+        .Conduct => {
+            let b = baton(t)
+            k.look = PAGE
+            k.dye = 0
+            let e = v3(0.25 + 0.4 * b.x, 0.45 + 0.35 * b.y, 0.75).norm()
+            k.tube([r.go(e, -0.04), r.go(e, 0.34)], [0.0095, 0.0050], 5)
+        }
+        .Paint => {
+            k.look = WOOD
+            k.dye = 0
+            let e = v3(0.06, 0.12, 0.95).norm()
+            k.rod(r.go(e, -0.12), r.go(e, 0.14), 0.0070, 5)
+            k.look = PETAL
+            k.dye = d.dye
+            k.ball(r.go(e, 0.155), v3(0.011, 0.011, 0.024), 6)
+            let back = k.put(shift(l.x - 0.020, l.y + 0.028, l.z + 0.030)).then(turn_y(0.5)).then(turn_x(-0.22))
+            k.look = PAINTED
+            k.dye = SAND
+            let plan = [v2(0.150 * sin(f(i) * TAU / 20.0) * (1.0 - 0.16 * sat(cos(f(i) * TAU / 20.0 - 0.8))), 0.115 * cos(f(i) * TAU / 20.0)) for i in 0..20]
+            let b2 = k.put(turn_x(PI * 0.5))
+            k.prism(plan, -0.006, 0.006)
+            k.at = b2
+            k.look = PETAL
+            let paints: [u32; 6] = [CRIMSON, YELLOW, COBALT, EMERALD, WHITE, WISTERIA]
+            for i in 0..6 { let a = 0.2 + f(i) * 0.62; k.dye = paints[i]; k.ball(v3(cos(a) * 0.105, 0.012, -sin(a) * 0.078), v3(0.018, 0.009, 0.015), 7) }
+            k.at = back
+            if d.hold == Prop.Easel {
+                let b3 = k.put(shift(-0.10, 0.0, 0.80)).then(turn_y(PI))
+                k.easel(1.0)
+                k.at = b3
+            }
+        }
+        .Water => {
+            // The can hangs from the right hand; the left tips it.
+            let c = v3(r.x + 0.02, r.y - 0.215, r.z + 0.045)
+            let back = k.put(shift(c.x, c.y, c.z)).then(turn_x(0.35))
+            k.look = PAINTED
+            k.dye = d.dye
+            k.lathe([v2(0.0, -0.090), v2(0.095, -0.090), v2(0.100, 0.0), v2(0.090, 0.090), v2(0.070, 0.105), v2(0.0, 0.105)], 18)
+            k.tube([v3(0.0, -0.050, 0.080), v3(0.0, 0.020, 0.190), v3(0.0, 0.105, 0.300)], [0.026, 0.019, 0.014], 8)
+            k.look = GOLD
+            k.dye = 0
+            k.tube([v3(0.0, 0.103, 0.296), v3(0.0, 0.122, 0.325)], [0.016, 0.042], 10)
+            k.look = PAINTED
+            k.dye = d.dye
+            k.tube(curve([v3(0.0, 0.075, -0.090), v3(0.0, 0.200, -0.060), v3(0.0, 0.205, 0.040), v3(0.0, 0.100, 0.075)], 4), [0.0105], 6)
+            let rose = k.at.point(v3(0.0, 0.122, 0.330))
+            k.at = back
+            // Water falls in thin bent threads.
+            let inv = 1.0 / k.at.x.len()
+            let o = rose.sub(k.at.o)
+            let p = v3(o.dot(k.at.x), o.dot(k.at.y), o.dot(k.at.z)).mul(inv * inv)
+            for i in 0..7 {
+                let sx = (f(i) - 3.0) * 0.030
+                let phase = t * 6.0 + f(i) * 0.37
+                phase = phase - std.f32.floor(phase)
+                for part in 0..3 {
+                    let a = (f(part) + phase) / 3.0
+                    let b = min(a + 0.22, 1.0)
+                    if a >= 0.98 { continue }
+                    let line: Vec<V3> = []
+                    for h in 0..4 { let u = mix(a, b, f(h) / 3.0); line.push(v3(p.x + sx * (0.5 + 2.2 * u), mix(p.y, 0.02, u * u * 0.85 + 0.15 * u), p.z + 0.02 + 0.33 * u)) }
+                    k.mark(line, 1.5, if i % 2 == 0 { 14 } else { 9 })
+                }
+            }
+        }
+        .Plant => {
+            k.look = WOOD
+            k.dye = 0
+            let e = v3(0.05, -0.85, 0.45).norm()
+            k.rod(r.go(e, -0.06), r.go(e, 0.07), 0.013, 6)
+            k.look = IRON
+            k.dye = WHITE
+            let a = r.go(e, 0.07)
+            k.sheet(2, 4, { u, v => a.go(e, 0.17 * v).add(v3((u - 0.5) * 0.075 * sin(PI * min(v * 0.8 + 0.2, 1.0)), 0.0, 0.0)) })
+            // The seedling in its little hill of earth.
+            k.look = EARTH
+            k.dye = 0
+            k.ball(v3(0.02, 0.0, 0.66), v3(0.16, 0.055, 0.13), 10)
+            for i in 0..7 {
+                let a2 = f(i) * 2.4
+                k.look = LEAF
+                k.dye = if i % 2 == 0 { GREEN } else { SAGE }
+                k.leaf(v3(0.02, 0.06 + 0.016 * f(i), 0.66), v3(cos(a2), 0.9, sin(a2)).norm(), v3(0.0, 1.0, 0.0), 0.13, 0.055)
+            }
+            k.look = PETAL
+            k.bloom(v3(0.02, 0.23, 0.66), v3(0.0, 1.0, -0.2).norm(), 0.12, d.dye, AMBER, 6)
+        }
+        .Sweep => {
+            k.look = WOOD
+            k.dye = 0
+            let e = r.sub(l).norm()
+            let far = (r.y - 0.13) / max(-e.y, 0.2)
+            let foot = r.go(e, far)
+            k.rod(l.go(e, -0.22), foot, 0.0125, 6)
+            k.look = STRAW
+            k.sheet(7, 3, { u, v => foot.go(e, -0.05 + 0.20 * v).add(v3((u - 0.5) * mix(0.07, 0.26, v) - 0.05 * w * v * v, 0.0, 0.0)) })
+            k.look = PAINTED
+            k.dye = CRIMSON
+            k.tube([foot.go(e, -0.06), foot.go(e, 0.0)], [0.030, 0.038], 8)
+        }
+        .Fish => {
+            let e = l.sub(r).norm()
+            e = v3(e.x * 0.3, 0.66 + 0.14 * between_(t, 0.60, 0.80, 0.07), 0.78).norm()
+            let tip = r.go(e, 2.65).add(v3(0.0, -0.16, 0.05))
+            k.look = CASK
+            k.dye = OCHRE
+            k.tube(curve([r.go(e, -0.24), r.go(e, 0.8), r.go(e, 1.75).add(v3(0.0, -0.02, 0.0)), tip], 4), [0.0135, 0.0130, 0.0125, 0.0120, 0.0115, 0.0110, 0.0100, 0.0090, 0.0080, 0.0070, 0.0060, 0.0055, 0.0050], 5)
+            let low = -d.far * s + 0.02 * w
+            k.mark([tip, tip.lerp(v3(tip.x, low, tip.z), 0.5).add(v3(0.015 * w, 0.0, 0.0)), v3(tip.x, low, tip.z)], 0.8, 0)
+            k.look = PETAL
+            k.dye = CRIMSON
+            k.ball(v3(tip.x, low + 0.02, tip.z), v3(0.030, 0.040, 0.030), 8)
+        }
+        .Haul => {
+            k.look = CASK
+            k.dye = SAND
+            let hi = if l.z > r.z { l } else { r }
+            let lo = if l.z > r.z { r } else { l }
+            let end = v3(0.0, d.far * s, d.high * s)
+            k.tube([end, hi], [0.0125], 6)
+            k.tube([hi, lo], [0.0125], 6)
+            k.tube(curve([lo, lo.add(v3(0.02, -0.40, -0.02)), v3(0.06 + 0.03 * w, 0.30, 0.10), v3(0.12, 0.015, 0.02), v3(0.32, 0.013, -0.10), v3(0.20, 0.013, -0.30), v3(-0.02, 0.013, -0.26)], 4), [0.0125], 6)
+        }
+        .Knead => {
+            let g = heave(t * 2.0)
+            k.look = PAINTED
+            k.dye = CREAM
+            k.ball(v3(0.0, d.far * s + 0.030, 0.545), v3(0.165 + 0.03 * g, 0.060 - 0.015 * g, 0.095 + 0.045 * g), 14)
+            if d.hold == Prop.Table { k.work_table(d.far * s, 0.55) }
+        }
+        .Hammer => {
+            let e = q.hand[1].dir(v3(0.62, 0.72, 0.0)).norm()
+            k.look = WOOD
+            k.dye = 0
+            k.rod(r.go(e, -0.07), r.go(e, 0.24), 0.0125, 6)
+            k.look = IRON
+            let side = q.hand[1].dir(v3(0.72, -0.62, 0.0)).norm()
+            k.rod(r.go(e, 0.235).go(side, -0.065), r.go(e, 0.235).go(side, 0.075), 0.030, 8)
+        }
+        .Sell => k.goods(d, r)
+        .Spy => {
+            let e = l.sub(r).norm()
+            let a = r.go(e, -0.115)
+            k.look = GOLD
+            k.dye = 0
+            k.tube([a, a.go(e, 0.17)], [0.020, 0.020], 10)
+            k.look = PAINTED
+            k.dye = d.dye
+            k.tube([a.go(e, 0.17), a.go(e, 0.36)], [0.026, 0.026], 10)
+            k.look = GOLD
+            k.dye = 0
+            k.tube([a.go(e, 0.36), a.go(e, 0.56)], [0.033, 0.035], 10)
+        }
+        .Sip => {
+            let u = between_(t, 0.30, 0.78, 0.16)
+            let back = k.put(shift(r.x + 0.012, r.y - 0.030, r.z + 0.018)).then(turn_x(-0.75 * u))
+            k.look = PAINTED
+            k.dye = WHITE
+            k.lathe([v2(0.0, 0.0), v2(0.024, 0.0), v2(0.036, 0.022), v2(0.042, 0.062), v2(0.037, 0.060), v2(0.0, 0.050)], 14)
+            k.look = GILT
+            k.dye = 0
+            k.lathe([v2(0.040, 0.056), v2(0.0435, 0.056), v2(0.0435, 0.064), v2(0.040, 0.064)], 14)
+            k.at = back
+        }
+        .Write => {
+            let y = d.far * s
+            k.look = PAGE
+            k.dye = 0
+            k.box(-0.250, y, 0.340, 0.060, y + 0.006, 0.640)
+            for i in 0..5 { let z = 0.60 - 0.045 * f(i); k.mark([v3(0.025, y + 0.008, z), v3(-0.08, y + 0.008, z + 0.004), v3(-0.215 + 0.03 * f(i % 2), y + 0.008, z)], 1.0, 7) }
+            let e = v3(-0.25, 0.86, -0.32).norm()
+            k.look = DOVE
+            k.dye = d.dye
+            k.tube([r.go(e, -0.085), r.go(e, 0.10)], [0.0035, 0.0050], 5)
+            k.sheet(2, 5, { u, v => r.go(e, 0.04 + 0.25 * v).add(v3((u - 0.5) * 0.055 * sin(PI * min(v + 0.12, 1.0)), 0.0, -0.035 * v * v)) })
+        }
+        .Fan => {
+            let up_ = q.hand[1].y
+            let side = q.hand[1].x
+            k.look = FABRIC
+            k.cloth(18, 2, 1.0, 0, { _, v => (FABRIC, if v > 0.8 { CREAM } else { d.dye }) }, { u, v =>
+                let a = (u - 0.5) * 2.3
+                let rr = mix(0.035, 0.235, v)
+                r.go(up_, cos(a) * rr).go(side, sin(a) * rr).go(q.hand[1].z, 0.010 * sin(u * PI * 14.0))
+            })
+        }
+        .Feed if d.hold == Prop.Bloom => {
+            // Petals out of a little basket, thrown high.
+            k.basket(v3(l.x, l.y, l.z), 1, d.dye)
+            let u = (t - 0.44) / 0.56
+            if u < 0.0 { u += 1.0 / 0.56 }
+            if u < 1.0 {
+                k.look = PETAL
+                for i in 0..14 {
+                    let a = f(i) * 1.7
+                    let v = v3(-0.30 + 0.50 * sin(a), 0.0, 0.62 + 0.50 * cos(a * 1.3))
+                    let p = v3(-0.42, 1.18, 0.42).go(v, u * 0.95).add(v3(0.05 * sin(u * 9.0 + a), 1.5 * u - 2.45 * u * u, 0.0))
+                    if p.y < 0.02 { continue }
+                    k.dye = if i % 3 == 0 { WHITE } else { d.dye }
+                    let e = v3(sin(a + u * 8.0), 0.4 * cos(a * 2.0 + u * 7.0), cos(a + u * 8.0)).norm()
+                    k.leaf(p, e, v3(0.0, 1.0, 0.0).go(e, -e.y).norm(), 0.075, 0.055)
+                }
+            }
+        }
+        .Feed => {
+            k.look = CASK
+            k.dye = SAND
+            k.ball(v3(l.x - 0.02, l.y - 0.105, l.z + 0.02), v3(0.075, 0.095, 0.060), 12)
+            k.tube([v3(l.x - 0.02, l.y - 0.02, l.z + 0.02), v3(l.x - 0.02, l.y + 0.035, l.z + 0.02)], [0.030, 0.055], 10)
+            let u = (t - 0.47) / 0.42
+            if u > 0.0 && u < 1.0 {
+                for i in 0..10 {
+                    let a = f(i) * 1.7
+                    let v = v3(-0.35 + 0.40 * sin(a), 0.0, 0.95 + 0.45 * cos(a * 1.3))
+                    let p = v3(-0.42, 1.15, 0.42).go(v, u * 0.85).add(v3(0.0, 0.42 * u - 1.62 * u * u, 0.0))
+                    if p.y > 0.0 { k.mark([p, p.add(v3(0.012, -0.020, 0.010))], 2.2, 7) }
+                }
+            }
+        }
+        .Juggle => {
+            let colors: [u32; 3] = [CRIMSON, YELLOW, COBALT]
+            k.look = PETAL
+            for i in 0..3 {
+                // Three balls, each a third of two throws behind the last.
+                let u = t * 2.0 / 3.0 + f(i) / 3.0
+                u = (u - std.f32.floor(u)) * 2.0
+                let left = u < 1.0
+                let g = u - std.f32.floor(u)
+                let a = if left { v3(0.205, 1.135, 0.360) } else { v3(-0.205, 1.135, 0.360) }
+                let b = if left { v3(-0.205, 1.135, 0.360) } else { v3(0.205, 1.135, 0.360) }
+                k.dye = colors[i]
+                k.ball(a.lerp(b, g).add(v3(0.0, 4.0 * 0.62 * g * (1.0 - g), 0.0)), v3(0.040, 0.040, 0.040), 10)
+            }
+        }
+        .Row => {
+            for i in 0..2 {
+                let m: f32 = if i == 0 { 1.0 } else { -1.0 }
+                let h = grip_at(q, i)
+                let lock = v3(0.62 * m, d.high * s + 0.25, 0.30)
+                let e = lock.sub(h).norm()
+                let end = h.go(e, 1.95)
+                k.look = WOOD
+                k.dye = OCHRE
+                k.tube([h.go(e, -0.10), end], [0.020, 0.018], 6)
+                k.sheet(2, 4, { u, v => end.go(e, 0.42 * v - 0.06).add(v3(0.0, (u - 0.5) * 0.15, 0.0)) })
+            }
+        }
+        .Harp => { if d.hold != Prop.Nothing { let back = k.put((shift(0.0, 0.0, 0.42)).then(turn_y(PI * 0.5))); k.harp(); k.at = back } }
+        _ => {}
+    }
+    k.carried(d, t, q, who, r)
+    k.look = look
+    k.dye = dye
+}
+
+/// A plain table with a cloth, for working at.
+fn Kit.work_table(mut k: Kit, y: f32, z: f32) {
+    k.look = WOOD
+    k.dye = 0
+    for m in [1.0f32, -1.0] { for n in [-0.20f32, 0.24] { k.box(0.52 * m - 0.03, 0.0, z + n - 0.03, 0.52 * m + 0.03, y - 0.04, z + n + 0.03) } }
+    k.look = DECK
+    k.box(-0.62, y - 0.045, z - 0.27, 0.62, y, z + 0.33)
+}
+
+/// What a seller holds up.
+fn Kit.goods(mut k: Kit, d: Doing, h: V3) {
+    match d.hold {
+        .Bread => k.loaf(h.x, h.y + 0.015, h.z, 0.5, 0.85, 0)
+        .Fish => {
+            let back = k.put(shift(h.x, h.y + 0.01, h.z)).then(turn_z(1.25))
+            k.fish(0.46, d.dye, CREAM)
+            k.at = back
+        }
+        .Bloom => {
+            for i in 0..6 {
+                let a = f(i) * 2.4
+                let p = h.add(v3(cos(a) * 0.055, 0.170 + 0.02 * f(i % 3), sin(a) * 0.055))
+                k.mark([h.add(v3(0.0, -0.11, 0.0)), h, p], 1.6, 6)
+                k.look = PETAL
+                k.bloom(p, v3(cos(a) * 0.5, 1.0, sin(a) * 0.5).norm(), 0.105, if i % 3 == 1 { CREAM } else { d.dye }, AMBER, 6)
+            }
+        }
+        .Cloth => {
+            k.look = FABRIC
+            k.dye = d.dye
+            k.sheet(8, 10, { u, v => h.add(v3((u - 0.5) * 0.34, 0.03 - 0.62 * v - 0.05 * abs(u - 0.5), 0.02 + 0.030 * sin(u * 16.0 + v * 2.0))) })
+        }
+        _ => {
+            k.look = PETAL
+            k.dye = d.dye
+            k.ball(h.add(v3(0.0, 0.035, 0.0)), v3(0.045, 0.043, 0.045), 10)
+            k.look = LEAF
+            k.dye = GREEN
+            k.leaf(h.add(v3(0.0, 0.078, 0.0)), v3(0.6, 0.6, 0.0).norm(), v3(0.0, 1.0, 0.0), 0.05, 0.025)
+        }
+    }
+}
+
+/// What is carried on the way.
+fn Kit.carried(mut k: Kit, d: Doing, t: f32, q: Bones, who: Who, r: V3) {
+    let w = sin(t * TAU)
+    let w2 = sin(t * TAU * 2.0)
+    match d.hold {
+        .Basket => k.basket(r, 0, d.dye)
+        .Flowers => k.basket(r, 1, d.dye)
+        .Bouquet => {
+            for i in 0..11 {
+                let a = f(i) * 2.4
+                let rr = 0.115 * sqrt(f(i) / 10.0)
+                let p = r.add(v3(cos(a) * rr, 0.200 - rr * 0.45, sin(a) * rr + 0.02))
+                k.mark([r.add(v3(0.0, -0.13, 0.0)), r, p], 1.4, 6)
+                k.look = LEAF
+                k.dye = if i % 2 == 0 { GREEN } else { SAGE }
+                k.leaf(p.add(v3(0.0, -0.03, 0.0)), v3(cos(a), 0.3, sin(a)).norm(), v3(0.0, 1.0, 0.0), 0.085, 0.040)
+                k.look = PETAL
+                k.bloom(p, v3(cos(a) * rr * 7.0, 1.0, sin(a) * rr * 7.0).norm(), 0.105, if i % 3 == 1 { CREAM } else { d.dye }, AMBER, 6)
+            }
+            k.look = FABRIC
+            k.dye = CREAM
+            k.tube([r.add(v3(0.0, -0.04, 0.0)), r.add(v3(0.0, 0.05, 0.005))], [0.024, 0.040], 9)
+        }
+        .Crate => {
+            let y = q.hand[1].o.y
+            k.crate(0.0, y - 0.055, r.z + 0.10, 0.40, 0.26, 0.0)
+            if d.dye > 0 {
+                k.look = PETAL
+                for i in 0..12 { k.dye = if i % 4 == 3 { GREEN } else { d.dye }; k.ball(v3((f(i % 4) - 1.5) * 0.085, y + 0.215 + 0.02 * f(i % 2), r.z + 0.02 + f(i / 4) * 0.090), v3(0.046, 0.044, 0.046), 9) }
+            }
+        }
+        .Loaf => {
+            let y = q.hand[1].o.y
+            k.look = DECK
+            k.dye = 0
+            k.box(-0.30, y - 0.030, r.z - 0.07, 0.30, y - 0.005, r.z + 0.26)
+            for i in 0..5 { k.loaf((f(i % 3) - 1.0) * 0.19 + 0.09 * f(i / 3), y - 0.004 + 0.075 * f(i / 3), r.z + 0.09, PI * 0.5, 0.60, 0) }
+        }
+        .Books => {
+            let y = q.hand[1].o.y + 0.030
+            let colors: [u32; 5] = [CRIMSON, NAVY, OCHRE, DEEP_GREEN, PLUM]
+            for i in 0..5 {
+                let h = 0.042 + 0.012 * f(i % 2)
+                let a = 0.10 * sin(f(i) * 2.1)
+                let back = k.put(shift(-0.01, y, 0.285)).then(turn_y(a))
+                k.look = BOOK
+                k.dye = colors[i]
+                k.box(-0.135, 0.0, -0.095, 0.135, 0.006, 0.095)
+                k.box(-0.135, h - 0.006, -0.095, 0.135, h, 0.095)
+                k.box(-0.135, 0.0, -0.095, -0.128, h, 0.095)
+                k.look = PAGE
+                k.dye = 0
+                k.box(-0.128, 0.006, -0.088, 0.128, h - 0.006, 0.088)
+                k.at = back
+                y += h
+            }
+        }
+        .Parasol => k.sunshade(r, v3(r.x - 0.030, r.y + 0.74, r.z - 0.60), 0.52, d.dye, CREAM) // over the shoulder, so that it frames the face
+        .Balloons => {
+            let colors: [u32; 7] = [CRIMSON, YELLOW, TEAL, ORANGE, LILAC, SKYBLUE, CORAL]
+            for i in 0..7 {
+                let a = f(i) * 2.4 + 0.4
+                let far = 0.30 * sqrt((f(i) + 0.4) / 6.0)
+                let p = v3(r.x - 0.03 + cos(a) * far * 1.15 + 0.035 * sin(t * TAU + a), r.y + 1.22 + 0.27 * (1.0 - far / 0.33) + 0.16 * sin(a * 1.7) + 0.02 * w2, r.z + sin(a) * far + 0.03 * cos(t * TAU + a * 0.6))
+                k.look = IRON
+                k.dye = 0
+                k.tube([r, r.lerp(p, 0.5).add(v3(0.02 * sin(a), 0.0, 0.0)), p.add(v3(0.0, -0.165, 0.0))], [0.011], 4)
+                k.look = PAINTED
+                k.dye = colors[i]
+                k.ball(p, v3(0.140, 0.165, 0.140), 14)
+                k.ball(p.add(v3(0.0, -0.170, 0.0)), v3(0.014, 0.012, 0.014), 6)
+                k.mark([p.add(v3(-0.07, 0.085, 0.02)), p.add(v3(-0.095, 0.045, 0.04)), p.add(v3(-0.098, 0.0, 0.05))], 2.4, 1)
+            }
+        }
+        .Lantern => {
+            let back = k.put(shift(r.x, r.y - 0.42, r.z)).then(turn_z(0.08 * w))
+            k.lantern(0.55, 0.0)
+            k.at = back
+            k.mark([r, v3(r.x, r.y - 0.06, r.z)], 1.4, 0)
+        }
+        .Kite => {
+            let p = v3(-0.65 + 0.16 * w, 3.55 + 0.10 * w2, 1.10)
+            k.mark([r, r.lerp(p, 0.5).add(v3(0.0, -0.16, 0.0)), p], 0.8, 0)
+            let back = k.put(shift(p.x, p.y, p.z)).then(turn_z(0.22 * w + 0.12)).then(turn_x(0.45))
+            k.look = FABRIC
+            for i in 0..4 {
+                k.dye = if i % 2 == 0 { d.dye } else { YELLOW }
+                let e: [V3; 5] = [v3(0.0, 0.34, 0.0), v3(0.27, 0.05, 0.0), v3(0.0, -0.46, 0.0), v3(-0.27, 0.05, 0.0), v3(0.0, 0.34, 0.0)]
+                let c = v3(0.0, 0.05, -0.05)
+                k.flat([c, e[i], e[i + 1]])
+                k.flat([c, e[i + 1], e[i]])
+            }
+            let tail = [v3(0.05 * sin(f(i) * 1.1 - t * TAU), -0.46 - 0.11 * f(i), 0.03 * f(i)) for i in 0..9]
+            k.mark(tail, 1.4, 0)
+            for i in 1..5 { let c = tail[i * 2]; k.dye = if i % 2 == 0 { d.dye } else { YELLOW }; for m in [1.0f32, -1.0] { k.flat([c, c.add(v3(0.065 * m, 0.035, 0.0)), c.add(v3(0.065 * m, -0.035, 0.0))]) } }
+            k.at = back
+        }
+        .Tray => {
+            let c = q.hand[1].point(v3(0.0, 0.07, 0.030))
+            k.look = GOLD
+            k.dye = 0
+            k.turned(c.x, c.y, c.z, [v2(0.0, 0.0), v2(0.165, 0.0), v2(0.185, 0.020), v2(0.178, 0.022), v2(0.160, 0.008), v2(0.0, 0.008)], 24)
+            k.look = PAINTED
+            for i in 0..4 {
+                let a = f(i) * TAU / 4.0 + 0.5
+                k.dye = if i == 1 { d.dye } else { WHITE }
+                k.turned(c.x + cos(a) * 0.095, c.y + 0.008, c.z + sin(a) * 0.095, [v2(0.0, 0.0), v2(0.026, 0.0), v2(0.038, 0.030), v2(0.040, 0.070), v2(0.034, 0.068), v2(0.0, 0.055)], 12)
+            }
+        }
+        .Cart => {
+            // Two wheels, a painted bed heaped with goods; the shafts end in the hands.
+            let y = r.y - 0.005
+            let x = abs(r.x)
+            k.look = WOOD
+            k.dye = 0
+            for m in [1.0f32, -1.0] { k.tube([v3(x * m, y, r.z - 0.08), v3(x * m * 1.05, 0.66, r.z + 0.45), v3(x * m * 1.08, 0.62, r.z + 1.35)], [0.017, 0.022, 0.022], 6) }
+            k.look = PAINTED
+            k.dye = d.dye
+            k.box(-0.30, 0.60, r.z + 0.38, 0.30, 0.64, r.z + 1.38)
+            for m in [1.0f32, -1.0] { k.box(0.30 * m - 0.015, 0.62, r.z + 0.38, 0.30 * m + 0.015, 0.84, r.z + 1.38) }
+            for z in [0.38f32, 1.38] { k.box(-0.31, 0.62, r.z + z - 0.015, 0.31, 0.84, r.z + z + 0.015) }
+            k.dye = MUSTARD
+            for m in [1.0f32, -1.0] {
+                let back = k.put(shift(0.395 * m, 0.36, r.z + 0.92)).then(turn_y(PI * 0.5)).then(turn_z(-t * TAU * 5.0 / 10.0))
+                k.cart_wheel(0.0, 0.0, 0.0, 0.36, 10)
+                k.at = back
+            }
+            let c = dice(21)
+            for i in 0..14 {
+                let p = v3(c.sway(0.24), 0.86 + c.span(0.0, 0.06), r.z + 0.50 + 0.78 * (f(i) + 0.5) / 14.0)
+                k.look = LEAF
+                k.dye = if i % 2 == 0 { GREEN } else { DEEP_GREEN }
+                k.leaf(p, v3(c.sway(1.0), 0.5, c.sway(1.0)).norm(), v3(0.0, 1.0, 0.0), 0.16, 0.07)
+                k.look = PETAL
+                let kinds: [u32; 4] = [CORAL, YELLOW, WHITE, LILAC]
+                k.bloom(p.add(v3(0.0, 0.06, 0.0)), v3(c.sway(0.4), 1.0, c.sway(0.4)).norm(), 0.17, kinds[i % 4], AMBER, 6)
+            }
+        }
+        .Loaves => {
+            let c = q.head.point(v3(0.0, 0.0, 0.0))
+            let y = c.y + 0.118
+            k.look = STRAW
+            k.dye = 0
+            k.turned(c.x, y, c.z, [v2(0.0, 0.0), v2(0.255, 0.0), v2(0.290, 0.045), v2(0.280, 0.050), v2(0.250, 0.018), v2(0.0, 0.018)], 26)
+            for i in 0..7 { let a = f(i) * TAU / 6.0; let rr = if i == 6 { 0.0 } else { 0.165 }; k.loaf(c.x + cos(a) * rr, y + if i == 6 { 0.085 } else { 0.015 }, c.z + sin(a) * rr, a + 1.2, 0.46, if i % 2 == 0 { 0 } else { 1 }) }
+        }
+        .Pole => {
+            k.look = WOOD
+            k.dye = 0
+            let top = v3(r.x - 0.05, 3.10, r.z + 0.22)
+            let e = top.sub(r).norm()
+            k.rod(r.go(e, -0.62), top, 0.0140, 6)
+            k.look = GOLD
+            k.ball(top.go(e, 0.03), v3(0.035, 0.050, 0.035), 9)
+            k.look = FABRIC
+            let o = top.go(e, -0.06)
+            k.cloth(16, 5, 1.0, FABRIC, { _, v => (FABRIC, if abs(v - 0.5) < 0.17 { CREAM } else { d.dye }) }, { u, v =>
+                let h = 0.62 * (1.0 - 0.25 * u)
+                let cut_ = if u > 0.94 { -(0.5 - abs(v - 0.5)) * 0.34 } else { 0.0 }
+                o.go(e, -0.62 * v * (h / 0.62)).add(v3(-0.10 * u + 0.055 * sin(u * 6.5 - t * TAU) * u, -0.10 * u * u, -(0.98 * u + cut_)))
+            })
+        }
+        .Hoop => {
+            let c = v3(r.x + 0.02, 0.325, r.z + 0.40)
+            k.look = PAINTED
+            k.dye = d.dye
+            k.tube([c.add(v3(0.0, 0.31 * cos(f(i) * TAU / 28.0), 0.31 * sin(f(i) * TAU / 28.0))) for i in 0..29], [0.014], 6)
+            k.look = WOOD
+            k.dye = 0
+            k.rod(r.add(v3(0.0, 0.02, -0.08)), c.add(v3(0.0, 0.330, -0.02)), 0.0085, 5)
+        }
+        .Pinwheel => {
+            let top = r.add(v3(0.0, 0.33, 0.06))
+            k.look = WOOD
+            k.dye = 0
+            k.rod(r.add(v3(0.0, -0.08, -0.01)), top, 0.0075, 5)
+            let back = k.put(shift(top.x, top.y, top.z + 0.03)).then(turn_y(-0.4)).then(turn_z(t * TAU))
+            k.look = FABRIC
+            for i in 0..4 {
+                k.dye = if i % 2 == 0 { d.dye } else { YELLOW }
+                let a = f(i) * PI * 0.5
+                let u = v3(cos(a), sin(a), 0.0)
+                let v = v3(-sin(a), cos(a), 0.0)
+                let o = V3 {}
+                let p = o.go(u, 0.145).add(v3(0.0, 0.0, 0.01))
+                let e = o.go(u, 0.120).go(v, 0.095).add(v3(0.0, 0.0, 0.045))
+                k.flat([o, p, e])
+                k.flat([o, e, p])
+            }
+            k.look = GOLD
+            k.dye = 0
+            k.ball(v3(0.0, 0.0, 0.03), v3(0.018, 0.018, 0.018), 8)
+            k.at = back
+        }
+        .Cane => {
+            k.look = WOOD
+            k.dye = 0
+            let foot = v3(r.x - 0.010, 0.010, r.z + 0.045)
+            k.tube([r.add(v3(0.0, 0.030, 0.0)), foot], [0.0125, 0.0095], 6)
+            k.look = GOLD
+            k.ball(r.add(v3(0.0, 0.045, 0.0)), v3(0.024, 0.022, 0.024), 8)
+        }
+        .Sack => k.sack(-0.12, q.shoulder[1].y - 0.24, -0.215, 0.62, 0.4, SAND)
+        _ => {}
+    }
+}

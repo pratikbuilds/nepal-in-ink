@@ -1,0 +1,154 @@
+/// The eye: a fixed high corner view, the same as paper-city's, so upright stays upright
+/// and all the rooms can lie side by side on one sheet. Looks once through every dot of the picture
+/// and writes down what is there.
+namespace city
+
+/// Down 33 degrees, turned 45. x runs right and down the sheet, z left and down.
+pub const EYE: V3 = V3 { x: -0.59303, y: -0.54464, z: -0.59303 }
+pub const RIGHT: V3 = V3 { x: 0.70711, y: 0.0, z: -0.70711 }
+pub const UP: V3 = V3 { x: -0.38512, y: 0.83867, z: -0.38512 }
+
+/// A picture frame: `ppm` dots to a meter, with the world origin at dot (`cx`, `cy`).
+@derive(Copy)
+pub struct Frame { pub w: u64, pub h: u64, pub ppm: f32, pub cx: f32, pub cy: f32 }
+
+pub fn Frame.world(fr: Frame, px: f32, py: f32) -> V3 {
+    RIGHT.mul((px - fr.cx) / fr.ppm).go(UP, (fr.cy - py) / fr.ppm).go(EYE, -100.0)
+}
+pub fn Frame.sheet(fr: Frame, p: V3) -> V2 {
+    v2(fr.cx + p.dot(RIGHT) * fr.ppm, fr.cy - p.dot(UP) * fr.ppm)
+}
+/// How far a point is from the eye, to compare with `Spot.deep`.
+pub fn depth_of(p: V3) -> f32 { p.dot(EYE) + 100.0 }
+
+/// What one dot of the picture shows.
+@derive(Copy)
+pub struct Spot {
+    /// Distance from the eye, or -1 where there is only bare paper.
+    pub deep: f32
+    /// Facing, with the bumps and worn edges in it.
+    pub n: V3
+    /// Facing of the plain shape underneath.
+    pub flat: V3
+    pub grain: V2
+    pub part: u32
+    pub look: u32
+    pub dye: u32
+    /// Which stone, plank or tile, and how far its nearest seam is, in meters.
+    pub piece: u32
+    pub seam: f32
+    /// Whether the shape curves here.
+    pub round: bool
+    /// Small things are drawn with finer, closer lines: 1 for a wide wall, about a half for a leaf.
+    pub fine: f32
+}
+
+/// The bare facts, with no lighting: depth, facing, part and grain.
+pub fn look_once(tree: Tree, tris: [Tri], looks: [Look], fr: Frame) -> Vec<Spot> needs { std.tasks.Tasks } {
+    let blank = Spot { deep: -1.0, n: V3 {}, flat: V3 {}, grain: V2 {}, part: 0, look: 0, dye: 0, piece: 0, seam: 9.0, round: false, fine: 1.0 }
+    let out = Vec.filled<Spot>(fr.w * fr.h, blank)
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 8, { b, mut rows =>
+        for i in 0..rows.len() {
+            let x = i % fr.w
+            let y = b * 8 + i / fr.w
+            let o = fr.world(f(x) + 0.5, f(y) + 0.5)
+            let hit = tree.meet(o, EYE, 0.0, 400.0)
+            if hit.t < 0.0 { continue }
+            rows[i] = describe(tris[hit.tri.to_u64()], hit, o.go(EYE, hit.t), EYE, looks)
+        }
+    })
+    size_up(mut out)
+    out
+}
+
+/// The same for something that stands in a room for a moment. `cover` tells for every dot whether it is there: 0 no, 1 yes,
+/// 2 yes, but behind something of the room.
+pub fn look_at_guest(sc: Scene, g: Guest, fr: Frame, hides: bool, mut cover: Vec<u8>) -> Vec<Spot> needs { std.tasks.Tasks } {
+    let blank = Spot { deep: -1.0, n: V3 {}, flat: V3 {}, grain: V2 {}, part: 0, look: 0, dye: 0, piece: 0, seam: 9.0, round: false, fine: 1.0 }
+    let out = Vec.filled<Spot>(fr.w * fr.h, blank)
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 8, { b, mut rows =>
+        for i in 0..rows.len() {
+            let o = fr.world(f(i % fr.w) + 0.5, f(b * 8 + i / fr.w) + 0.5)
+            let hit = g.tree.meet(o, EYE, 0.0, 400.0)
+            if hit.t < 0.0 { continue }
+            rows[i] = describe(g.tris[hit.tri.to_u64()], hit, o.go(EYE, hit.t), EYE, sc.looks)
+        }
+    })
+    let hidden = Vec.filled<u8>(fr.w * fr.h, 0)
+    std.tasks.par_for_chunks_mut(mut hidden, fr.w * 8, { b, mut rows =>
+        for i in 0..rows.len() {
+            let s = out[b * 8 * fr.w + i]
+            if s.deep < 0.0 { continue }
+            rows[i] = if hides && sc.all.blocked(fr.world(f(i % fr.w) + 0.5, f(b * 8 + i / fr.w) + 0.5), EYE, 0.0, s.deep - 0.012) { 2 } else { 1 }
+        }
+    })
+    // The line round whatever hides it needs room, so it stops a little short.
+    let short = umax((fr.ppm / 90.0 + 0.5).to_u64(), 1)
+    cover.clear()
+    for i in 0..hidden.len() { cover.push(hidden[i]) }
+    if hides {
+        for i in 0..hidden.len() {
+            if hidden[i] != 2 { continue }
+            let x = i % fr.w
+            let y = i / fr.w
+            for q in y - umin(y, short)..umin(y + short + 1, fr.h) { for r in x - umin(x, short)..umin(x + short + 1, fr.w) {
+                if hidden[q * fr.w + r] == 1 { cover[q * fr.w + r] = 2 }
+            } }
+        }
+    }
+    for i in 0..out.len() { if cover[i] != 1 { out[i] = blank } }
+    size_up(mut out)
+    out
+}
+
+/// Counts how much of every part can be seen, and sets how finely it should be drawn.
+fn size_up(mut spots: Vec<Spot>) needs { std.tasks.Tasks } {
+    let top: u32 = 0
+    for s in spots { if s.part > top { top = s.part } }
+    let seen = Vec.filled<u32>(top.to_u64() + 1, 0)
+    for s in spots { if s.deep >= 0.0 { seen[s.part.to_u64()] = seen[s.part.to_u64()] + 1 } }
+    std.tasks.par_for_chunks_mut(mut spots, 65536, { _, mut run =>
+        for i in 0..run.len() {
+            let s = run[i]
+            if s.deep >= 0.0 { run[i] = Spot { fine: mix(0.56, 1.0, step(40.0, 420.0, sqrt(seen[s.part.to_u64()].to_f32()))), ..s } }
+        }
+    })
+}
+
+/// Works out facing, grain and piece for a point where a ray landed.
+pub fn describe(t: Tri, hit: Hit, p: V3, d: V3, looks: [Look]) -> Spot {
+    let w = 1.0 - hit.u - hit.v
+    let n = t.na.mul(w).go(t.nb, hit.u).go(t.nc, hit.v).norm()
+    let face = t.b.sub(t.a).cross(t.c.sub(t.a))
+    if face.dot(d) > 0.0 { face = face.mul(-1.0) }
+    if n.dot(face) < 0.0 { n = n.mul(-1.0) }
+    let grain = v2(t.ua.x * w + t.ub.x * hit.u + t.uc.x * hit.v, t.ua.y * w + t.ub.y * hit.u + t.uc.y * hit.v)
+    let lk = looks[t.look.to_u64()]
+    // Walls facing different ways get different stones.
+    let way = cell(n.x * 3.0) * 7 + cell(n.z * 3.0) * 31 + cell(n.y * 3.0)
+    let pc = piece_at(lk, grain, way)
+    let round = t.na.dot(t.nb) < 0.99999 || t.nb.dot(t.nc) < 0.99999
+    let bent = n
+    // Tangents along the grain, for tipping the facing toward seams and bumps.
+    let tu = if abs(n.y) > 0.98 { v3(1.0, 0.0, 0.0) } else { v3(n.z, 0.0, -n.x).norm() }
+    let tv = if abs(n.y) > 0.98 { v3(0.0, 0.0, 1.0) } else { n.cross(tu) }
+    if pc.seam < lk.bevel {
+        let k = 1.0 - pc.seam / lk.bevel
+        bent = bent.go(tu, pc.du * k * 0.9).go(tv, pc.dv * k * 0.9)
+    }
+    if pc.id != 0 {
+        // No two stones are set quite flush.
+        bent = bent.go(tu, sway(pc.id) * 0.07).go(tv, sway(hash(pc.id)) * 0.07)
+    }
+    if lk.rough > 0.0 {
+        let e: f32 = 0.03
+        let q = p.mul(1.7)
+        let h = cloud3(q, 91, 4)
+        let gx = cloud3(q.add(v3(e, 0.0, 0.0)), 91, 4) - h
+        let gy = cloud3(q.add(v3(0.0, e, 0.0)), 91, 4) - h
+        let gz = cloud3(q.add(v3(0.0, 0.0, e)), 91, 4) - h
+        let g = v3(gx, gy, gz).mul(lk.rough / e)
+        bent = bent.sub(g.go(n, -g.dot(n)))
+    }
+    Spot { deep: hit.t, n: bent.norm(), flat: n, grain, part: t.part, look: t.look, dye: t.dye, piece: pc.id, seam: pc.seam, round, fine: 1.0 }
+}

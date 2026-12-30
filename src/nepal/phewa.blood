@@ -1,0 +1,473 @@
+/// The lake at Pokhara: painted boats round a temple on an island, with the fishtail mountain over the forest.
+namespace city
+
+fn phewa_peaks() -> Vec<Peak> {
+    [
+        Peak { x: -9.55, z: -8.15, tall: 16.6, r: 6.8, ribs: 3.0, turn: 0.4, steep: 1.12 },
+        Peak { x: -8.35, z: -9.35, tall: 16.0, r: 6.6, ribs: 3.0, turn: 1.6, steep: 1.12 },
+        Peak { x: -11.0, z: -2.4, tall: 9.6, r: 5.6, ribs: 5.0, turn: 1.0, steep: 1.05, long: 1.2 },
+        Peak { x: -2.4, z: -11.0, tall: 10.2, r: 5.6, ribs: 5.0, turn: 0.2, steep: 1.05, long: 1.2 },
+        Peak { x: 3.4, z: -11.6, tall: 7.2, r: 4.6, ribs: 4.0, turn: 2.0, steep: 1.1 },
+        Peak { x: -11.6, z: 3.0, tall: 6.4, r: 4.4, ribs: 4.0, turn: 1.4, steep: 1.1 },
+    ]
+}
+fn phewa_hills(x: f32, z: f32) -> f32 {
+    let b = min(x + 12.0, z + 12.0)
+    let n = noise2(x * 0.30, z * 0.30, 61)
+    // The hills run out toward the near corners, so nothing is cut open there.
+    let shore = (6.0 + n * 1.5) * mix(1.0, 0.62, step(1.0, 9.0, x)) * mix(1.0, 0.42, step(1.5, 6.5, z))
+    let out_ = step(12.0, 8.6, max(x, z))
+    let t = b / shore
+    if t > 1.0 { return max(-0.6, -0.6 * (t - 1.0) * 9.0) }
+    mix(-0.5, 0.05, step(0.0, 0.12, out_)) + (3.9 + n * 1.2) * power(1.0 - t, 0.75) * out_
+}
+/// Hills and mountains run into each other softly.
+fn phewa_high(x: f32, z: f32) -> f32 {
+    let a = phewa_hills(x, z)
+    let b = highest(phewa_peaks(), x, z, 71)
+    if a < 0.2 && b < 0.4 { return max(a, b) }
+    let t = sat(0.5 + 0.5 * (b - a) / 1.1)
+    mix(a, b, t) + 0.55 * t * (1.0 - t)
+}
+const PHEWA_ISLE: (f32, f32, f32) = (2.7, 1.9, 3.7)
+const GHAT: f32 = 0.42
+
+/// A flat-bottomed boat of the lake, bow toward -z, painted in two colors, with benches and a pole lying in it.
+pub fn Kit.doonga(mut k: Kit, long: f32, wide: f32, one: u32, two: u32) {
+    k.rowboat(long, wide, one)
+    // A name board along each side in the second color.
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    k.dye = two
+    for s in [1.0f32, -1.0] { k.tube([boat_at(0.12 + 0.76 * f(i) / 16.0, 0.80, s, long, wide).add(v3(0.022 * s, 0.0, 0.0)) for i in 0..17], [0.030], 5) }
+    k.look = look
+    k.dye = dye
+}
+
+/// The farms on the slopes: where, how they are turned, what is over them.
+fn phewa_farms() -> Vec<(f32, f32, f32, u32, u32)> { [(-8.6, 1.2, 1.35, THATCH, 0), (-8.0, -2.2, 1.20, SLATES, GRAPHITE), (-10.4, 3.6, 1.45, SLATES, RUST), (-1.4, -7.7, 0.12, SLATES, GRAPHITE), (2.0, -8.3, 0.05, THATCH, 0), (-5.6, -5.4, 0.78, THATCH, 0), (10.0, -9.9, 0.0, SLATES, COBALT)] }
+fn near_farm(x: f32, z: f32) -> bool { let hit = false; for q in phewa_farms() { let dx = x - q.0 - 0.4; let dz = z - q.1 - 0.4; if dx * dx + dz * dz < 2.3 { hit = true } }; hit }
+fn wing(u: f32, v: f32) -> V3 { let t = (u - 0.5) * 2.0; v3(sin(t * 1.05) * 2.3, 2.6 + cos(t * 1.05) * 1.5 + 0.10 * sin(v * PI), (v - 0.5) * 0.95 * sqrt(max(1.0 - t * t * 0.72, 0.0))) }
+/// Somebody hanging under a long bright wing, high above the hills.
+fn Kit.paraglider(mut k: Kit, at: V3, s: f32, a: u32, b: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(at.x, at.y, at.z).then(turn_y(PI * 0.25)).then(scale(s, s, s)))
+    k.look = FLAG
+    let q: u64 = 0
+    while q < 9 { k.dye = if q % 3 == 1 { b } else { a }; let q0 = f(q) / 9.0; k.sheet(3, 5, { u, v => wing(q0 + u / 9.0, v) }); q += 1 }
+    for i in 0..9 { k.mark([wing((f(i) + 0.5) / 9.0, 0.5), v3(0.0, 0.62, 0.0)], 1.1, 0) }
+    k.look = CLOTH
+    k.dye = NAVY
+    k.ball(v3(0.0, 0.42, 0.0), v3(0.17, 0.22, 0.20), 10)
+    k.tube([v3(0.0, 0.32, 0.05), v3(0.0, 0.24, 0.42)], [0.10, 0.06], 7)
+    k.look = PAINTED
+    k.dye = SCARLET
+    k.ball(v3(0.0, 0.74, 0.0), v3(0.11, 0.12, 0.12), 10)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+pub fn phewa() -> Room needs { std.tasks.Tasks } {
+    let k = Kit.new(33)
+    k.island(WISTERIA, 71, [v3(0.0, 1.0, 5.4), v3(1.0, -8.6, -4.8)])
+    k.look = WATER
+    k.ground(-12.0, -12.0, 12.0, 12.0, 0.0)
+    k.massif(-12.0, -12.0, 12.0, 12.0, 0.34, -0.35, { x, z => phewa_high(x, z) }, { p, n =>
+        if p.y < 0.35 && p.y < phewa_hills(p.x, p.z) + 0.2 { return (EARTH, SAND) }
+        if p.y < 4.4 + 1.3 * noise2(p.x * 0.5, p.z * 0.5, 23) && n.y > 0.34 { return (GRASS, if noise2(p.x * 0.6, p.z * 0.6, 24) > 0.18 { OLIVE } else { 0 }) }
+        alpine(p, n, 5.6, 3.6)
+    })
+    // Forest down to the water.
+    let d = dice(19)
+    let placed: u64 = 0
+    for i in 0..1100 {
+        if placed > 150 { break }
+        let x = d.span(-11.6, 11.6)
+        let z = d.span(-11.6, 11.6)
+        let h = phewa_high(x, z)
+        let steep = max(abs(phewa_high(x + 0.35, z) - h), abs(phewa_high(x, z + 0.35) - h)) / 0.35
+        if h < 0.30 || h > 3.9 || steep > 2.3 || (x < -5.0 && z > 4.6) || (x - 6.4) * (x - 6.4) + (z + 9.0) * (z + 9.0) < 6.0 || (x > 5.0 && x < 9.6 && z > -8.4) || near_farm(x, z) { continue }
+        placed += 1
+        let t = d.span(1.2, 2.1) * mix(1.0, 0.72, step(2.4, 5.0, h))
+        if h > 3.0 || i % 4 == 0 { k.fir(x, h, z, t * 1.35, t * 0.36, [GREEN, DEEP_GREEN, DEEP_GREEN]) }
+        else { k.crowned(x, h, z, t, t * d.span(0.36, 0.48), if i % 7 == 1 { [GREEN, OLIVE, SAGE, GREEN] } else { [SAGE, GREEN, EMERALD, DEEP_GREEN] }, d.seed()) }
+    }
+    // A white stupa on the ridge.
+    let px: f32 = 6.4
+    let pz: f32 = -9.0
+    let st = k.put(shift(px, phewa_hills(px, pz) - 0.15, pz))
+    k.plinth(1.75, 2, 0.26, 0.30, PLASTER, WHITE)
+    let st2 = k.put(shift(0.0, 0.52, 0.0))
+    k.look = PLASTER
+    k.dye = WHITE
+    k.turned(0.0, 0.0, 0.0, [v2(1.0, 0.0), v2(1.12, 0.45), v2(1.05, 0.95), v2(0.72, 1.35), v2(0.30, 1.50), v2(0.0, 1.52)], 30)
+    k.look = GOLD
+    k.dye = 0
+    k.block(0.0, 1.48, 0.0, 0.46, 0.34, 0.46)
+    for i in 0..8 { let w = mix(0.24, 0.07, f(i) / 7.0); k.turned(0.0, 1.82 + 0.10 * f(i), 0.0, [v2(w * 0.8, 0.0), v2(w, 0.05), v2(w * 0.8, 0.10)], 14) }
+    k.gajur(0.0, 2.6, 0.0, 0.4)
+    // Golden Buddhas in frames look out to every side, and a ring of petals runs round the foot.
+    for g in 0..2 {
+        let e = k.put(turn_y(f(g) * PI * 0.5).then(shift(0.0, 0.10, 1.02)))
+        k.look = PLASTER
+        k.dye = WHITE
+        k.box(-0.42, -0.1, 0.0, 0.42, 0.96, 0.12)
+        k.look = PAINTED
+        k.dye = COBALT
+        k.box(-0.30, 0.02, 0.10, 0.30, 0.82, 0.13)
+        k.look = GOLD
+        k.dye = 0
+        k.torana_small(0.0, 0.84, 0.13)
+        let nb = k.put(shift(0.0, 0.05, 0.17).then(scale(0.62, 0.62, 0.30)))
+        k.little_buddha(GOLD, 0, AMBER)
+        k.at = nb
+        k.at = e
+        let ey = k.put(turn_y(f(g) * PI * 0.5).then(shift(0.0, 1.65, 0.23)))
+        k.wisdom_eyes(0.21)
+        k.at = ey
+    }
+    k.look = PAINTED
+    for g in 0..26 { let a = f(g) / 26.0 * TAU; k.dye = if g % 2 == 0 { MUSTARD } else { WHITE }; k.ball(v3(cos(a) * 1.06, 0.04, sin(a) * 1.06), v3(0.11, 0.06, 0.11), 7) }
+    k.at = st2
+    k.at = st
+
+    // The island and its temple.
+    let q = PHEWA_ISLE
+    k.look = STONE
+    k.dye = 0
+    k.turned(q.0, -0.4, q.1, [v2(q.2, 0.0), v2(q.2 * 0.99, 0.72), v2(q.2 * 0.92, 0.80)], 12)
+    k.look = PAVING
+    k.turned(q.0, 0.38, q.1, [v2(q.2 * 0.95, 0.0), v2(0.0, 0.015)], 12)
+    let t = k.put(shift(q.0 - 0.5, 0.38, q.1 - 0.5))
+    k.plinth(2.15, 2, 0.24, 0.30, BRICK, 0)
+    let t2 = k.put(shift(0.0, 0.48, 0.0))
+    k.pagoda(1.22, 1.75, 2, 1.12, ROOF, 0, PLASTER, WHITE)
+    k.at = t2
+    k.at = t
+    for i in 0..10 {
+        let a = f(i) / 10.0 * TAU + 0.35
+        let o = v3(cos(a), 0.0, sin(a))
+        // The near side is left open, for the boats to land.
+        if o.dot(EYE) < -0.50 { continue }
+        k.crowned(q.0 + o.x * q.2 * 0.80, 0.35, q.1 + o.z * q.2 * 0.80, d.span(2.5, 3.6), d.span(1.0, 1.35), [SAGE, GREEN, EMERALD, DEEP_GREEN], d.seed())
+    }
+    for a in [0.18f32, 1.42] { k.crowned(q.0 + cos(a) * 3.0, 0.35, q.1 + sin(a) * 3.0, 1.5, 0.62, [ROSE, PINK, GREEN, DEEP_GREEN], 7) }
+    let land = k.put(shift(q.0, -0.36, q.1).then(turn_y(PI * 0.25)))
+    k.steps(-1.1, 1.1, 0.74, q.2 * 0.90, 0.30, 4)
+    // The bell at the landing, under a small roof of its own.
+    let bell = k.put(shift(-2.0, 0.74, q.2 * 0.66))
+    k.look = STONE
+    k.dye = 0
+    k.box(-0.62, 0.0, -0.34, 0.62, 0.22, 0.34)
+    k.look = PLASTER
+    k.dye = WHITE
+    for m in [1.0f32, -1.0] { k.block(0.46 * m, 0.22, 0.0, 0.20, 1.35, 0.24) }
+    k.box(-0.66, 1.57, -0.18, 0.66, 1.72, 0.18)
+    k.look = GOLD
+    k.dye = 0
+    k.turned(0.0, 0.92, 0.0, [v2(0.24, 0.0), v2(0.19, 0.12), v2(0.17, 0.36), v2(0.08, 0.50), v2(0.02, 0.66)], 14)
+    k.tier_roof(1.70, 0.80, 0.10, 0.50, ROOF, 0)
+    k.gajur(0.0, 2.16, 0.0, 0.42)
+    k.at = bell
+    k.at = land
+
+    // The landing on the near shore, with an old fig tree in a stone ring.
+    k.look = STONE
+    k.dye = 0
+    k.box(-12.0, -0.4, 5.0, -7.2, GHAT - 0.10, 12.0)
+    k.look = KERB
+    k.pavers(-12.0, 5.0, -7.2, 12.0, GHAT - 0.16, 0.85, 3, { _, _ => 1.0 })
+    let g = k.put(turn_y(PI * 0.5).then(shift(0.0, -0.36, -7.2)))
+    k.steps(-11.8, -5.3, 0.78, 0.0, 0.32, 4)
+    k.at = g
+    k.look = STONE
+    k.turned(-9.7, GHAT - 0.1, 7.3, [v2(1.32, 0.0), v2(1.30, 0.52), v2(1.12, 0.60), v2(0.0, 0.60)], 10)
+    k.crowned(-9.7, GHAT + 0.45, 7.3, 5.6, 2.5, [SAGE, GREEN, EMERALD, DEEP_GREEN], 14)
+    k.prayer_flags(v3(-9.7, 3.0, 8.0), v3(-7.4, 2.3, 11.6), 0.35)
+    k.look = WOOD
+    k.dye = 0
+    k.rod(v3(-7.4, GHAT, 11.6), v3(-7.4, 2.4, 11.6), 0.045, 6)
+
+    // Boats, drawn up in a row and out on the water.
+    let paints: [(u32, u32); 7] = [(COBALT, YELLOW), (SCARLET, WHITE), (YELLOW, COBALT), (EMERALD, ORANGE), (SKYBLUE, SCARLET), (ORANGE, WHITE), (ROSE, TEAL)]
+    for i in 0..5 {
+        let b = k.put(shift(-4.3 + 0.10 * sin(f(i) * 2.0), 0.0, 5.7 + 1.32 * f(i)).then(turn_y(PI * 0.5 + 0.05 * sin(f(i) * 3.0))))
+        k.doonga(3.3, 0.98, paints[i].0, paints[i].1)
+        k.at = b
+        k.mark([v3(-5.9, 0.42, 5.7 + 1.32 * f(i)), v3(-6.6, 0.30, 5.72 + 1.32 * f(i)), v3(-7.2, GHAT + 0.05, 5.8 + 1.32 * f(i))], 1.6, 7)
+    }
+    for b in [(6.7f32, 3.8f32, 0.5f32, 5u64), (3.5, 6.7, 1.1, 6)] {
+        let o = k.put(shift(b.0, 0.0, b.1).then(turn_y(b.2)))
+        k.doonga(3.0, 0.95, paints[b.3].0, paints[b.3].1)
+        k.at = o
+    }
+    k.lilies(10.4, 0.0, 9.6, 1.3, 1.6, 22, [ROSE, WHITE, PINK])
+    k.lilies(-2.2, 0.0, -1.6, 1.4, 1.4, 14, [ROSE, WHITE])
+    k.lilies(8.6, 0.0, -3.4, 1.4, 1.2, 14, [PINK, WHITE])
+    k.reeds(11.2, 0.0, 11.0, 0.7, 40, 1.1, WISTERIA)
+    k.reeds(-3.9, 0.0, 2.4, 0.6, 34, 1.0, YELLOW)
+    k.ripples(1.0, 0.0, 9.0, 5.0, 2.2, 46)
+    k.ripples(8.6, 0.0, 2.0, 2.6, 5.0, 34)
+    k.spill(1.4, 5.0, 12.0, 4.2)
+    let east = k.put(turn_y(PI * 0.5))
+    k.spill(-8.2, -5.2, 12.0, 3.8)
+    k.at = east
+
+    k.phewa_life()
+
+    let o = EYE.mul(-4.0)
+    k.paraglider(o.go(RIGHT, 9.6).go(UP, 11.4), 0.78, ORANGE, WHITE)
+    k.paraglider(o.go(RIGHT, -9.4).go(UP, 13.0), 0.66, SKYBLUE, YELLOW)
+    k.paraglider(o.go(RIGHT, 13.6).go(UP, 7.6), 0.60, ROSE, WHITE)
+
+    k.moves_boat()
+    let looks = all_looks()
+    looks[WATER.to_u64()] = Look { wash: v3(0.20, 0.58, 0.66), ..looks[WATER.to_u64()] }
+    let tint = Tint { shade: v3(0.44, 0.30, 0.15), deep: v3(0.58, 0.44, 0.24) }
+    let day = Daylight { lamps: k.lamps.clone() }
+    Room { kit: k, looks, paints: dyes(), day, hand: Hand { cross: 9 }, tint, left: 18.6, right: 18.6, top: 22.0, bottom: 13.0 }
+}
+/// A golden arch no wider than a hand span or two.
+fn Kit.torana_small(mut k: Kit, x: f32, y: f32, z: f32) { k.prism([v2(x - 0.36, y), v2(x + 0.36, y), v2(x + 0.28, y + 0.16), v2(x, y + 0.34), v2(x - 0.28, y + 0.16)], z, z + 0.05) }
+
+/// The boat with the striped roof, out on the lake with a family in it.
+const PHEWA_FAMILY: Xf = Xf { x: V3 { x: 0.86, y: 0.0, z: 0.51 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: -0.51, y: 0.0, z: 0.86 }, o: V3 { x: 1.9, y: 0.0, z: 9.7 } }
+const PHEWA_NETS: Xf = Xf { x: V3 { x: 0.50, y: 0.0, z: -0.866 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: 0.866, y: 0.0, z: 0.50 }, o: V3 { x: 9.4, y: 0.0, z: 3.4 } }
+
+/// What people do with a lake: hire boats, sell tea, dry nets, wash, bathe the buffaloes, bring flowers to the goddess.
+fn Kit.phewa_life(mut k: Kit) needs { std.tasks.Tasks } {
+    let d = dice(907)
+    // Farms with their little fields on the slopes.
+    for q in phewa_farms() {
+        let y = phewa_hills(q.0, q.1)
+        let b = k.put(shift(q.0, y - 0.10, q.1).then(turn_y(q.2)).then(scale(0.56, 0.56, 0.56)))
+        k.look = STONE
+        k.dye = 0
+        k.box(-2.4, -2.2, -1.6, 2.4, 0.02, 2.6)
+        k.hut(Hut { w: 3.9, d: 2.6, tall: 2.6, rise: 1.15, wall_dye: if q.3 == THATCH { TERRACOTTA } else { OCHRE }, top_dye: WHITE, roof: q.3, roof_dye: q.4, trim: if q.4 == COBALT { EMERALD } else { UMBER }, floors: 2, hung: YELLOW, smoke_: if q.0 < -8.5 { 2.0 } else { 0.0 }, seed: (q.0 * 10.0 + 200.0).to_u32() })
+        k.hayrick(2.9, -0.6, 1.6, 0.62, 1.7)
+        k.at = b
+    }
+
+    // The landing: a hut that hires out boats, vests, paddles, tea.
+    let hire = k.put(shift(-10.9, GHAT - 0.02, 10.5).then(turn_y(PI * 0.5)))
+    k.kiosk(2.3, 2.1, SKYBLUE, WHITE, SLATES, CRIMSON, 31)
+    k.at = hire
+    let v = k.put(shift(-9.9, GHAT, 5.45))
+    k.vests(2.6, 9)
+    k.at = v
+    for i in 0..5 { k.paddle(v3(-11.75 + 0.22 * f(i), GHAT + 0.12, 6.35), v3(-11.8 + 0.22 * f(i), GHAT + 1.55, 6.05), [SCARLET, YELLOW, WHITE, EMERALD, ORANGE][i]) }
+    let tea = k.put(shift(-8.4, GHAT - 0.02, 11.4).then(turn_y(0.7)))
+    k.tea_stand(EMERALD)
+    k.at = tea
+    k.street_shade(-8.5, GHAT, 11.2, 0.95, ORANGE)
+    k.signpost(-7.7, GHAT - 0.05, 5.4, 0.8, 3, [YELLOW, SCARLET, SKYBLUE])
+    let up = k.put(shift(0.0, GHAT - 0.08, 0.0))
+    k.plank_bench(-10.4, 8.9, 0.6, 1.3, TEAL)
+    k.at = up
+    // Lamps, vermilion and a small god at the foot of the fig tree.
+    let god = k.put(shift(-8.75, GHAT + 0.0, 8.25).then(turn_y(PI * 0.25)))
+    k.look = CARVED
+    k.dye = 0
+    k.prism([v2(-0.24, 0.0), v2(0.24, 0.0), v2(0.22, 0.40), v2(0.0, 0.62), v2(-0.22, 0.40)], -0.10, 0.10)
+    let gb = k.put(shift(0.0, 0.05, 0.11).then(scale(0.40, 0.40, 0.20)))
+    k.little_buddha(CARVED, 0, MUSTARD)
+    k.at = gb
+    k.look = PAINTED
+    k.dye = SCARLET
+    k.ball(v3(0.0, 0.44, 0.12), v3(0.05, 0.06, 0.03), 7)
+    k.at = god
+    for i in 0..5 { k.candle(-8.9 + 0.16 * f(i), GHAT + 0.0, 8.75 - 0.16 * f(i), 0.028, 0.10, 0.10) }
+    for i in 0..16 { let a = f(i) / 15.0; let p = slung(v3(-11.0, GHAT + 2.6, 7.3), v3(-8.4, GHAT + 2.6, 8.4), 0.5, a); k.look = PETAL; k.dye = if i % 2 == 0 { ORANGE } else { YELLOW }; k.ball(p, v3(0.075, 0.075, 0.075), 7) }
+
+    // Nets: one let down from the bank, others drying on their rack.
+    k.lift_net(v3(-6.9, 0.05, 3.9), v3(-5.0, 2.0, 3.6), 1.15)
+    let rack = k.put(shift(-9.6, max(phewa_hills(-9.6, 5.0), 0.2), 4.75).then(turn_y(0.05)))
+    k.net_rack(2.2, 1.35, 8)
+    k.at = rack
+    // Buffaloes up to their shoulders in the shallows.
+    for q in [(-2.6f32, 3.5f32, 0.9f32), (-3.9, 4.5, 1.5), (-3.3, 2.0, 0.2)] { let b = k.put(shift(q.0, -0.78, q.1).then(turn_y(q.2))); k.buffalo(RAVEN, false, 0.15); k.at = b; for i in 0..3 { let w = 0.95 + 0.30 * f(i); k.faint_mark([v3(q.0 + cos(f(j) / 14.0 * TAU) * w * 0.9, 0.012, q.1 + sin(f(j) / 14.0 * TAU) * w) for j in 0..15], 1.7, if i % 2 == 0 { 1 } else { 9 }, 0.8) } }
+
+    // Out on the water: a family under a striped roof, somebody with nets, two swans that are pedalled.
+    let b = k.put(PHEWA_FAMILY)
+    k.doonga(4.2, 1.35, YELLOW, COBALT)
+    k.boat_canopy(4.2, 1.35, ROSE, WHITE)
+    k.at = b
+    let n = k.put(PHEWA_NETS)
+    k.doonga(3.6, 1.0, UMBER, OCHRE)
+    k.look = PAINTED
+    k.dye = OLIVE
+    k.heap(-0.25, 0.5, 0.25, 1.1, 0.12, 0.07, 0.16, [OLIVE, SAGE, OCHRE], 12)
+    k.at = n
+    for q in [(9.9f32, 7.0f32, -2.2f32, SCARLET), (6.6, 5.9, 0.6, COBALT)] { let s = k.put(shift(q.0, -0.02, q.1).then(turn_y(q.2)).then(scale(0.92, 0.92, 0.92))); k.swan_boat(WHITE, q.3); k.at = s; k.ripples(q.0, 0.0, q.1 + 0.6, 1.3, 0.9, 9) }
+    k.ripples(1.9, 0.0, 10.2, 2.0, 1.0, 14)
+    k.ripples(9.4, 0.0, 3.8, 1.9, 0.9, 12)
+
+    // A restaurant on stilts by the far shore, with a pier for guests who come by water.
+    let r = k.put(shift(9.2, 0.42, -6.2))
+    k.look = WOOD
+    k.dye = 0
+    for i in 0..5 { for j in 0..3 { k.rod(v3(-2.4 + 1.2 * f(i), -0.9, -1.4 + 1.4 * f(j)), v3(-2.4 + 1.2 * f(i), 0.0, -1.4 + 1.4 * f(j)), 0.07, 7) } }
+    k.look = DECK
+    for i in 0..26 { let x = -2.52 + 0.20 * f(i); k.box(x - 0.09, -0.02, -1.6, x + 0.09, 0.05, 1.65) }
+    k.look = WOOD
+    for i in 0..9 { let x = -2.5 + 0.625 * f(i); if i == 4 { continue }; k.rod(v3(x, 0.0, 1.60), v3(x, 0.62, 1.60), 0.032, 5) }
+    k.rod(v3(-2.5, 0.60, 1.60), v3(-0.32, 0.60, 1.60), 0.035, 6)
+    k.rod(v3(0.32, 0.60, 1.60), v3(2.5, 0.60, 1.60), 0.035, 6)
+    for z in [-1.5f32, -0.5, 0.5, 1.6] { k.rod(v3(2.5, 0.0, z), v3(2.5, 0.62, z), 0.032, 5) }
+    k.rod(v3(2.5, 0.60, -1.5), v3(2.5, 0.60, 1.6), 0.035, 6)
+    let kk = k.put(shift(-0.9, 0.05, -0.75))
+    k.kiosk(2.9, 2.05, WINE, YELLOW, THATCH, 0, 41)
+    k.at = kk
+    let tt = k.put(shift(0.0, 0.05, 0.0))
+    k.tavern_table(1.75, -0.6, SCARLET)
+    k.tavern_table(-1.7, 1.0, WHITE)
+    k.at = tt
+    k.street_shade(1.75, 0.05, -0.6, 0.95, EMERALD)
+    for i in 0..4 { k.paper_lantern(v3(-2.2 + 1.25 * f(i), 1.75, 1.45), 0.14, 0.26, [SCARLET, YELLOW, ORANGE, EMERALD][i]) }
+    k.mark([slung(v3(-2.6, 2.1, 1.45), v3(2.5, 1.95, 1.45), 0.10, f(i) / 12.0) for i in 0..13], 1.4, 0)
+    for x in [-2.5f32, 2.5] { k.look = WOOD; k.rod(v3(x, 0.0, 1.55), v3(x, 2.1, 1.45), 0.03, 5) }
+    let p = k.put(shift(0.0, 0.0, 1.65))
+    k.pier(2.4, 0.9, 1.0)
+    k.at = p
+    k.at = r
+    let tied = k.put(shift(10.6, 0.0, -2.9).then(turn_y(0.2)))
+    k.doonga(2.8, 0.92, ORANGE, SKYBLUE)
+    k.at = tied
+    // The pilgrims' landing below the stupa.
+    let q2 = k.put(shift(6.1, 0.35, -7.9))
+    k.pier(1.3, 0.8, 0.9)
+    k.at = q2
+    k.hill_stair([v2(6.1, -7.7), v2(6.35, -8.4)], 1.1, { x, z => max(phewa_hills(x, z), 0.35) })
+    k.prayer_flags(v3(6.4, phewa_hills(6.4, -9.0) + 2.9, -9.0), v3(3.6, phewa_hills(3.6, -9.6) + 1.6, -9.4), 0.35)
+    k.prayer_flags(v3(6.4, phewa_hills(6.4, -9.0) + 2.9, -9.0), v3(8.2, 2.3, -7.3), 0.30)
+
+    // On the island: flower sellers, umbrellas, lamps in a row, lions at the stair, pigeons' corn.
+    let c = PHEWA_ISLE
+    let isle = k.put(shift(0.0, 0.34, 0.0))
+    k.street_mat(4.75, 3.05, 0.95, 1, 5)
+    let sm = k.put(shift(1.35, 0.0, 4.55).then(scale(0.72, 0.9, 0.72)))
+    k.street_mat(0.0, 0.0, 0.35, 0, 6)
+    k.at = sm
+    k.at = isle
+    k.street_shade(5.0, 0.38, 2.6, 0.80, CRIMSON)
+    k.street_shade(0.75, 0.38, 4.25, 0.78, COBALT)
+    for m in [1.0f32, -1.0] {
+        let l = k.put(shift(c.0, 0.40, c.1).then(turn_y(PI * 0.25)).then(shift(0.95 * m, 0.0, 2.45)).then(scale(0.52, 0.52, 0.52)))
+        k.lion(CARVED, 0, 5 + if m > 0.0 { 1 } else { 0 })
+        k.at = l
+    }
+    let row = k.put(shift(c.0, 0.38, c.1).then(turn_y(PI * 0.25)).then(shift(1.55, 0.0, 2.55)))
+    k.look = STONE
+    k.dye = 0
+    k.box(-0.50, 0.0, -0.12, 0.50, 0.16, 0.12)
+    for i in 0..6 { k.candle(-0.40 + 0.16 * f(i), 0.16, 0.0, 0.026, 0.09, 0.10) }
+    k.at = row
+    let ln = k.put(shift(c.0, 0.40, c.1).then(turn_y(PI * 0.25)).then(shift(-0.9, 0.0, 2.9)))
+    for i in 0..10 { k.look = PAINTED; k.dye = [ORANGE, SCARLET, YELLOW][i % 3]; let a = d.roll() * TAU; let q = 0.35 * sqrt(d.roll()); k.ball(v3(cos(a) * q, 0.01, sin(a) * q), v3(0.04, 0.012, 0.04), 6) }
+    k.at = ln
+    // Leaf plates with a flame and a flower, set on the lake for a wish.
+    for i in 0..12 { let a = 0.35 + 0.075 * f(i) + d.sway(0.03); let w = c.2 + 0.7 + d.span(0.0, 1.1); let x = c.0 + sin(a + 0.12) * w; let z = c.1 + cos(a + 0.12) * w; k.look = PAINTED; k.dye = GREEN; k.turned(x, 0.0, z, [v2(0.05, 0.0), v2(0.12, 0.05), v2(0.0, 0.03)], 9); k.posy(x, 0.06, z, 0.055, ORANGE, YELLOW); if i % 2 == 0 { k.flame(v3(x + 0.03, 0.10, z), 0.035) } }
+    k.lilies(5.0, 0.0, -2.6, 1.5, 0.9, 16, [PINK, WHITE, ROSE])
+    k.lilies(-6.4, 0.0, 1.9, 0.7, 0.7, 9, [WHITE, PINK])
+    k.lilies(11.0, 0.0, 6.0, 0.7, 1.6, 12, [WHITE, ROSE])
+    k.reeds(-6.9, 0.0, 4.7, 0.4, 22, 1.0, YELLOW)
+    k.reeds(11.4, 0.0, -5.2, 0.4, 26, 1.1, WISTERIA)
+    for q in [(-3.0f32, 0.6f32, 0.9f32), (10.9, 9.6, -0.8), (4.0, -3.9, 0.3), (-6.1, 3.0, 1.4)] { k.egret(q.0, -0.08, q.1, q.2, 0.85) }
+}
+
+fn Kit.moves_boat(mut k: Kit) { k.ripples(PHEWA_BOAT.o.x, 0.0, PHEWA_BOAT.o.z, 1.4, 1.4, 6) }
+
+const PHEWA_BOAT: Xf = Xf { x: V3 { x: 0.60, y: 0.0, z: 0.80 }, y: V3 { x: 0.0, y: 1.0, z: 0.0 }, z: V3 { x: -0.80, y: 0.0, z: 0.60 }, o: V3 { x: 6.6, y: 0.0, z: 8.7 } }
+/// The boat that is on its way: somebody rowing, two passengers.
+fn phewa_move(mut k: Kit, i: u64, t: f32, stage: Stage) {
+    if i != 0 { return }
+    let w = sin(t * TAU)
+    let c = cos(t * TAU)
+    let back = k.put(PHEWA_BOAT.then(shift(0.05 * w, 0.02 * c, 0.05 * c)).then(turn_z(0.03 * c)))
+    k.doonga(3.9, 1.2, SCARLET, YELLOW)
+    let a = boat_at(0.24, 0.80, 1.0, 3.9, 1.2)
+    let b = boat_at(0.52, 0.80, 1.0, 3.9, 1.2)
+    let e = boat_at(0.80, 0.80, 1.0, 3.9, 1.2)
+    k.somebody(stage, 0, Doing { act: .Sit, high: 0.32 }, t, shift(0.0, e.y - 0.32, e.z).then(turn_y(PI)))
+    k.somebody(stage, 1, Doing { act: .Sit, high: 0.32, hold: .Parasol, dye: SCARLET }, t, shift(0.0, b.y - 0.32, b.z).then(turn_y(0.5)))
+    k.somebody(stage, 2, Doing { act: .Talk, high: 0.32 }, t, shift(0.0, a.y - 0.32, a.z).then(turn_y(0.2)))
+    k.at = back
+}
+
+fn phewa_folk() -> Stage needs { std.tasks.Tasks } {
+    let s = Stage.new(420)
+    let _ = s.dress(hillman(3, 0, CREAM, CRIMSON))
+    let _ = s.dress(hillwoman(5, ROSE, YELLOW, YELLOW))
+    let _ = s.dress(hillwoman(8, EMERALD, CRIMSON, ORANGE))
+    s.part(0, PHEWA_BOAT.o, 16, 3, 180.0)
+    let y = GHAT + 0.0
+    let priest = s.dress(hillman(6, AMBER, WHITE, WHITE))
+    s.stay(priest, v3(3.1, 0.40, 4.3), 0.9, doing(.Folded), 12, 3)
+    let one = s.dress(hillwoman(1, CRIMSON, EMERALD, YELLOW))
+    s.stay(one, v3(4.6, 0.40, 3.6), -2.2, holding(.Stand, .Flowers, YELLOW), 12, 3)
+    let two = s.dress(hillwoman(2, COBALT, ORANGE, ROSE))
+    s.stay(two, v3(2.0, 0.40, 4.75), -2.3, holding(.Stand, .Basket, OCHRE), 12, 3)
+    let boatman = s.dress(hillman(5, TEAL, CREAM, SCARLET))
+    s.stay(boatman, v3(-7.8, y, 10.4), 1.5, doing(.Wave), 12, 2)
+    let guest_ = s.dress(trekker(2, YELLOW, NAVY, WHITE))
+    s.tour(guest_, y, doing(.Stroll), [go_to(-7.8, 5.8), stop_for(-7.9, 9.2, 1.2, doing(.Point), 12, 3, 2), go_to(-7.8, 5.8)])
+    let sit = s.dress(hillman(9, CRIMSON, CREAM, COBALT))
+    s.stay(sit, v3(-9.0, y, 8.5), 0.6, Doing { act: .Talk, high: 0.5 }, 12, 3)
+    let sit2 = s.dress(hillman(12, NAVY, WHITE, CORAL))
+    s.stay(sit2, v3(-8.4, y, 7.9), 0.9, Doing { act: .Sit, high: 0.5 }, 12, 3)
+    let kid = s.dress(child(3, SCARLET, NAVY))
+    s.stay(kid, v3(-9.2, y, 10.0), 0.9, holding(.Stand, .Kite, SCARLET), 12, 2)
+    s.rest(Doing { act: .Doves, high: 9.0, far: 0.9, dye: 4 }, v3(-7.9, y, 7.6), 0.0, 24, 2)
+    // The one who hires out the boats, the one who makes tea, somebody fishing from the steps.
+    let hire = s.dress(hillman(14, SKYBLUE, NAVY, CRIMSON))
+    s.stay(hire, v3(-11.35, y, 10.5), PI * 0.5, doing(.Sell), 12, 3)
+    let tea = s.dress(hillwoman(10, TEAL, ROSE, YELLOW))
+    s.stay(tea, v3(-8.95, y, 10.85), 0.7, doing(.Knead), 12, 3)
+    let rod = s.dress(hillman(17, OLIVE, UMBER, OCHRE))
+    s.stay(rod, v3(-7.45, y, 9.1), PI * 0.5, Doing { act: .Fish, far: 0.4 }, 12, 3)
+    let net = s.dress(hillman(18, WHITE, CREAM, ORANGE))
+    s.stay(net, v3(-7.1, 0.30, 4.35), 1.8, doing(.Haul), 12, 3)
+    let wife = s.dress(hillwoman(11, ORANGE, NAVY, WHITE))
+    s.stay(wife, v3(-8.4, y, 5.75), 1.0, holding(.Stand, .Basket, OCHRE), 12, 3)
+    // In the boats.
+    let e = boat_at(0.20, 0.80, 1.0, 4.2, 1.35)
+    let g = boat_at(0.52, 0.80, 1.0, 4.2, 1.35)
+    let h = boat_at(0.84, 0.80, 1.0, 4.2, 1.35)
+    let f1 = s.dress(hillman(20, CREAM, NAVY, SCARLET))
+    s.stay(f1, PHEWA_FAMILY.point(v3(0.0, h.y - 0.32, h.z)), PI - 0.53, Doing { act: .Row, high: 0.32 }, 12, 3)
+    let f2 = s.dress(hillwoman(13, CRIMSON, YELLOW, EMERALD))
+    s.stay(f2, PHEWA_FAMILY.point(v3(0.20, g.y - 0.32, g.z)), 0.3, Doing { act: .Talk, high: 0.32 }, 12, 3)
+    let f3 = s.dress(child(4, SKYBLUE, ROSE))
+    s.stay(f3, PHEWA_FAMILY.point(v3(0.0, e.y - 0.30, e.z)), 0.2, Doing { act: .Cheer, high: 0.32 }, 12, 2)
+    let n1 = s.dress(hatted(hillman(22, OCHRE, UMBER, OCHRE), .Straw, SAND, UMBER))
+    s.stay(n1, PHEWA_NETS.point(v3(0.0, 0.05, -0.9)), 1.0, doing(.Haul), 12, 3)
+    for q in [(9.9f32, 7.0f32, -2.2f32), (6.6, 5.9, 0.6)] { for m in [0.24f32, -0.24] {
+        let w = if m > 0.0 { s.dress(trekker((q.0 * 3.0).to_u32(), if q.0 > 8.0 { YELLOW } else { EMERALD }, NAVY, WHITE)) } else { s.dress(hillwoman((q.1 * 4.0).to_u32(), if q.0 > 8.0 { ROSE } else { SCARLET }, WHITE, ORANGE)) }
+        s.stay(w, v3(q.0 + cos(q.2) * m - sin(q.2) * 0.30, 0.02, q.1 - sin(q.2) * m - cos(q.2) * 0.30), q.2, Doing { act: if m > 0.0 { .Sit } else { .Talk }, high: 0.40 }, 12, 3)
+    } }
+    // The restaurant and the temple.
+    let w1 = s.dress(hillman(24, WINE, NAVY, YELLOW))
+    s.stay(w1, v3(9.9, 0.47, -5.2), 0.6, holding(.Stand, .Tray, WHITE), 12, 3)
+    let w2 = s.dress(trekker(7, TEAL, SAND, ORANGE))
+    s.stay(w2, v3(9.2, 0.47, -2.5), 0.6, doing(.Point), 12, 3)
+    let w3 = s.dress(hillwoman(15, NAVY, CORAL, WHITE))
+    s.stay(w3, v3(8.0, 0.47, -5.85), 0.5, doing(.Sell), 12, 3)
+    let p1 = s.dress(hillwoman(16, SCARLET, MUSTARD, ORANGE))
+    s.stay(p1, v3(5.1, 0.40, 2.5), 0.95, Doing { act: .Sit, high: 0.05 }, 12, 3)
+    let p2 = s.dress(hillwoman(18, WINE, WHITE, EMERALD))
+    s.stay(p2, v3(1.05, 0.40, 3.95), 0.35, Doing { act: .Sit, high: 0.05 }, 12, 3)
+    let p3 = s.dress(hillman(26, OCHRE, WHITE, SCARLET))
+    s.stay(p3, v3(3.9, 0.40, 4.1), -2.3, doing(.Bow), 12, 3)
+    let p4 = s.dress(child(8, YELLOW, SCARLET))
+    s.stay(p4, v3(4.0, 0.40, 4.9), 0.7, doing(.Clap), 12, 2)
+    let p5 = s.dress(monk(5))
+    s.stay(p5, v3(6.1, 0.42, -6.9), 0.4, doing(.Folded), 12, 3)
+    for i in 0..3 { s.glide(Doing { act: .Duck, dye: OCHRE, side: if i == 1 { -1.0 } else { 1.0 } }, [v3(9.8, 0.0, 5.0 + 0.5 * f(i)), v3(10.8, 0.0, 2.4 + 0.4 * f(i)), v3(10.0, 0.0, 0.2), v3(8.8, 0.0, 2.0 + 0.5 * f(i))], 260, 16, 6) }
+    let o = EYE.mul(-10.0)
+    s.glide(Doing { act: .Dove }, [o.go(RIGHT, -6.0).go(UP, 9.0), o.go(RIGHT, -9.6).go(UP, 10.2), o.go(RIGHT, -11.4).go(UP, 7.8), o.go(RIGHT, -8.0).go(UP, 7.0)], 92, 10, 8)
+    s
+}

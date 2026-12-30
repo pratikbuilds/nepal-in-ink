@@ -1,0 +1,41 @@
+/// A room ready to be drawn: its model, its light, and where it sits on the sheet.
+namespace city
+
+pub struct Room {
+    pub kit: Kit
+    /// Every room mixes its own colors, starting from the same box.
+    pub looks: Vec<Look>
+    pub paints: Vec<V3>
+    pub day: Daylight
+    pub hand: Hand
+    pub tint: Tint
+    /// Picture size and middle in meters on the sheet: how much shows left, right, above and below the origin.
+    pub left: f32
+    pub right: f32
+    pub top: f32
+    pub bottom: f32
+    /// What moves in it without going anywhere.
+    pub moves: Vec<Moving> = []
+    /// Things that throw their shadow and are not drawn, because a moving drawing takes their place.
+    pub ghosts: Vec<Tri> = []
+}
+
+/// Something that moves in place: a wheel, a flag, a curtain. The room's own drawing leaves it out, though its shadow
+/// stays, and it is drawn again for every frame of its loop. `move_part` in sheet.blood builds it.
+pub struct Moving {
+    pub name: str
+    /// How many drawings make one loop, and how many twelfths of a second each of them is held.
+    pub frames: u32
+    pub hold: u32 = 1
+    /// A point on the floor below it, which decides what passes in front of it and what behind.
+    pub at: V3
+    /// Dots to the meter: large things need no more than the room itself.
+    pub ppm: f32 = 90.0
+}
+
+pub fn Room.frame(r: Room, ppm: f32) -> Frame {
+    Frame { w: ((r.left + r.right) * ppm).to_u64(), h: ((r.top + r.bottom) * ppm).to_u64(), ppm, cx: r.left * ppm, cy: r.top * ppm }
+}
+
+/// Changes the wash of one material in a room.
+pub fn repaint(mut looks: Vec<Look>, which: u32, wash: V3) { looks[which.to_u64()] = Look { wash, ..looks[which.to_u64()] } }

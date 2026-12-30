@@ -1,0 +1,473 @@
+/// Everything that grows: leaves, blossom, roses, wisteria, hedges, lilies, whole trees.
+/// Leaves and petals are cut out one by one; the pen and the brush then treat them like anything else.
+namespace city
+
+/// One pointed leaf from `p` along `d`. `n` is the way it faces for the light.
+pub fn Kit.leaf(mut k: Kit, p: V3, d: V3, n: V3, long: f32, wide: f32) {
+    let side = d.cross(n).norm()
+    let dip = n.mul(-0.10 * long)
+    let a = p.go(d, long * 0.32)
+    let b = p.go(d, long * 0.68).add(dip.mul(0.4))
+    let tip = p.go(d, long).add(dip)
+    let al = a.go(side, wide * 0.46)
+    let ar = a.go(side, -wide * 0.46)
+    let bl = b.go(side, wide * 0.38)
+    let br = b.go(side, -wide * 0.38)
+    let _ = k.fresh()
+    let o = v2(0.0, 0.0)
+    k.tri(p, ar, al, n, n, n, o, o, o)
+    k.tri(al, ar, br, n, n, n, o, o, o)
+    k.tri(al, br, bl, n, n, n, o, o, o)
+    k.tri(bl, br, tip, n, n, n, o, o, o)
+}
+
+fn Dice.ball(mut d: Dice) -> V3 {
+    let z = d.sway(1.0)
+    let a = d.roll() * TAU
+    let r = sqrt(1.0 - z * z)
+    v3(r * cos(a), z, r * sin(a))
+}
+/// Picks a color; early ones come up more often.
+fn Dice.pick(mut d: Dice, from: [u32]) -> u32 {
+    let r = d.roll()
+    from[umin((r * r * 0.35 * f(from.len()) + r * 0.65 * f(from.len())).to_u64(), from.len() - 1)]
+}
+
+/// A cloud of leaves in an egg-shaped shell round `c`. List `colors` from the sunlit top to the shaded foot.
+pub fn Kit.puff(mut k: Kit, c: V3, r: V3, count: u64, size: f32, colors: [u32]) {
+    let look = k.look
+    let dye = k.dye
+    k.look = LEAF
+    for i in 0..count {
+        let o = k.dice.ball()
+        // Nothing hangs underneath, and nothing is spent on the side the eye never sees.
+        if o.y < -0.62 || o.dot(EYE) > 0.62 { continue }
+        let out = v3(o.x / r.x, o.y / r.y, o.z / r.z).norm()
+        let deep = if i % 3 == 0 { k.dice.span(0.35, 0.8) } else { k.dice.span(0.8, 1.06) }
+        let p = c.add(o.per(r).mul(deep))
+        let t = k.dice.ball()
+        let d = t.go(out, -t.dot(out)).norm().go(out, 0.45).add(v3(0.0, -0.30, 0.0)).norm()
+        let n = out.go(t, 0.30).add(v3(0.0, 0.25, 0.0)).norm()
+        let low = 0.42 - 0.40 * o.y - 0.22 * (o.z - o.x) + k.dice.sway(0.30) + (1.0 - min(deep, 1.0)) * 0.5
+        k.dye = colors[umin((sat(low) * f(colors.len())).to_u64(), colors.len() - 1)]
+        let s = size * k.dice.span(0.7, 1.25)
+        k.leaf(p, d, n.go(d, -n.dot(d)).norm(), s, s * 0.52)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// An open flower of `n` petals facing `up`, with a paler or darker heart.
+pub fn Kit.bloom(mut k: Kit, p: V3, up: V3, size: f32, petals: u32, heart: u32, n: u64) {
+    let look = k.look
+    let dye = k.dye
+    let s = any_square(up)
+    let t = up.cross(s)
+    let spin = k.dice.roll() * TAU
+    k.look = PETAL
+    k.dye = petals
+    let rings: u64 = if n > 5 { 2 } else { 1 }
+    let each = n / rings
+    for r in 0..rings {
+        let lift_ = 0.25 + 0.55 * f(r)
+        let long = size * 0.5 * (1.0 - 0.34 * f(r))
+        for i in 0..each {
+            let a = (f(i) + 0.5 * f(r)) / f(each) * TAU + spin
+            let out = s.mul(cos(a)).go(t, sin(a))
+            let d = out.go(up, lift_).norm()
+            let face = up.go(out, -lift_ * 0.7).norm()
+            k.leaf(p.go(up, size * 0.05 * f(r)), d, face, long, long * 1.05)
+        }
+    }
+    k.dye = heart
+    let _ = k.fresh()
+    let c = p.go(up, size * 0.10)
+    let q = size * 0.10
+    let o = v2(0.0, 0.0)
+    for i in 0..6 {
+        let a = f(i) / 6.0 * TAU
+        let b = f(i + 1) / 6.0 * TAU
+        k.tri(c.go(up, q * 0.6), c.go(s, cos(a) * q).go(t, sin(a) * q), c.go(s, cos(b) * q).go(t, sin(b) * q), up, up, up, o, o, o)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A round bush, with blossoms scattered on it if `flowers` is more than 0.
+pub fn Kit.bush(mut k: Kit, x: f32, y: f32, z: f32, r: f32, tall: f32, greens: [u32], bloom_: u32, flowers: u64) {
+    let c = v3(x, y + tall * 0.46, z)
+    let e = v3(r, tall * 0.56, r)
+    let look = k.look
+    k.look = HEART
+    k.ball(c, e.mul(0.72), 10)
+    k.look = look
+    k.puff(c, e, (r * r * 420.0 + tall * r * 260.0).to_u64(), 0.17, greens)
+    for i in 0..flowers {
+        let o = k.dice.ball()
+        if o.y < -0.1 || o.dot(EYE) > 0.35 { continue }
+        k.bloom(c.add(o.per(e).mul(1.05)), v3(o.x / e.x, o.y / e.y + 0.6 / e.y, o.z / e.z).norm(), k.dice.span(0.20, 0.31), bloom_, if bloom_ == CREAM || bloom_ == WHITE { YELLOW } else { AMBER }, 9)
+    }
+}
+
+/// A plant for an urn or a pot: long leaves spilling outward and a crown of open flowers, few and large enough to be drawn one by one.
+pub fn Kit.posy(mut k: Kit, x: f32, y: f32, z: f32, r: f32, flower: u32, heart: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = HEART
+    k.ball(v3(x, y + r * 0.34, z), v3(r * 0.62, r * 0.50, r * 0.62), 10)
+    k.look = LEAF
+    for row in 0..3 {
+        let n: u64 = 11 - 2 * row
+        for i in 0..n {
+            let a = (f(i) + 0.5 * f(row % 2) + k.dice.sway(0.22)) / f(n) * TAU
+            let out = v3(cos(a), 0.0, sin(a))
+            let rise = 0.10 + 0.55 * f(row)
+            let d = out.add(v3(0.0, rise - 0.25, 0.0)).norm()
+            let p = v3(x, y + r * (0.24 + 0.24 * f(row)), z).go(out, r * (0.52 - 0.14 * f(row)))
+            k.dye = if row == 0 { DEEP_GREEN } else if (i + row) % 3 == 0 { SAGE } else { GREEN }
+            let n2 = v3(0.0, 1.0, 0.0).go(out, -rise + 0.25)
+            k.leaf(p, d, n2.go(d, -n2.dot(d)).norm(), r * k.dice.span(0.62, 0.84), r * 0.34)
+        }
+    }
+    let n: u64 = 8
+    for i in 0..n {
+        let a = f(i) * 2.4 + 0.7
+        let far = sqrt((f(i) + 0.3) / f(n))
+        let o = v3(cos(a) * far, sqrt(1.0 - far * far * 0.86), sin(a) * far)
+        k.bloom(v3(x, y + r * 0.30, z).add(o.per(v3(r * 0.92, r * 0.80, r * 0.92))), o.go(EYE, -0.35).norm(), r * k.dice.span(0.66, 0.86), flower, heart, 5)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A clipped hedge between two corners, `y0` to `y1`.
+pub fn Kit.hedge(mut k: Kit, x0: f32, z0: f32, x1: f32, z1: f32, y0: f32, y1: f32, greens: [u32]) {
+    let look = k.look
+    let dye = k.dye
+    k.look = HEART
+    k.box(x0 + 0.05, y0, z0 + 0.05, x1 - 0.05, y1 - 0.04, z1 - 0.05)
+    // The top and the two near faces are all the eye can see.
+    for face in 0..3 {
+        let area = if face == 0 { (x1 - x0) * (z1 - z0) } else if face == 1 { (x1 - x0) * (y1 - y0) } else { (z1 - z0) * (y1 - y0) }
+        let n = if face == 0 { v3(0.0, 1.0, 0.0) } else if face == 1 { v3(0.0, 0.0, 1.0) } else { v3(1.0, 0.0, 0.0) }
+        for i in 0..(area * 190.0).to_u64() {
+            let u = k.dice.roll()
+            let v = k.dice.roll()
+            let p = if face == 0 { v3(mix(x0, x1, u), y1 - 0.03, mix(z0, z1, v)) } else if face == 1 { v3(mix(x0, x1, u), mix(y0, y1, v), z1 - 0.03) } else { v3(x1 - 0.03, mix(y0, y1, u), mix(z0, z1, v)) }
+            let t = k.dice.ball()
+            let d = t.go(n, -t.dot(n)).norm().go(n, 0.35).norm()
+            let m = n.go(t, 0.22).norm()
+            k.look = LEAF
+            k.dye = k.dice.pick(greens)
+            let s = k.dice.span(0.10, 0.18)
+            k.leaf(p, d, m.go(d, -m.dot(d)).norm(), s, s * 0.6)
+        }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Roses or ivy climbing a wall. Local x runs along the wall, y up, z out. Thickest at the foot.
+pub fn Kit.climber(mut k: Kit, x0: f32, x1: f32, tall: f32, stems: u64, greens: [u32], bloom_: u32, flowers: f32) {
+    let look = k.look
+    let dye = k.dye
+    for s in 0..stems {
+        let x = mix(x0, x1, (f(s) + k.dice.span(0.2, 0.8)) / f(stems))
+        let y: f32 = 0.0
+        let top = tall * k.dice.span(0.45, 1.0)
+        let way = k.dice.sway(0.5)
+        let path: Vec<V3> = [v3(x, y, 0.03)]
+        while y < top {
+            way = way * 0.82 + k.dice.sway(0.55)
+            x = min(max(x + way * 0.17, x0), x1)
+            y += k.dice.span(0.10, 0.18)
+            path.push(v3(x, y, 0.05))
+            let thin = 1.0 - 0.6 * y / top
+            let n = (k.dice.span(3.0, 7.5) * thin).to_u64()
+            for l in 0..n {
+                let reach = 0.34 * thin
+                let p = v3(x + k.dice.sway(reach), y + k.dice.sway(0.16), 0.05 + k.dice.roll() * 0.12)
+                let a = k.dice.span(-0.4, 3.54)
+                let d = v3(cos(a), -abs(sin(a)) * 0.8, 0.25).norm()
+                let m = v3(k.dice.sway(0.35), 0.35, 1.0).norm()
+                k.look = LEAF
+                k.dye = k.dice.pick(greens)
+                let q = k.dice.span(0.13, 0.22)
+                k.leaf(p, d, m.go(d, -m.dot(d)).norm(), q, q * 0.62)
+            }
+            if k.dice.roll() < flowers {
+                k.bloom(v3(x + k.dice.sway(0.3 * thin), y + k.dice.sway(0.12), 0.16 + k.dice.roll() * 0.06), v3(k.dice.sway(0.5), 0.35, 1.0).norm(), k.dice.span(0.18, 0.30), bloom_, if bloom_ == CREAM { YELLOW } else { AMBER }, 9)
+            }
+        }
+        k.mark(path, 3.2, 7)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Leaves and flowers trailing down from an edge at local origin; local z is out.
+pub fn Kit.trailer(mut k: Kit, long: f32, greens: [u32], bloom_: u32, flowers: f32) {
+    let look = k.look
+    let dye = k.dye
+    let p = v3(0.0, 0.05, -0.08)
+    let path: Vec<V3> = [p]
+    let gone: f32 = 0.0
+    while gone < long {
+        p = v3(p.x + k.dice.sway(0.06), p.y - 0.12, min(p.z + 0.09, 0.10 + 0.03 * sin(gone * 5.0)))
+        gone += 0.12
+        path.push(p)
+        for s in 0..2 {
+            let m: f32 = if s == 0 { 1.0 } else { -1.0 }
+            k.look = LEAF
+            k.dye = k.dice.pick(greens)
+            let q = k.dice.span(0.12, 0.2) * (1.0 - 0.45 * gone / long)
+            let d = v3(m * k.dice.span(0.5, 1.0), -0.7, 0.35).norm()
+            let n = v3(0.0, 0.4, 1.0).norm()
+            k.leaf(p, d, n.go(d, -n.dot(d)).norm(), q, q * 0.62)
+        }
+        if k.dice.roll() < flowers { k.bloom(v3(p.x + k.dice.sway(0.06), p.y, p.z + 0.07), v3(k.dice.sway(0.5), 0.2, 1.0).norm(), k.dice.span(0.15, 0.24), bloom_, AMBER, 5) }
+    }
+    k.mark(path, 1.8, 6)
+    k.look = look
+    k.dye = dye
+}
+
+/// A hanging cluster of wisteria from `p`, pale at the top and deep at the tip.
+pub fn Kit.wisteria(mut k: Kit, p: V3, long: f32, r: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PETAL
+    let n = (long * 62.0).to_u64()
+    for i in 0..n {
+        let t = f(i) / f(n)
+        let wide = r * std.f32.pow(max(1.0 - t, 0.02), 0.75) * min(t * 6.0 + 0.4, 1.0)
+        let a = k.dice.roll() * TAU
+        let o = v3(cos(a), 0.0, sin(a))
+        let q = v3(p.x + o.x * wide, p.y - long * t, p.z + o.z * wide)
+        let d = o.add(v3(0.0, -0.7, 0.0)).norm()
+        let m = o.add(v3(0.0, 0.7, 0.0)).norm()
+        let tone_ = t + k.dice.sway(0.28)
+        k.dye = if tone_ < 0.16 { BLUSH } else if tone_ < 0.58 { LILAC } else if tone_ < 0.92 { WISTERIA } else { VIOLET }
+        let s = mix(0.17, 0.08, t) * k.dice.span(0.8, 1.2)
+        k.leaf(q, d, m.go(d, -m.dot(d)).norm(), s, s * 0.8)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A lily pad with its notch, and sometimes a flower on it.
+pub fn Kit.pad(mut k: Kit, x: f32, y: f32, z: f32, r: f32, bloom_: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = LEAF
+    k.dye = k.dice.pick([GREEN, SAGE, EMERALD])
+    let _ = k.fresh()
+    let from = k.dice.roll() * TAU
+    let up = v3(0.0, 1.0, 0.0)
+    let o = v2(0.0, 0.0)
+    let n: u64 = 12
+    for i in 0..n {
+        let a = from + 0.28 + f(i) / f(n) * (TAU - 0.56)
+        let b = from + 0.28 + f(i + 1) / f(n) * (TAU - 0.56)
+        k.tri(v3(x, y, z), v3(x + cos(a) * r, y + 0.012, z + sin(a) * r), v3(x + cos(b) * r, y + 0.012, z + sin(b) * r), up, up, up, o, o, o)
+    }
+    for i in 0..5 {
+        let a = from + 0.8 + f(i) * 1.15
+        k.mark([v3(x + cos(a) * r * 0.12, y + 0.02, z + sin(a) * r * 0.12), v3(x + cos(a) * r * 0.85, y + 0.02, z + sin(a) * r * 0.85)], 1.5, 6)
+    }
+    if bloom_ > 0 { k.bloom(v3(x, y + 0.03, z), v3(k.dice.sway(0.2), 1.0, k.dice.sway(0.2)).norm(), k.dice.span(0.42, 0.56), bloom_, YELLOW, 14) }
+    k.look = look
+    k.dye = dye
+}
+
+/// Reeds or iris leaves standing in a clump, with a few flowers on top.
+pub fn Kit.reeds(mut k: Kit, x: f32, y: f32, z: f32, wide: f32, count: u64, tall: f32, bloom_: u32) {
+    let look = k.look
+    let dye = k.dye
+    for i in 0..count {
+        let a = k.dice.roll() * TAU
+        let r = sqrt(k.dice.roll()) * wide
+        let p = v3(x + cos(a) * r, y - 0.05, z + sin(a) * r)
+        let h = tall * k.dice.span(0.6, 1.1)
+        let lean = v3(k.dice.sway(0.28), 1.0, k.dice.sway(0.28)).norm()
+        let n = v3(0.4, 0.3, 0.8).norm()
+        k.look = LEAF
+        k.dye = k.dice.pick([GREEN, SAGE, DEEP_GREEN])
+        k.leaf(p, lean, n.go(lean, -n.dot(lean)).norm(), h, 0.085)
+        if bloom_ > 0 && k.dice.roll() < 0.28 { k.bloom(p.go(lean, h * 1.04), v3(k.dice.sway(0.4), 0.8, 0.5).norm(), 0.24, bloom_, YELLOW, 6) }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Fallen leaves or petals lying on the ground.
+pub fn Kit.litter(mut k: Kit, x: f32, y: f32, z: f32, wide: f32, count: u64, size: f32, colors: [u32]) {
+    let look = k.look
+    let dye = k.dye
+    k.look = LEAF
+    for i in 0..count {
+        let a = k.dice.roll() * TAU
+        let r = std.f32.pow(k.dice.roll(), 0.62) * wide
+        let b = k.dice.roll() * TAU
+        let s = size * k.dice.span(0.7, 1.25)
+        k.dye = k.dice.pick(colors)
+        let n = v3(k.dice.sway(0.15), 1.0, k.dice.sway(0.15)).norm()
+        let d = v3(cos(b), 0.0, sin(b))
+        k.leaf(v3(x + cos(a) * r, y + 0.015, z + sin(a) * r), d.go(n, -d.dot(n)).norm(), n, s, s * 0.58)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Where the twigs of a tree end, for hanging leaves on.
+pub struct Crown { pub tips: Vec<V3> }
+
+/// Clothes a bare crown in flat clouds of leaves about `size` wide. Twigs lower than `floor` stay bare.
+pub fn Kit.leaf_out(mut k: Kit, crown: Crown, size: f32, each: u64, leaf_: f32, colors: [u32], floor: f32) {
+    // Tips that crowd together share a cloud.
+    let kept: Vec<V3> = []
+    for t in crown.tips {
+        if t.y < floor { continue }
+        let clear = true
+        for q in kept { let g = v3(t.x - q.x, (t.y - q.y) * 1.7, t.z - q.z); if g.dot(g) < size * size * 0.20 { clear = false } }
+        if clear { kept.push(t) }
+    }
+    for t in kept {
+        let s = size * k.dice.span(0.62, 1.15)
+        k.puff(t.add(v3(0.0, s * 0.08, 0.0)), v3(s * 0.60, s * 0.30, s * 0.60), (f(each) * s * s / (size * size)).to_u64(), leaf_, colors)
+    }
+}
+
+/// Short grass over a patch of lawn, in loose drifts. Give it the patch and how thick to sow.
+pub fn Kit.turf(mut k: Kit, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, thick: f32, tall: f32) {
+    let n = ((x1 - x0) * (z1 - z0) * thick).to_u64()
+    for i in 0..n {
+        let x = k.dice.span(x0, x1)
+        let z = k.dice.span(z0, z1)
+        if noise2(x * 0.55, z * 0.55, 401) + k.dice.sway(0.35) < 0.0 { continue }
+        let blades: u64 = 2 + (k.dice.roll() * 3.0).to_u64()
+        for b in 0..blades {
+            let h = tall * k.dice.span(0.5, 1.2)
+            let bx = x + (f(b) - f(blades) * 0.5) * 0.045
+            let lean = (f(b) - f(blades - 1) * 0.5) * 0.35 * h + k.dice.sway(0.12) * h
+            k.mark([v3(bx, y, z), v3(bx + lean * 0.35, y + h * 0.62, z), v3(bx + lean, y + h, z)], k.dice.span(1.5, 2.5), 5)
+        }
+    }
+}
+
+/// The outline of a cypress: how wide it is at height `t`, 0 to 1.
+fn flame(t: f32) -> f32 { std.f32.pow(sin(min(t * 1.25 + 0.10, 1.0) * PI * 0.5), 0.7) * std.f32.pow(max(1.0 - t, 0.0), 0.62) * 1.25 }
+
+/// A slim dark cypress.
+pub fn Kit.cypress(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, r: f32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = BARK
+    k.rod(v3(x, y - 0.05, z), v3(x, y + tall * 0.2, z), r * 0.16, 7)
+    k.look = HEART
+    let ring: Vec<V2> = []
+    for i in 0..11 { ring.push(v2(flame(f(i) / 10.0) * r * 0.82 + 0.005, tall * (0.06 + 0.93 * f(i) / 10.0))) }
+    k.turned(x, y, z, ring, 14)
+    for i in 0..(tall * r * 620.0).to_u64() {
+        let t = std.f32.pow(k.dice.roll(), 1.15)
+        let a = k.dice.roll() * TAU
+        let o = v3(cos(a), 0.0, sin(a))
+        if o.dot(EYE) > 0.45 { continue }
+        let w = flame(t) * r * k.dice.span(0.84, 1.05)
+        let p = v3(x + o.x * w, y + tall * (0.06 + 0.90 * t), z + o.z * w)
+        let d = v3(o.x * 0.35 + k.dice.sway(0.25), 1.0, o.z * 0.35 + k.dice.sway(0.25)).norm()
+        let n = o.add(v3(k.dice.sway(0.25), 0.25, k.dice.sway(0.25))).norm()
+        k.look = LEAF
+        k.dye = k.dice.pick([DEEP_GREEN, EMERALD, DEEP_GREEN, GREEN])
+        let s = k.dice.span(0.18, 0.32)
+        k.leaf(p, d, n.go(d, -n.dot(d)).norm(), s, s * 0.42)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// An iron arch over a path, grown over with roses. Local x runs across the path.
+pub fn Kit.rose_arch(mut k: Kit, half: f32, tall: f32, greens: [u32], bloom_: u32) {
+    let look = k.look
+    let dye = k.dye
+    let n: u64 = 22
+    let line: Vec<V3> = []
+    for i in 0..n + 1 {
+        let t = f(i) / f(n)
+        // Straight legs, round top.
+        let leg = tall - half
+        let run = leg * 2.0 + PI * half
+        let s = t * run
+        line.push(if s < leg { v3(half, s, 0.0) } else if s > run - leg { v3(-half, run - s, 0.0) } else { v3(half * cos((s - leg) / half), leg + half * sin((s - leg) / half), 0.0) })
+    }
+    k.look = IRON
+    for q in 0..2 {
+        let z: f32 = if q == 0 { 0.3 } else { -0.3 }
+        k.tube([v3(p.x, p.y, z) for p in line], [0.025], 5)
+    }
+    for i in 0..n + 1 { if i % 2 == 0 { k.rod(v3(line[i].x, line[i].y, -0.3), v3(line[i].x, line[i].y, 0.3), 0.014, 4) } }
+    for i in 0..n * 17 {
+        let q = line[(k.dice.roll() * f(n + 1)).to_u64()]
+        let mid = v3(0.0, tall - half, 0.0)
+        let out = if q.y > mid.y { q.sub(mid).norm() } else { v3(if q.x > 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0) }
+        let p = q.add(v3(k.dice.sway(0.16), k.dice.sway(0.16), k.dice.sway(0.42))).go(out, 0.08)
+        let t = k.dice.ball()
+        let d = t.add(v3(0.0, -0.4, 0.0)).norm()
+        let m = out.add(v3(0.0, 0.2, 0.4)).norm()
+        k.look = LEAF
+        k.dye = k.dice.pick(greens)
+        let s = k.dice.span(0.12, 0.21)
+        k.leaf(p, d, m.go(d, -m.dot(d)).norm(), s, s * 0.6)
+        if i % 5 == 0 { k.bloom(p.go(out, 0.05).add(v3(0.0, 0.0, 0.10)), out.add(v3(0.0, 0.3, 0.9)).norm(), k.dice.span(0.17, 0.28), bloom_, AMBER, 9) }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Wisteria that has climbed a pier at `x0` and spread along the top of a wall to `x1`, hanging down in long clusters.
+/// Local x runs along the wall, z out of it.
+pub fn Kit.wisteria_vine(mut k: Kit, x0: f32, x1: f32, y: f32, z: f32, long: f32) {
+    let look = k.look
+    let dye = k.dye
+    let way: f32 = if x1 > x0 { 1.0 } else { -1.0 }
+    let run = abs(x1 - x0)
+    k.look = BARK
+    for s in 0..2 {
+        let turn = f(s) * PI
+        let path: Vec<V3> = []
+        for i in 0..11 {
+            let t = f(i) / 10.0
+            path.push(v3(x0 + 0.11 * sin(t * 11.0 + turn) + k.dice.sway(0.04), y * t, z + 0.10 + 0.09 * cos(t * 11.0 + turn)))
+        }
+        for i in 1..7 {
+            let t = f(i) / 6.0
+            path.push(v3(x0 + way * run * t, y + 0.10 * sin(t * 9.0 + turn) + k.dice.sway(0.05), z + 0.12 + 0.06 * cos(t * 7.0 + turn)))
+        }
+        k.tube(path, [mix(0.095, 0.028, f(i) / 16.0) for i in 0..17], 7)
+    }
+    let n = (run / 0.42).to_u64()
+    for i in 0..n + 1 {
+        let x = x0 + way * run * f(i) / f(n)
+        k.puff(v3(x + k.dice.sway(0.1), y + 0.10 + k.dice.sway(0.08), z + 0.16), v3(0.46, 0.26, 0.34), 74, 0.19, [SAGE, GREEN, GREEN, DEEP_GREEN])
+    }
+    let m = (run / 0.21).to_u64()
+    for i in 0..m {
+        let x = x0 + way * (f(i) + k.dice.roll()) * 0.21
+        k.wisteria(v3(x, y + 0.02 + k.dice.sway(0.10), z + 0.22 + k.dice.sway(0.16)), long * k.dice.span(0.45, 1.1), k.dice.span(0.13, 0.20))
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A cloud of leaves with smaller ones round its rim, so its edge is never a plain oval.
+pub fn Kit.pad_of_leaves(mut k: Kit, c: V3, r: f32, thick: f32, leaf_: f32, colors: [u32]) {
+    k.puff(c, v3(r, thick, r), (r * r * 330.0).to_u64(), leaf_, colors)
+    let n: u64 = 7
+    let spin = k.dice.roll() * TAU
+    for i in 0..n {
+        let a = (f(i) + k.dice.sway(0.3)) / f(n) * TAU + spin
+        let s = r * k.dice.span(0.34, 0.52)
+        let q = c.add(v3(cos(a) * r * 0.86, k.dice.sway(thick * 0.35) + thick * 0.10, sin(a) * r * 0.86))
+        k.puff(q, v3(s, thick * 0.62, s), (s * s * 400.0).to_u64(), leaf_ * 0.92, colors)
+    }
+}

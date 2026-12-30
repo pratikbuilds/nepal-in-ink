@@ -1,0 +1,236 @@
+/// What moves by itself: flags, smoke, flames, water and falling petals. While a room is built these things only sign up;
+/// they are drawn moment by moment afterwards.
+namespace city
+
+@derive(Copy, std.Eq)
+pub enum Motion { Flag, Bunting, Smoke, Flame, Strand, Glint, Splash, Petals }
+
+@derive(Copy)
+pub struct Mover {
+    pub kind: Motion
+    /// Where the pen stood; points are in its directions.
+    pub at: Xf
+    pub a: V3
+    pub b: V3 = V3 {}
+    pub s: f32 = 1.0
+    pub r: f32 = 1.0
+    pub one: u32 = 0
+    pub two: u32 = 0
+    pub seed: u32 = 0
+    /// A run of `trails`, for lines, or of `shades`, for colors.
+    pub from: u32 = 0
+    pub count: u32 = 0
+}
+
+/// Water that runs along a line from its first point to its last, faster and faster. `wide` is in dots at 90 to the meter.
+pub fn Kit.strand(mut k: Kit, line: [V3], wide: f32, ink: u32) {
+    let from = k.trails.len().to_u32()
+    for p in line { k.trails.push(k.at.point(p)) }
+    k.movers.push(Mover { kind: .Strand, at: Xf {}, a: k.at.point(line[0]), s: wide, one: ink, seed: k.dice.seed(), from, count: line.len().to_u32() })
+}
+/// A gleam on still water that comes and goes.
+pub fn Kit.glint(mut k: Kit, p: V3, half: f32, wide: f32, ink: u32) { k.movers.push(Mover { kind: .Glint, at: Xf {}, a: k.at.point(p), s: half, r: wide, one: ink, seed: k.dice.seed() }) }
+/// Drops thrown up where water lands.
+pub fn Kit.splash(mut k: Kit, p: V3, s: f32) { k.movers.push(Mover { kind: .Splash, at: Xf {}, a: k.at.point(p), s, seed: k.dice.seed() }) }
+/// The flame of a candle or a lamp, `s` its half width.
+pub fn Kit.flame(mut k: Kit, p: V3, s: f32) { k.movers.push(Mover { kind: .Flame, at: Xf {}, a: k.at.point(p), s: s * k.at.x.len(), seed: k.dice.seed() }) }
+/// Petals or leaves coming down over a round patch of ground at `c`, from `high` meters up.
+pub fn Kit.petals(mut k: Kit, c: V3, r: f32, high: f32, count: u64, colors: [u32]) {
+    let from = k.shades.len().to_u32()
+    for q in colors { k.shades.push(q) }
+    k.movers.push(Mover { kind: .Petals, at: Xf {}, a: k.at.point(c), s: high, r, one: count.to_u32(), seed: k.dice.seed(), from, count: colors.len().to_u32() })
+}
+
+/// Draws a flag, bunting or smoke at `t` of its loop.
+pub fn Kit.play(mut k: Kit, all: Movers, i: u64, t: f32) {
+    let m = all.list[i]
+    let back = k.at
+    k.at = m.at
+    k.tick = t
+    let colors: Vec<u32> = [all.shades[(m.from + q).to_u64()] for q in 0..m.count]
+    match m.kind {
+        .Flag => { k.at = Xf { o: m.at.point(m.a) }; k.streamer(v3(0.0, -m.r * 0.5, 0.0), m.b, m.s, m.r, m.one, m.two, m.seed, t) }
+        .Bunting => k.bunting(m.a, m.b, m.s, colors, m.seed)
+        .Smoke => k.smoke(m.a.x, m.a.y, m.a.z, m.s, m.seed)
+        _ => {}
+    }
+    k.tick = -1.0
+    k.at = back
+}
+
+/// A whole number below `n`.
+fn Dice.among(mut d: Dice, n: u64) -> u64 { umin((d.roll() * f(n)).to_u64(), n - 1) }
+
+/// Everything in a room that moves by itself.
+pub struct Movers { pub list: Vec<Mover> = [], pub trails: Vec<V3> = [], pub shades: Vec<u32> = [] }
+
+/// Takes them out of a room and puts them on the stage.
+pub fn Stage.join(mut s: Stage, k: Kit) {
+    s.movers = Movers { list: k.movers.clone(), trails: k.trails.clone(), shades: k.shades.clone() }
+    for i in 0..k.movers.len() {
+        let m = k.movers[i]
+        let d = dice(m.seed)
+        match m.kind {
+            .Flag | .Bunting | .Smoke => {
+                let p = m.at.point(m.a)
+                let cels: u64 = 12
+                let hold: u64 = if m.kind == Motion.Smoke { 3 } else { 2 }
+                let shots = [Shot { who: i.to_u32(), part: 2, t: f(q) / f(cels), at: v3(p.x, 0.0, p.z) } for q in 0..cels]
+                let off = (d.roll() * f(cels)).to_u64()
+                let track: Vec<Beat> = []
+                for c in 0..cels { for q in 0..hold { track.push(Beat { cel: ((c + off) % cels).to_u32(), at: v3(p.x, 0.0, p.z) }) } }
+                s.actors.push(Actor { shots, track, fixed: true, ppm: 180.0 })
+            }
+            .Flame => {
+                // A few sizes serve all candles.
+                let size = max(std.f32.floor(m.s * 50.0 + 0.5) / 50.0, 0.02)
+                s.mote([Shot { who: 0, doing: Doing { act: .Flame, high: size }, t: f(q) / 8.0 } for q in 0..8], 2, m.a, (d.roll() * 16.0).to_u64())
+            }
+            .Glint => {
+                let half = if m.s < 0.22 { 0.16f32 } else if m.s < 0.36 { 0.28 } else { 0.44 }
+                let kind = d.among(3).to_f32()
+                let cels: u64 = 12
+                s.mote([Shot { who: 0, doing: Doing { act: .Glint, high: half, far: kind, gait: std.f32.floor(m.r + 0.5), dye: m.one }, t: f(q) / f(cels) } for q in 0..cels], if d.roll() < 0.5 { 3 } else { 4 }, m.a, (d.roll() * 48.0).to_u64())
+            }
+            .Splash => {
+                let kind = d.among(3).to_f32()
+                s.mote([Shot { who: 0, doing: Doing { act: .Splash, high: std.f32.floor(m.s * 10.0 + 0.5) / 10.0, far: kind }, t: f(q) / 8.0 } for q in 0..8], if d.roll() < 0.5 { 1 } else { 2 }, m.a, (d.roll() * 16.0).to_u64())
+            }
+            .Strand => {
+                let line = [k.trails[(m.from + q).to_u64()] for q in 0..m.count]
+                let phase = d.roll()
+                s.runs(line, m, phase)
+                s.runs(line, m, phase + d.span(0.4, 0.6))
+            }
+            .Petals => {
+                for q in 0..m.one {
+                    let a = d.roll() * TAU
+                    let r = m.r * sqrt(d.roll())
+                    let from = m.a.add(v3(cos(a) * r, m.s * d.span(0.75, 1.0), sin(a) * r))
+                    s.falls(from, m.a.y, k.shades[(m.from + d.among(m.count.to_u64()).to_u32()).to_u64()], d.seed())
+                }
+            }
+        }
+    }
+}
+
+/// Something tiny that stays in one place and shares its drawings with others like it.
+fn Stage.mote(mut s: Stage, move shots: Vec<Shot>, hold: u64, at: V3, from: u64) {
+    let n = shots.len() * hold
+    let track = [Beat { cel: (((i + from) % n) / hold).to_u32(), at } for i in 0..n]
+    s.actors.push(Actor { shots, track, fixed: false, ppm: 180.0, airy: true, mote: true })
+}
+
+/// A dash of water sliding down its line again and again.
+fn Stage.runs(mut s: Stage, line: [V3], m: Mover, phase: f32) {
+    let long: f32 = 0.0
+    let marks: Vec<f32> = [0.0]
+    for i in 1..line.len() { long += line[i].sub(line[i - 1]).len(); marks.push(long) }
+    // About one and a half meters a second at first, more the further it falls.
+    let n = umax((long / 0.16).to_u64(), 5)
+    if long > 1.0 { n = umax((1.0 / 0.16 + (long - 1.0) / 0.26).to_u64(), 6) }
+    let most: f32 = if long < 0.5 { 0.16 } else if long < 1.3 { 0.26 } else { 0.42 }
+    let shots: Vec<Shot> = []
+    let track: Vec<Beat> = []
+    let kind = (m.seed % 2).to_f32()
+    for i in 0..n {
+        let t = (f(i) + phase) / f(n)
+        t = t - std.f32.floor(t)
+        let go = long * (0.65 * t + 0.35 * t * t)
+        let at = along(line, marks, go)
+        // Short where it bends over the lip and where it lands.
+        let room_ = min(0.06 + go * 0.9, 0.10 + (long - go) * 1.4)
+        let size: f32 = if room_ >= most { most } else if room_ >= 0.26 { 0.26 } else if room_ >= 0.16 { 0.16 } else { 0.10 }
+        let d = along(line, marks, go + size * 0.4).sub(along(line, marks, go - size * 0.4))
+        // Thirty-two directions on the sheet are enough.
+        let a = std.f32.floor(std.f32.atan2(d.dot(UP), d.dot(RIGHT)) / TAU * 32.0 + 0.5) * TAU / 32.0
+        let cel = plan(mut shots, Shot { who: 0, doing: Doing { act: .Streak, high: size, far: kind, gait: a, side: std.f32.floor(m.s + 0.5), dye: m.one } })
+        track.push(Beat { cel, at })
+    }
+    s.actors.push(Actor { shots, track, fixed: false, ppm: 180.0, airy: true, mote: true })
+}
+fn along(line: [V3], marks: [f32], go: f32) -> V3 {
+    let g = max(go, 0.0)
+    for i in 1..line.len() { if g <= marks[i] || i + 1 == line.len() { return line[i - 1].lerp(line[i], min((g - marks[i - 1]) / max(marks[i] - marks[i - 1], 0.0001), 1.0)) } }
+    line[0]
+}
+
+/// One petal on its way down, swinging from side to side.
+fn Stage.falls(mut s: Stage, from: V3, low: f32, color: u32, seed: u32) {
+    let d = dice(seed)
+    let n = umax(((from.y - low) / d.span(0.050, 0.075)).to_u64(), 24)
+    let rest: u64 = 10
+    let shots: Vec<Shot> = []
+    let track: Vec<Beat> = []
+    let off = (d.roll() * f(n + rest)).to_u64()
+    let swing = d.span(0.20, 0.45)
+    let w = d.span(2.0, 4.0)
+    let turn = d.roll() * TAU
+    for i0 in 0..n + rest {
+        let i = umin((i0 + off) % (n + rest), n)
+        let t = f(i) / f(n)
+        let a = t * w * TAU
+        let at = v3(from.x + swing * sin(a) - 0.5 * t, mix(from.y, low + 0.02, t), from.z + swing * 0.7 * cos(a + turn) + 0.6 * t)
+        let u = std.f32.floor((a / TAU * 2.0 - std.f32.floor(a / TAU * 2.0)) * 8.0) / 8.0
+        let cel = plan(mut shots, Shot { who: 0, doing: Doing { act: .Petal, dye: color }, t: if i == n { 0.0 } else { u } })
+        track.push(Beat { cel, at })
+    }
+    s.actors.push(Actor { shots, track, fixed: false, ppm: 180.0, airy: true, mote: true })
+}
+
+/// Draws one of the tiny things, at the origin. Lines lie flat on the sheet.
+fn Kit.speck(mut k: Kit, d: Doing, t: f32) {
+    match d.act {
+        .Flame => {
+            let s = d.high
+            let w = 0.42 * s * sin(t * TAU) + 0.18 * s * sin(t * TAU * 2.0 + 1.0)
+            let tall = s * (3.0 + 0.45 * sin(t * TAU * 2.0))
+            k.look = FLAME
+            k.dye = 0
+            k.sheet(10, 6, { u, v =>
+                let r = s * through([v2(0.0, 0.02), v2(0.17, 0.45), v2(0.32, 0.53), v2(0.60, 0.31), v2(1.0, 0.0)], v)
+                v3(0.0, tall * v, 0.0).go(RIGHT, cos(-u * TAU) * r + w * v * v).go(v3(0.7071, 0.0, 0.7071), sin(-u * TAU) * r)
+            })
+        }
+        .Streak => {
+            let e = RIGHT.mul(cos(d.gait)).go(UP, sin(d.gait))
+            let n = RIGHT.mul(-sin(d.gait)).go(UP, cos(d.gait))
+            let b: f32 = if d.far < 0.5 { 0.045 } else { -0.03 }
+            // The heavy end runs ahead.
+            let o = V3 {}
+            k.mark([o.go(e, d.high * 0.5), o.go(e, d.high * 0.15).go(n, b * d.high), o.go(e, -d.high * 0.20).go(n, -b * d.high), o.go(e, -d.high * 0.5)], d.side, d.dye)
+        }
+        .Glint => {
+            let g = sin(t * PI)
+            let half = d.high * (0.25 + 0.75 * g)
+            let slip = 0.10 * (t - 0.5)
+            let o = RIGHT.mul(slip)
+            let b: f32 = if d.far < 0.5 { 0.018 } else { -0.016 }
+            if g > 0.06 { k.faint_mark([o.go(RIGHT, -half), o.go(RIGHT, -half * 0.3).go(UP, b), o.go(RIGHT, half * 0.4).go(UP, -b * 0.6), o.go(RIGHT, half)], max(d.gait * (0.35 + 0.65 * g), 1.0), d.dye, 0.45 + 0.55 * g) }
+            if d.far > 1.5 && g > 0.5 { k.faint_mark([o.go(RIGHT, -half * 0.5).go(UP, -0.07), o.go(RIGHT, half * 0.2).go(UP, -0.075), o.go(RIGHT, half * 0.6).go(UP, -0.065)], d.gait * 0.55 * g, d.dye, 0.8 * g) }
+        }
+        .Splash => {
+            let c = dice(d.far.to_u32() * 7 + 3)
+            for i in 0..5 {
+                let a = -0.9 + 0.45 * f(i) + c.sway(0.2)
+                let v = c.span(0.7, 1.1)
+                let u = t * v
+                let x = sin(a) * u * 0.55 * d.high * 2.0
+                let y = (1.9 * u - 2.4 * u * u) * 0.55 * d.high * 2.0
+                if y < -0.02 { continue }
+                let p = RIGHT.mul(x).go(UP, y)
+                k.faint_mark([p, p.go(RIGHT, 0.010 * sin(a)).go(UP, 0.030 - 0.05 * u)], c.span(2.4, 4.2) * (1.0 - 0.5 * t), if i == 2 { 14 } else { 1 }, 1.0)
+            }
+        }
+        .Petal => {
+            let a = t * TAU
+            k.look = PETAL
+            k.dye = d.dye
+            let n = v3(0.0, 1.0, 0.0).go(RIGHT, 0.9 * sin(a)).go(EYE, -0.5).norm()
+            let e = RIGHT.mul(cos(a * 0.5 + 0.4)).go(UP, 0.45 * sin(a)).norm()
+            let along_ = e.go(n, -e.dot(n)).norm()
+            k.leaf(V3 {}.go(along_, -0.055), along_, n, 0.115, 0.075)
+        }
+        _ => {}
+    }
+}

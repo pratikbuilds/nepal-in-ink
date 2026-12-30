@@ -1,0 +1,173 @@
+/// Lines laid into folds: wherever a carved surface dips sharply, the pen runs along the bottom of the dip,
+/// pressing harder the deeper it is. This is what makes cloth, hair and roots read as drawn.
+namespace city
+
+/// How sharply the surface folds inward at a dot, and which way the fold runs.
+@derive(Copy)
+struct Dip { c: f32, x: f32, y: f32 }
+
+fn dips(spots: [Spot], looks: [Look], fr: Frame) -> Vec<Dip> needs { std.tasks.Tasks } {
+    // Slope of the surface across and down the sheet.
+    let slope = Vec.filled<V2>(spots.len(), V2 {})
+    std.tasks.par_for_chunks_mut(mut slope, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let s = spots[b * 8 * fr.w + i]
+            if s.deep < 0.0 || !s.round || looks[s.look.to_u64()].crease <= 0.0 { continue }
+            let nz = max(-s.flat.dot(EYE), 0.22)
+            run[i] = v2(s.flat.dot(RIGHT) / nz, -s.flat.dot(UP) / nz)
+        }
+    })
+    let out = Vec.filled<Dip>(spots.len(), Dip { c: 0.0, x: 0.0, y: 0.0 })
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            let x = at % fr.w
+            let y = at / fr.w
+            let s = spots[at]
+            if s.deep < 0.0 || !s.round || x < 4 || y < 4 || x + 4 >= fr.w || y + 4 >= fr.h { continue }
+            let lk = looks[s.look.to_u64()]
+            if lk.crease <= 0.0 { continue }
+            let same = true
+            let r: u64 = 2
+            for q in [at - r, at + r, at - r * fr.w, at + r * fr.w] {
+                let o = spots[q]
+                if o.part != s.part || abs(o.deep - s.deep) > 0.22 { same = false }
+            }
+            if !same { continue }
+            // Averages of three dots on every side, so the mesh does not show.
+            let l = v2(0.0, 0.0)
+            let e = v2(0.0, 0.0)
+            let u = v2(0.0, 0.0)
+            let d = v2(0.0, 0.0)
+            for q in 0..3 {
+                let up_ = at - fr.w + q * fr.w
+                l = l.add(slope[up_ - r])
+                e = e.add(slope[up_ + r])
+                let left = at - 1 + q
+                u = u.add(slope[left - r * fr.w])
+                d = d.add(slope[left + r * fr.w])
+            }
+            let k = 1.0 / (3.0 * 2.0 * f(r))
+            let hx = (l.x - e.x) * k
+            let hy = (u.y - d.y) * k
+            let hm = ((u.x - d.x) + (l.y - e.y)) * k * 0.5
+            // The strongest bend inward and its direction.
+            let mid = (hx + hy) * 0.5
+            let gap = (hx - hy) * 0.5
+            let big = mid + sqrt(gap * gap + hm * hm)
+            if big <= 0.0 { continue }
+            let a = v2(hm, big - hx)
+            let c = v2(big - hy, hm)
+            let across = (if a.dot(a) > c.dot(c) { a } else { c }).norm()
+            run[i] = Dip { c: big * lk.crease, x: -across.y, y: across.x }
+        }
+    })
+    out
+}
+
+pub fn creases(spots: [Spot], tone: [f32], looks: [Look], fr: Frame) -> Drawing needs { std.tasks.Tasks } {
+    let field = dips(spots, looks, fr)
+    let lo: f32 = 0.045
+    let hi: f32 = 0.085
+    // Keep only dots at the very bottom of a fold.
+    let keep = Vec.filled<bool>(spots.len(), false)
+    std.tasks.par_for_chunks_mut(mut keep, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            let q = field[at]
+            if q.c < lo { continue }
+            let nx = -q.y
+            let ny = q.x
+            let x = at % fr.w
+            let y = at / fr.w
+            let best = true
+            for s in 0..4 {
+                let r: f32 = if s == 0 { 1.0 } else if s == 1 { -1.0 } else if s == 2 { 2.0 } else { -2.0 }
+                let ox = (f(x) + nx * r + 0.5).to_u64()
+                let oy = (f(y) + ny * r + 0.5).to_u64()
+                let o = field[oy * fr.w + ox].c
+                if o > q.c || (o == q.c && r > 0.0) { best = false }
+            }
+            run[i] = best
+        }
+    })
+    let seeds: Vec<(u64, u32)> = []
+    for i in 0..keep.len() { if keep[i] && field[i].c > hi { seeds.push(((4.0e6 - field[i].c * 1.0e6).to_u64(), i.to_u32())) } }
+    seeds.sort_by { p, q => p.0.cmp(q.0) }
+    let used = Vec.filled<bool>(spots.len(), false)
+    let out = Drawing.new()
+    let d = dice(616)
+    for s in seeds {
+        let at = s.1.to_u64()
+        if used[at] { continue }
+        let path: Vec<V2> = []
+        let deep: Vec<f32> = []
+        for end in 0..2 {
+            if end == 1 { path.reverse(); deep.reverse() }
+            let p = v2(f(at % fr.w) + 0.5, f(at / fr.w) + 0.5)
+            let way = v2(field[at].x, field[at].y)
+            if end == 1 { way = way.mul(-1.0) }
+            if end == 0 { path.push(p); deep.push(field[at].c) }
+            let lost: u64 = 0
+            for hop in 0..900 {
+                // The best dot just ahead.
+                let best: f32 = 0.0
+                let pick: u64 = 0
+                let o = p.add(way.mul(1.6))
+                if o.x < 5.0 || o.y < 5.0 || o.x > f(fr.w) - 6.0 || o.y > f(fr.h) - 6.0 { break }
+                for q in 0..9 {
+                    let j = ((o.y.to_u64() + q / 3) - 1) * fr.w + (o.x.to_u64() + q % 3) - 1
+                    if used[j] { continue }
+                    let g = field[j]
+                    if g.c < lo { continue }
+                    let turn = abs(g.x * way.x + g.y * way.y)
+                    if turn < 0.55 { continue }
+                    let v = g.c * turn * if keep[j] { 2.0 } else { 0.6 }
+                    if v > best { best = v; pick = j }
+                }
+                if best <= 0.0 { break }
+                if keep[pick] { lost = 0 } else { lost += 1 }
+                if lost > 5 { break }
+                let g = field[pick]
+                let n = v2(f(pick % fr.w) + 0.5, f(pick / fr.w) + 0.5)
+                let turned = if g.x * way.x + g.y * way.y < 0.0 { -1.0 } else { 1.0 }
+                way = way.mul(0.55).add(v2(g.x * turned, g.y * turned).mul(0.45)).norm()
+                p = n
+                path.push(n)
+                deep.push(g.c)
+                used[pick] = true
+            }
+        }
+        // Nothing else may start right beside this line.
+        for q in path { for r in 0..25 {
+            let j = (q.y.to_u64() + r / 5 - 2) * fr.w + q.x.to_u64() + r % 5 - 2
+            used[j] = true
+        } }
+        let n = path.len()
+        if n < 9 { continue }
+        let soft = rub(path, 10)
+        let s0 = spots[at]
+        let lk = looks[s0.look.to_u64()]
+        let seed = d.seed()
+        let press = d.span(0.85, 1.15)
+        let dabs: Vec<Dab> = []
+        let i: u64 = 0
+        loop {
+            let q = soft[i]
+            let sum: f32 = 0.0
+            let m: f32 = 0.0
+            let a = if i > 4 { i - 4 } else { 0 }
+            for j in a..umin(i + 5, n) { sum += deep[j]; m += 1.0 }
+            let c = sum / m
+            let t = f(i) / f(n - 1)
+            let dark = tone[q.y.to_u64() * fr.w + q.x.to_u64()]
+            let ends = min(min(t, 1.0 - t) * f(n) / 26.0 + 0.30, 1.0)
+            let wide = mix(0.75, 3.1, step(0.05, 0.42, c)) * press * ends * (0.85 + 0.45 * dark) * (1.0 + 0.4 * noise2(f(i) * 0.03, 1.5, seed)) * lk.line * mix(0.72, 1.0, (s0.fine - 0.56) * 2.3)
+            dabs.push(Dab { x: q.x, y: q.y, w: wide })
+            if i + 1 == n { break }
+            i = umin(i + 5, n - 1)
+        }
+        out.stroke(dabs, lk.edge, d.span(0.84, 0.98), 0.35)
+    }
+    out
+}

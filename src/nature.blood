@@ -1,0 +1,187 @@
+/// Things nobody built: dead trees, stones, grass, ivy, birds, standing water.
+namespace city
+
+// Soft shapes for carving. Each gives the distance to its surface, below zero inside.
+pub fn cap(p: V3, a: V3, b: V3, ra: f32, rb: f32) -> f32 {
+    let ab = b.sub(a)
+    let t = sat(p.sub(a).dot(ab) / max(ab.dot(ab), 0.000001))
+    p.sub(a.go(ab, t)).len() - mix(ra, rb, t)
+}
+pub fn egg(p: V3, c: V3, r: V3) -> f32 {
+    let q = v3((p.x - c.x) / r.x, (p.y - c.y) / r.y, (p.z - c.z) / r.z)
+    (q.len() - 1.0) * min(r.x, min(r.y, r.z))
+}
+/// Joins two shapes with a fillet `k` wide.
+pub fn blend(a: f32, b: f32, k: f32) -> f32 {
+    let h = max(k - abs(a - b), 0.0) / k
+    min(a, b) - h * h * k * 0.25
+}
+/// Scoops `b` out of `a`.
+pub fn scoop(a: f32, b: f32, k: f32) -> f32 { -blend(-a, b, k) }
+
+/// Copies something modeled once into a new place.
+pub fn Kit.stamp(mut k: Kit, tris: [Tri], m: Xf) {
+    let full = k.at.then(m)
+    let top: u32 = 0
+    for t in tris {
+        top = if t.part > top { t.part } else { top }
+        k.tris.push(Tri {
+            a: full.point(t.a), b: full.point(t.b), c: full.point(t.c),
+            na: full.normal(t.na), nb: full.normal(t.nb), nc: full.normal(t.nc),
+            part: t.part + k.part + 1, ..t
+        })
+    }
+    k.part += top + 2
+}
+
+fn curl(p: V3, amount: f32, mut d: Dice) -> V3 { v3(p.x + d.sway(amount), p.y + d.sway(amount), p.z + d.sway(amount)) }
+
+/// One limb and everything growing from it.
+fn Kit.limb(mut k: Kit, p: V3, dir: V3, long: f32, r: f32, order: u64, last: u64, mut d: Dice, mut crown: Crown) {
+    let n: u64 = if order == 0 { 9 } else { 6 }
+    let path: Vec<V3> = [p]
+    let rad: Vec<f32> = [r]
+    let at = p
+    let way = dir
+    let bend = curl(v3(0.0, 0.0, 0.0), 0.30, mut d)
+    for i in 1..n + 1 {
+        let t = f(i) / f(n)
+        // Old wood kinks, then reaches for the sky, then droops at the tips.
+        let lift_ = if order < 3 { 0.10 } else { -0.05 }
+        way = curl(way.add(bend.mul(0.45)), 0.26 + 0.05 * f(order), mut d).add(v3(0.0, lift_, 0.0)).norm()
+        at = at.go(way, long / f(n))
+        path.push(at)
+        rad.push(r * mix(1.0, 0.60, t) * d.span(0.90, 1.12))
+    }
+    if r > 0.022 {
+        k.tube(path, rad, if r > 0.2 { 14 } else if r > 0.07 { 9 } else { 6 })
+    } else {
+        k.mark(path, max(r * 210.0, 1.3), 7)
+    }
+    if order + 2 >= last { crown.tips.push(at) }
+    if order >= last || r < 0.007 { return }
+    // Side shoots along the way, then a fork at the end.
+    let shoots: u64 = if order == 0 { 2 } else if order < 4 { 2 } else { 1 }
+    for s in 0..shoots {
+        let i = umin(n / 2 + s * 2 + (d.roll() * 1.5).to_u64(), n - 1)
+        let base = path[i]
+        let along = path[i + 1].sub(path[i]).norm()
+        let out_ = curl(any_square(along).mul(0.2), 1.0, mut d)
+        let side = out_.go(along, -out_.dot(along)).norm()
+        k.limb(base, along.mul(0.45).add(side).add(v3(0.0, 0.18, 0.0)).norm(), long * d.span(0.45, 0.72), rad[i] * d.span(0.36, 0.56), order + 1, last, mut d, mut crown)
+    }
+    let forks: u64 = if order < 2 { 3 } else { 2 }
+    for s in 0..forks {
+        let out_ = curl(any_square(way).mul(0.1), 1.0, mut d)
+        let side = out_.go(way, -out_.dot(way)).norm()
+        k.limb(at, way.go(side, d.span(0.35, 0.95)).norm(), long * d.span(0.62, 0.86), r * 0.60 * d.span(0.62, 0.95), order + 1, last, mut d, mut crown)
+    }
+}
+
+/// An old tree with gripping roots, bare. `lean` tips the trunk; `last` is how many times it forks.
+/// Hands back the ends of its twigs, ready for `Kit.leaf_out`.
+pub fn Kit.tree(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, thick: f32, lean: V3, last: u64, seed: u32) -> Crown {
+    let look = k.look
+    k.look = BARK
+    let d = dice(seed)
+    let foot = v3(x, y - 0.1, z)
+    let crown = Crown { tips: [] }
+    k.limb(foot, v3(0.0, 1.0, 0.0).add(lean).norm(), tall * 0.40, thick, 0, last, mut d, mut crown)
+    for i in 0..7 {
+        let a = (f(i) + d.span(0.1, 0.9)) / 7.0 * TAU
+        let out_ = v3(cos(a), 0.0, sin(a))
+        let l = thick * d.span(2.4, 4.6)
+        k.tube([
+            foot.add(v3(0.0, thick * 1.7, 0.0)).go(out_, thick * 0.35),
+            foot.add(v3(0.0, thick * 0.75, 0.0)).go(out_, thick * 0.95),
+            foot.add(v3(d.sway(0.1), thick * 0.35, d.sway(0.1))).go(out_, thick * 1.7),
+            foot.add(v3(d.sway(0.2), 0.08, d.sway(0.2))).go(out_, l * 0.75),
+            foot.add(v3(d.sway(0.35), -0.08, d.sway(0.35))).go(out_, l),
+        ], [thick * 0.34, thick * 0.36, thick * 0.26, thick * 0.17, thick * 0.05], 8)
+    }
+    k.look = look
+    crown
+}
+
+/// A broken stone with flat faces.
+pub fn Kit.stone(mut k: Kit, x: f32, y: f32, z: f32, r: f32, seed: u32) {
+    let d = dice(seed)
+    let look = k.look
+    let n: u64 = 6
+    let squash = d.span(0.55, 0.85)
+    let turn = d.span(0.0, TAU)
+    let pts: Vec<V3> = []
+    for j in 0..4 {
+        let up = (f(j) / 3.0) * 1.9 - 0.95
+        for i in 0..n {
+            let a = (f(i) + 0.5 * f(j % 2)) / f(n) * TAU + turn
+            let w = sqrt(1.0 - up * up * 0.86) * d.span(0.78, 1.12)
+            pts.push(v3(x + cos(a) * w * r, y + (up * squash + 0.45) * r + d.sway(0.09 * r), z + sin(a) * w * r))
+        }
+    }
+    for j in 0..3 {
+        for i in 0..n {
+            let a = pts[j * n + i]
+            let b = pts[j * n + (i + 1) % n]
+            let c = pts[(j + 1) * n + i]
+            let e = pts[(j + 1) * n + (i + 1) % n]
+            let _ = k.fresh()
+            if j % 2 == 0 { k.flat3(a, b, c); if d.roll() < 0.6 { let _ = k.fresh() }; k.flat3(b, e, c) }
+            else { k.flat3(a, b, e); if d.roll() < 0.6 { let _ = k.fresh() }; k.flat3(a, e, c) }
+        }
+    }
+    let _ = k.fresh()
+    for i in 1..n - 1 { k.flat3(pts[3 * n], pts[3 * n + i], pts[3 * n + i + 1]) }
+    k.look = look
+}
+/// A spill of stones, big ones near the middle.
+pub fn Kit.rubble(mut k: Kit, x: f32, y: f32, z: f32, wide: f32, n: u64, size: f32, seed: u32) {
+    let d = dice(seed)
+    for i in 0..n {
+        let a = d.roll() * TAU
+        let q = d.roll()
+        let r = q * wide
+        k.stone(x + cos(a) * r, y - 0.02, z + sin(a) * r, size * mix(1.0, 0.25, q) * d.span(0.5, 1.2), d.seed())
+    }
+}
+
+/// Rough paving, stone by stone, each a little out of true. `keep(x, z)` says how likely a stone survives.
+pub fn Kit.pavers(mut k: Kit, x0: f32, z0: f32, x1: f32, z1: f32, y: f32, size: f32, seed: u32, keep: (f32, f32) -> f32) {
+    let d = dice(seed)
+    let z = z0
+    while z < z1 - size * 0.3 {
+        let deep = min(size * d.span(0.72, 1.15), z1 - z)
+        let x = x0 - d.span(0.0, size * 0.6)
+        while x < x1 {
+            let wide = size * d.span(0.7, 1.7)
+            let a = max(x, x0)
+            let b = min(x + wide, x1)
+            if b - a > size * 0.3 {
+                let cx = (a + b) * 0.5
+                let cz = z + deep * 0.5
+                let hold = d.roll()
+                let tip = d.sway(0.022)
+                let tip2 = d.sway(0.022)
+                let rise = d.span(0.03, 0.09)
+                let j = size * 0.07
+                let gap: f32 = 0.035
+                let c: Vec<V2> = [
+                    v2(a - cx + gap + d.span(0.0, j), z - cz + gap + d.span(0.0, j)), v2(b - cx - gap - d.span(0.0, j), z - cz + gap + d.span(0.0, j)),
+                    v2(b - cx - gap - d.span(0.0, j), z - cz + deep - gap - d.span(0.0, j)), v2(a - cx + gap + d.span(0.0, j), z - cz + deep - gap - d.span(0.0, j)),
+                ]
+                if hold < keep(cx, cz) {
+                    let back = k.put(shift(cx, y, cz).then(turn_x(tip)).then(turn_z(tip2)))
+                    k.flat([v3(q.x, rise, q.y) for q in c])
+                    for i in 0..4 {
+                        let p = c[i]
+                        let q = c[(i + 1) % 4]
+                        k.flat([v3(p.x, -0.1, p.y), v3(q.x, -0.1, q.y), v3(q.x, rise, q.y), v3(p.x, rise, p.y)])
+                    }
+                    k.at = back
+                }
+            }
+            x += wide
+        }
+        z += deep
+    }
+}

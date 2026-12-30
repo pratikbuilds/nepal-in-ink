@@ -1,0 +1,125 @@
+/// Animals in stone and otherwise.
+namespace city
+
+/// The head is lifted a little, so its face can be seen from above.
+fn lifted() -> Xf { shift(0.0, 1.30, 0.10).then(turn_x(-0.40)).then(shift(0.0, -1.30, -0.10)) }
+
+/// A lion sitting upright, one meter to the shoulder, looking along +z.
+fn lion_clay(seed: u32) -> Clay {
+    let d = dice(seed)
+    let h = lifted()
+    let c = Clay.new()
+    c.k = 0.14
+    c.rope([v3(0.0, 0.42, -0.42), v3(0.0, 0.80, -0.08), v3(0.0, 1.08, 0.16)], [0.33, 0.33, 0.29])
+    c.egg(v3(0.0, 0.92, 0.22), v3(0.29, 0.38, 0.24))
+    for s in [1.0f32, -1.0] {
+        c.k = 0.07
+        // Haunch, thigh and hind paw.
+        c.egg(v3(0.27 * s, 0.36, -0.30), v3(0.19, 0.34, 0.38))
+        c.k = 0.05
+        c.rope([v3(0.33 * s, 0.16, -0.25), v3(0.35 * s, 0.10, 0.06)], [0.11, 0.10])
+        c.egg(v3(0.36 * s, 0.075, 0.16), v3(0.115, 0.085, 0.15))
+        // Foreleg and paw.
+        c.k = 0.06
+        c.rope([v3(0.18 * s, 0.96, 0.24), v3(0.20 * s, 0.52, 0.36), v3(0.19 * s, 0.10, 0.38)], [0.15, 0.105, 0.090])
+        c.egg(v3(0.19 * s, 0.075, 0.47), v3(0.120, 0.085, 0.150))
+        for t in 0..3 {
+            let x = (f(t) - 1.0) * 0.068
+            c.k = 0.018
+            c.rope([v3(0.19 * s + x * 0.8, 0.10, 0.50), v3(0.19 * s + x, 0.055, 0.635 - 0.02 * abs(f(t) - 1.0))], [0.045, 0.042])
+            c.rope([v3(0.36 * s + x * 0.8, 0.10, 0.20), v3(0.36 * s + x, 0.055, 0.325)], [0.042, 0.040])
+        }
+    }
+    // Tail laid round the haunch.
+    c.k = 0.03
+    c.bend([v3(0.05, 0.16, -0.78), v3(0.42, 0.08, -0.82), v3(0.66, 0.07, -0.46), v3(0.66, 0.07, -0.02), v3(0.60, 0.09, 0.22)], 0.055, 0.045, 0.040)
+    c.egg(v3(0.58, 0.095, 0.32), v3(0.075, 0.075, 0.14))
+    // The mane: a heavy ruff, then broad locks lying over it, swept back from the face and down.
+    let ruff = Clay.new()
+    ruff.k = 0.16
+    let mid = v3(0.0, 1.34, 0.08)
+    ruff.egg(mid, v3(0.355, 0.435, 0.33))
+    ruff.egg(v3(0.0, 1.02, 0.27), v3(0.245, 0.33, 0.215))
+    c.k = 0.08
+    c.pour(ruff)
+    for row in 0..5 {
+        let n: u64 = 13 + 2 * umin(row, 3)
+        for i in 0..n {
+            let a0 = (f(i) + 0.5 * f(row % 2)) / f(n) * TAU + d.sway(0.06)
+            let path: Vec<V3> = []
+            for j in 0..5 {
+                let far = 0.70 + 0.36 * f(row) + 0.165 * f(j)
+                let a = a0 - cos(a0) * 0.13 * f(j)
+                let o = h.dir(v3(cos(a) * sin(far), sin(a) * sin(far), cos(far)))
+                path.push(ruff.touch(mid.go(o, 1.3), o.mul(-1.0)).go(o, 0.016))
+            }
+            c.k = 0.016
+            c.bend(path, 0.052, 0.058, 0.012)
+        }
+    }
+    for row in 0..3 { for i in 0..5 {
+        let x = (f(i) - 2.0 + 0.5 * f(row % 2)) * 0.085
+        let path: Vec<V3> = [ruff.touch(v3(x * mix(1.0, 0.7, f(j) / 3.0), 1.18 - 0.12 * f(row) - 0.070 * f(j), 1.2), v3(0.0, 0.0, -1.0)).add(v3(0.0, 0.0, 0.012)) for j in 0..4]
+        c.bend(path, 0.050, 0.054, 0.010)
+    } }
+    // Head.
+    c.k = 0.05
+    c.egg(h.point(v3(0.0, 1.45, 0.34)), v3(0.215, 0.215, 0.23))
+    c.k = 0.06
+    c.egg(h.point(v3(0.0, 1.365, 0.555)), v3(0.142, 0.110, 0.145))
+    c.k = 0.035
+    c.rope([h.point(v3(0.0, 1.57, 0.46)), h.point(v3(0.0, 1.450, 0.670))], [0.085, 0.068])
+    c.egg(h.point(v3(0.0, 1.448, 0.705)), v3(0.066, 0.038, 0.032))
+    c.egg(h.point(v3(0.0, 1.265, 0.575)), v3(0.080, 0.055, 0.080))
+    for s in [1.0f32, -1.0] {
+        c.k = 0.030
+        c.egg(h.point(v3(0.062 * s, 1.365, 0.655)), v3(0.074, 0.056, 0.052))
+        c.rope([h.point(v3(0.045 * s, 1.572, 0.535)), h.point(v3(0.160 * s, 1.560, 0.450))], [0.046, 0.038])
+        c.cut = true
+        c.egg(h.point(v3(0.102 * s, 1.500, 0.560)), v3(0.050, 0.028, 0.042))
+        c.cut = false
+        c.k = 0.012
+        c.egg(h.point(v3(0.100 * s, 1.500, 0.512)), v3(0.036, 0.027, 0.030))
+        c.k = 0.03
+        c.egg(h.point(v3(0.215 * s, 1.690, 0.300)), v3(0.072, 0.085, 0.045))
+        c.cut = true
+        c.egg(h.point(v3(0.218 * s, 1.690, 0.350)), v3(0.040, 0.052, 0.030))
+        c.cut = false
+    }
+    c
+}
+pub fn Kit.lion(mut k: Kit, look: u32, dye: u32, seed: u32) needs { std.tasks.Tasks } {
+    let c = lion_clay(seed)
+    k.stamp(c.cut_in(look, dye, 0.018, .Slices(v3(0.0, 1.0, 0.0))), Xf {})
+    let back = k.put(lifted())
+    // Eyes, nose and mouth in ink.
+    for s in [1.0f32, -1.0] {
+        k.faint_mark([v3(0.062 * s, 1.510, 0.555), v3(0.100 * s, 1.523, 0.548), v3(0.138 * s, 1.502, 0.518)], 3.0, 0, 1.0)
+        k.faint_mark([v3(0.078 * s, 1.494, 0.552), v3(0.100 * s, 1.488, 0.548), v3(0.122 * s, 1.496, 0.530)], 2.2, 0, 1.0)
+        k.faint_mark([v3(0.0, 1.405, 0.725), v3(0.012 * s, 1.355, 0.722), v3(0.066 * s, 1.318, 0.700), v3(0.122 * s, 1.340, 0.645)], 2.2, 0, 1.0)
+        // The eye itself, the edge of the nose, and whisker dots.
+        k.faint_mark([v3(0.092 * s, 1.509, 0.556), v3(0.108 * s, 1.500, 0.553)], 4.5, 0, 1.0)
+        k.faint_mark([v3(0.0, 1.478, 0.735), v3(0.040 * s, 1.470, 0.730), v3(0.050 * s, 1.445, 0.728), v3(0.0, 1.412, 0.735)], 2.0, 0, 1.0)
+        for w in 0..3 { k.faint_mark([v3((0.062 + 0.018 * f(w)) * s, 1.385 - 0.014 * f(w % 2), 0.708 - 0.006 * f(w)), v3((0.066 + 0.018 * f(w)) * s, 1.383 - 0.014 * f(w % 2), 0.708 - 0.006 * f(w))], 1.6, 0, 0.8) }
+    }
+    k.at = back
+}
+
+/// A dove at rest, pecking or looking about.
+pub fn Kit.sitting_dove(mut k: Kit, x: f32, y: f32, z: f32, s: f32, turn: f32, bow: f32) {
+    let look = k.look
+    let back = k.put(shift(x, y, z).then(turn_y(turn)).then(scale(s, s, s)))
+    k.look = DOVE
+    let b = k.put(shift(0.0, 0.125, 0.0).then(turn_x(bow)))
+    k.ball(v3(0.0, 0.0, 0.0), v3(0.080, 0.078, 0.150), 12)
+    k.ball(v3(0.0, 0.085, 0.115), v3(0.046, 0.075, 0.050), 10)
+    k.ball(v3(0.0, 0.150, 0.130), v3(0.045, 0.044, 0.052), 10)
+    k.sheet(4, 2, { u, v => v3((u - 0.5) * (0.06 + 0.07 * v), 0.01 - 0.03 * v, -0.12 - 0.17 * v) })
+    for q in [1.0f32, -1.0] { k.ball(v3(0.052 * q, 0.012, -0.045), v3(0.034, 0.050, 0.150), 10) }
+    k.look = GOLD
+    k.taper(0.0, 0.140, 0.195, 0.022, 0.030, 0.014, 0.008, 0.040)
+    k.at = b
+    k.mark([v3(0.03, 0.05, 0.03), v3(0.03, 0.0, 0.035), v3(0.03, 0.002, 0.07)], 1.5, 2)
+    k.at = back
+    k.look = look
+}

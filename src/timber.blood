@@ -1,0 +1,639 @@
+/// Crooked half-timbered houses: every story leans out over the one below, the roofs flare at the eaves,
+/// and the whole house bends a little, as old ones do.
+/// A house stands with its door on local z = 0, looking along +z, and reaches back from there.
+namespace city
+
+@derive(Copy)
+pub struct Timbered {
+    pub w: f32 = 4.4
+    pub d: f32 = 4.7
+    pub floors: u64 = 2
+    pub ground: f32 = 2.75
+    pub story: f32 = 2.15
+    pub rise: f32 = 4.0
+    pub jut: f32 = 0.24
+    pub wall: u32 = 33
+    /// Color of the ground floor's plaster, or 0 for bare stone.
+    pub base: u32 = 0
+    pub beam: u32 = 22
+    pub trim: u32 = 33
+    pub door: u32 = 19
+    pub shutter: u32 = 0
+    pub flower: u32 = 9
+    pub windows: u64 = 3
+    /// Pattern of the braces under the windows: 0 crosses, 1 leaning pairs, 2 diamonds, 3 curved.
+    pub style: u64 = 0
+    /// The door stands to the right of the shop window, or to its left.
+    pub right: bool = true
+    /// Which slope of the roof is seen, 1 toward local +x or -1; and whether the wall under it shows too.
+    pub seen: f32 = 1.0
+    pub flank: bool = false
+    pub roof: u32 = 5
+    /// How far it leans to the side and to the front, how it bends, and how its floors sag.
+    pub lean: f32 = 0.0
+    pub fore: f32 = 0.0
+    pub bow: f32 = 0.0
+    pub tilt: f32 = 0.0
+    pub seed: u32 = 1
+}
+
+/// Bends everything made since the three counts were taken, in the frame `at`: sideways by `lean` and `bow`,
+/// forward by `fore`, and `tilt` lets the floors sag.
+pub fn Kit.bend(mut k: Kit, tris: u64, dots: u64, lamps: u64, at: Xf, lean: f32, fore: f32, bow: f32, tilt: f32) {
+    for i in tris..k.tris.len() {
+        let t = k.tris[i]
+        k.tris[i] = Tri { a: bent(at, t.a, lean, fore, bow, tilt), b: bent(at, t.b, lean, fore, bow, tilt), c: bent(at, t.c, lean, fore, bow, tilt), ..t }
+    }
+    for i in dots..k.dots.len() { k.dots[i] = bent(at, k.dots[i], lean, fore, bow, tilt) }
+    for i in lamps..k.lamps.len() { k.lamps[i] = Lamp { p: bent(at, k.lamps[i].p, lean, fore, bow, tilt), ..k.lamps[i] } }
+}
+@inline
+fn bent(at: Xf, p: V3, lean: f32, fore: f32, bow: f32, tilt: f32) -> V3 {
+    let l = p.sub(at.o)
+    let y = max(l.y, 0.0)
+    let side = lean * y + bow * y * y * 0.01
+    p.go(at.x, side).go(at.z, fore * y * y * 0.01).add(v3(0.0, tilt * l.dot(at.x) * min(y / 3.0, 1.3), 0.0))
+}
+
+/// One beam lying in the wall plane from `a` to `b`, `w` wide and standing out by `t`.
+fn Kit.timber(mut k: Kit, a: V2, b: V2, w: f32, z: f32, t: f32) {
+    let d = b.sub(a)
+    let l = sqrt(d.x * d.x + d.y * d.y)
+    let n = v2(-d.y / l * w * 0.5, d.x / l * w * 0.5)
+    k.prism([v2(a.x - n.x, a.y - n.y), v2(b.x - n.x, b.y - n.y), v2(b.x + n.x, b.y + n.y), v2(a.x + n.x, a.y + n.y)], z, z + t)
+}
+/// A curved brace.
+fn Kit.crook(mut k: Kit, a: V2, m: V2, b: V2, w: f32, z: f32, t: f32) {
+    let p = curve([v3(a.x, a.y, 0.0), v3(m.x, m.y, 0.0), v3(b.x, b.y, 0.0)], 4)
+    let out: Vec<V2> = []
+    let back: Vec<V2> = []
+    for i in 0..p.len() {
+        let q = if i + 1 < p.len() { p[i + 1].sub(p[i]) } else { p[i].sub(p[i - 1]) }
+        let n = v3(-q.y, q.x, 0.0).norm().mul(w * 0.5)
+        out.push(v2(p[i].x - n.x, p[i].y - n.y))
+        back.push(v2(p[i].x + n.x, p[i].y + n.y))
+    }
+    for i in 0..back.len() { out.push(back[back.len() - 1 - i]) }
+    k.prism(out, z, z + t)
+}
+
+/// The frame of one story: posts, rails and patterned braces around `n` windows. The wall lies on z = 0.
+fn Kit.framework(mut k: Kit, half: f32, y0: f32, y1: f32, n: u64, style: u64, sill: f32, joists: bool, wide: f32) {
+    let t: f32 = 0.05
+    let span = half * 2.0 - 0.14
+    // The great beam at the foot, on the ends of the floor joists.
+    k.box(-half - 0.04, y0 - 0.02, -0.06, half + 0.04, y0 + 0.19, t + 0.03)
+    k.box(-half - 0.02, y1 - 0.13, -0.05, half + 0.02, y1 + 0.01, t)
+    k.box(-half, sill - 0.09, -0.02, half, sill + 0.02, t)
+    if joists { let j = (half * 2.0 / 0.40).to_u64(); for i in 0..j { let x = mix(-half + 0.12, half - 0.12, f(i) / f(j - 1)); k.box(x - 0.075, y0 - 0.17, -0.34, x + 0.075, y0 - 0.02, t + 0.01) } }
+    let posts: Vec<f32> = []
+    for i in 0..n + 1 { posts.push(-span * 0.5 + span * f(i) / f(n)) }
+    for p in posts { k.box(p - 0.075, y0 + 0.17, -0.02, p + 0.075, y1 - 0.12, t) }
+    let a = y0 + 0.19
+    let b = sill - 0.09
+    for i in 0..n {
+        let l = posts[i] + 0.075
+        let r = posts[i + 1] - 0.075
+        let m = (l + r) * 0.5
+        let w: f32 = 0.085
+        let q = t * 0.8
+        let kind = if style == 4 { (i % 4) } else { style }
+        match kind {
+            0 => { k.timber(v2(l, a), v2(r, b), w, 0.0, q); k.timber(v2(l, b), v2(r, a), w, 0.0, q * 0.9) }
+            1 => { k.timber(v2(l, a), v2(m, b), w, 0.0, q); k.timber(v2(r, a), v2(m, b), w, 0.0, q) }
+            2 => { let h = (a + b) * 0.5; k.timber(v2(l, h), v2(m, b), w, 0.0, q); k.timber(v2(m, b), v2(r, h), w, 0.0, q); k.timber(v2(r, h), v2(m, a), w, 0.0, q); k.timber(v2(m, a), v2(l, h), w, 0.0, q) }
+            _ => { k.crook(v2(l, b), v2(mix(l, m, 0.55), mix(b, a, 0.42)), v2(m - 0.03, a), w, 0.0, q); k.crook(v2(r, b), v2(mix(r, m, 0.55), mix(b, a, 0.42)), v2(m + 0.03, a), w, 0.0, q) }
+        }
+    }
+    // Where the windows leave room, posts stand beside them and braces lean against those.
+    if span / f(n) - wide > 0.72 {
+        for i in 0..n {
+            let l = posts[i] + 0.075
+            let r = posts[i + 1] - 0.075
+            let m = (l + r) * 0.5
+            for s in [1.0f32, -1.0] {
+                let e = if s > 0.0 { r } else { l }
+                let g = m + s * (wide * 0.5 + 0.17)
+                k.box(g - 0.06, sill, -0.02, g + 0.06, y1 - 0.12, t)
+                k.crook(v2(e, sill + 0.02), v2(mix(e, g, 0.38), mix(sill, y1, 0.46)), v2(g + s * 0.05, y1 - 0.13), 0.085, 0.0, t * 0.8)
+            }
+        }
+    }
+    // Fans carved into the great beam under every post.
+    for p in posts {
+        for r in [0.07f32, 0.125] { k.mark([v3(p + cos(PI * f(i) / 8.0) * r * 1.3, y0 + 0.01 + sin(PI * f(i) / 8.0) * r * 1.25, t + 0.035) for i in 0..9], 1.3, 0) }
+    }
+}
+
+/// How the roof falls from the ridge at t = 0 to the eave at t = 1, as distance out and height above the wall top.
+fn flare(half: f32, rise: f32, over: f32, t: f32) -> V2 {
+    v2(through([v2(0.0, 0.0), v2(0.35, half * 0.36), v2(0.70, half * 0.76), v2(0.86, half * 0.98), v2(1.0, half + over)], t),
+       through([v2(0.0, rise), v2(0.35, rise * 0.60), v2(0.70, rise * 0.17), v2(0.86, rise * 0.02), v2(1.0, -over * 0.62)], t))
+}
+
+fn on_slope(p: V3, mid: V3, t: V3, up: V3, low: f32) -> V2 { let q = p.sub(mid); v2(q.dot(t), q.dot(up) + low) }
+/// A piece of roof whose courses run level along the eave. The eave goes from `a` to `b`, the upper edge from `d` to `c`;
+/// the pattern is centered on `mid`, which lies `low` up from the foot of the roof. Stays in the current part.
+pub fn Kit.slope(mut k: Kit, a: V3, b: V3, c: V3, d: V3, mid: V3, low: f32) {
+    let t = b.sub(a).norm()
+    let n = t.cross(d.lerp(c, 0.5).sub(a)).norm()
+    let up = n.cross(t)
+    let ga = on_slope(a, mid, t, up, low)
+    let gc = on_slope(c, mid, t, up, low)
+    k.tri(a, b, c, n, n, n, ga, on_slope(b, mid, t, up, low), gc)
+    if c.sub(d).len() > 0.002 { k.tri(a, c, d, n, n, n, ga, gc, on_slope(d, mid, t, up, low)) }
+}
+
+/// A steep roof with flared eaves over a wall top at `y`, from `z0` to `z1`, sagging a little along the ridge.
+fn Kit.bell_roof(mut k: Kit, half: f32, y: f32, rise: f32, over: f32, z0: f32, z1: f32, roof: u32, board: u32) {
+    let look = k.look
+    let dye = k.dye
+    let rows: Vec<f32> = [0.0, 0.35, 0.70, 0.86, 1.0]
+    let bays: u64 = 4
+    for s in [1.0f32, -1.0] {
+        k.look = roof
+        k.dye = 0
+        let _ = k.fresh()
+        let run: f32 = 0.0
+        for q in 0..rows.len() - 1 {
+            let r = rows.len() - 2 - q
+            let hi = flare(half, rise, over, rows[r])
+            let lo = flare(half, rise, over, rows[r + 1])
+            let fa = 1.0 - rows[r]
+            let fb = 1.0 - rows[r + 1]
+            let mid = v3(s * lo.x, y + lo.y, (z0 + z1) * 0.5)
+            for b in 0..bays {
+                let za = mix(z0, z1, f(b) / f(bays))
+                let zb = mix(z0, z1, f(b + 1) / f(bays))
+                let sa = -0.13 * sin(PI * f(b) / f(bays))
+                let sb = -0.13 * sin(PI * f(b + 1) / f(bays))
+                let p = v3(s * lo.x, y + lo.y + sa * fb, za)
+                let t = v3(s * lo.x, y + lo.y + sb * fb, zb)
+                let u = v3(s * hi.x, y + hi.y + sb * fa, zb)
+                let v = v3(s * hi.x, y + hi.y + sa * fa, za)
+                if s > 0.0 { k.slope(t, p, v, u, mid, run) } else { k.slope(p, t, u, v, mid, run) }
+            }
+            run += lo.sub(hi).len()
+        }
+        // Eave board and the carved boards along the front edge.
+        k.look = WOOD
+        k.dye = board
+        let e = flare(half, rise, over, 1.0)
+        k.tube([v3(s * e.x, y + e.y - 0.03, z0), v3(s * e.x, y + e.y - 0.03, z1)], [0.055], 6)
+        let line: Vec<V2> = [v2(s * (flare(half, rise, over, f(i) / 14.0).x - 0.02), y + flare(half, rise, over, f(i) / 14.0).y - 0.10) for i in 0..15]
+        k.bar(line, z1 - 0.03, 0.24, 0.08, false)
+        k.look = GILT
+        k.dye = 0
+        for i in 1..14 { let q = flare(half, rise, over, f(i) / 14.0); k.ball(v3(s * (q.x - 0.03), y + q.y - 0.11, z1 + 0.05), v3(0.034, 0.034, 0.02), 6) }
+        k.look = CARVED
+        k.dye = board
+        for i in 1..9 {
+            let a = flare(half, rise, over, f(i) / 9.0)
+            let b = flare(half, rise, over, f(i) / 9.0 - 0.03)
+            let d = v2(a.x - b.x, a.y - b.y)
+            let l = sqrt(d.x * d.x + d.y * d.y)
+            k.bud(v3(s * a.x, y + a.y + 0.02, z1 - 0.02), v3(s * -d.y / l, d.x / l, 0.0), 0.13)
+        }
+    }
+    k.look = roof
+    k.dye = 0
+    k.tube([v3(0.0, y + rise + 0.03 - 0.13 * sin(PI * f(i) / 8.0), mix(z0, z1, f(i) / 8.0)) for i in 0..9], [0.085], 7)
+    k.look = GILT
+    k.finial(0.0, y + rise - 0.02, z1 - 0.02, 0.62)
+    k.look = look
+    k.dye = dye
+}
+
+/// A crooked chimney of brick, with pots and perhaps smoke.
+pub fn Kit.chimney(mut k: Kit, x: f32, y: f32, z: f32, tall: f32, trim: u32, smoke_: f32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    let back = k.put(shift(x, y, z))
+    let h: f32 = 0.0
+    for i in 0..3 {
+        let l = tall / 3.0
+        let b = k.put(shift(d.sway(0.04) * f(i), h, d.sway(0.03) * f(i)).then(turn_y(d.sway(0.10) * f(i))).then(turn_z(d.sway(0.05) * f(i))))
+        k.look = BRICK
+        k.dye = 0
+        k.block(0.0, 0.0, 0.0, 0.62 - 0.05 * f(i), l + 0.02, 0.80 - 0.05 * f(i))
+        k.look = CARVED
+        k.dye = trim
+        if i > 0 { k.block(0.0, l - 0.10, 0.0, 0.74, 0.12, 0.92) }
+        k.at = b
+        h += l
+    }
+    k.look = PLASTER
+    k.dye = TERRACOTTA
+    for q in [-0.20f32, 0.18] { k.turned(0.0, h, q, [v2(0.13, 0.0), v2(0.10, 0.30), v2(0.135, 0.34), v2(0.135, 0.42), v2(0.0, 0.40)], 12) }
+    if smoke_ > 0.0 { k.smoke(0.0, h + 0.42, -0.20, smoke_, seed) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// The house itself.
+pub fn Kit.timbered(mut k: Kit, h: Timbered) {
+    let look = k.look
+    let dye = k.dye
+    let t0 = k.tris.len()
+    let d0 = k.dots.len()
+    let l0 = k.lamps.len()
+    let d = dice(h.seed + 800)
+    let half = h.w * 0.5
+    let top = h.ground + h.story * f(h.floors)
+    let front = h.jut * f(h.floors)
+    // Ground floor.
+    k.look = if h.base == 0 { STONE } else { PLASTER }
+    k.dye = h.base
+    k.box(-half + 0.05, 0.0, -h.d, half - 0.05, h.ground, 0.0)
+    let side: f32 = if h.right { 1.0 } else { -1.0 }
+    let dx = side * (half - 0.98)
+    k.look = STONE
+    k.dye = 0
+    k.box(-half, 0.0, -h.d + 0.1, dx - 0.62, 0.42, 0.07)
+    k.box(dx + 0.62, 0.0, -h.d + 0.1, half, 0.42, 0.07)
+    k.house_door(dx, 0.46, h.ground - 1.42, h.door, h.trim, -side)
+    let wide = max(h.w - 2.62, 0.9)
+    let sx = dx - side * (0.46 + 0.62 + wide * 0.5 + 0.16)
+    k.casement(sx, 0.82, wide, h.ground - 1.36, true, h.trim, 0, h.flower, true)
+    k.look = WOOD
+    k.dye = h.beam
+    for x in [-half + 0.10, half - 0.10] { k.box(x - 0.10, 0.42, -0.1, x + 0.10, h.ground - 0.02, 0.06) }
+    k.box(-half, h.ground - 0.17, -0.1, half, h.ground, 0.05)
+    // Upper stories.
+    let n = h.windows
+    for i in 0..h.floors {
+        let y = h.ground + h.story * f(i)
+        let z = h.jut * f(i + 1)
+        k.look = PLASTER
+        k.dye = h.wall
+        k.box(-half, y, -h.d, half, y + h.story, z)
+        let b = k.put(shift(0.0, 0.0, z))
+        k.look = WOOD
+        k.dye = h.beam
+        let sill = y + h.story * 0.40
+        let span = h.w - 0.14
+        let ww = if h.shutter > 0 { 0.52 } else { min(span / f(n) - 0.34, 0.86) }
+        k.framework(half, y, y + h.story, n, (h.style + i) % 5, sill, true, if h.shutter > 0 { ww * 2.0 + 0.1 } else { ww })
+        for j in 0..n {
+            let x = -span * 0.5 + span * (f(j) + 0.5) / f(n)
+            k.casement(x, sill + 0.08, ww, h.story * 0.40, false, h.trim, h.shutter, if i == 0 || d.roll() < 0.4 { h.flower } else { 0 }, d.roll() < 0.70)
+        }
+        k.at = b
+    }
+    // The gable, framed like the rest.
+    let gz = front + h.jut * 0.8
+    let gy = top
+    k.look = PLASTER
+    k.dye = h.wall
+    k.prism([v2(half - 0.02, gy - 0.02), v2(half * 0.76 - 0.10, gy + h.rise * 0.17), v2(half * 0.36 - 0.08, gy + h.rise * 0.60), v2(0.0, gy + h.rise - 0.26), v2(-half * 0.36 + 0.08, gy + h.rise * 0.60), v2(-half * 0.76 + 0.10, gy + h.rise * 0.17), v2(-half + 0.02, gy - 0.02)], -0.2, gz)
+    let b = k.put(shift(0.0, 0.0, gz))
+    k.look = WOOD
+    k.dye = h.beam
+    let t: f32 = 0.05
+    k.box(-half - 0.02, gy - 0.02, -0.3, half + 0.02, gy + 0.17, t + 0.03)
+    let j = (h.w / 0.40).to_u64()
+    for i in 0..j { let x = mix(-half + 0.12, half - 0.12, f(i) / f(j - 1)); k.box(x - 0.075, gy - 0.16, -0.24, x + 0.075, gy - 0.02, t) }
+    let one = gy + h.rise * 0.42
+    let two = gy + h.rise * 0.68
+    let w1 = half * 0.53
+    k.box(-w1, one - 0.07, -0.02, w1, one + 0.05, t)
+    k.box(-half * 0.28, two - 0.05, -0.02, half * 0.28, two + 0.05, t)
+    k.timber(v2(0.0, two), v2(0.0, gy + h.rise - 0.2), 0.11, 0.0, t)
+    for s in [1.0f32, -1.0] {
+        k.crook(v2(s * half * 0.88, gy + 0.17), v2(s * half * 0.66, gy + h.rise * 0.16), v2(s * half * 0.30, gy + h.rise * 0.40), 0.10, 0.0, t)
+        k.timber(v2(s * half * 0.30, gy + 0.17), v2(s * half * 0.30, one), 0.11, 0.0, t)
+        k.timber(v2(s * half * 0.46, one), v2(s * half * 0.16, two), 0.09, 0.0, t)
+        k.timber(v2(s * half * 0.22, two), v2(0.0, gy + h.rise * 0.86), 0.08, 0.0, t)
+    }
+    let aw = half * 0.60 - 0.30
+    k.casement(0.0, gy + h.rise * 0.13, min(aw, 0.74), h.rise * 0.42 - h.rise * 0.13 - 0.18, true, h.trim, 0, if h.seed % 2 == 0 { h.flower } else { 0 }, true)
+    k.at = b
+    k.look = h.roof
+    k.bell_roof(half, gy, h.rise, 0.36, -h.d - 0.12, gz + 0.34, h.roof, h.beam)
+
+    // Dormers with pointed hats.
+    let s = h.seen
+    for q in 0..2 {
+        let at_ = flare(half, h.rise, 0.36, 0.66)
+        let e = k.put(shift(s * (at_.x + 0.10), gy + at_.y - 0.10, mix(-h.d, front, 0.30 + 0.40 * f(q))).then(turn_y(s * PI * 0.5)))
+        k.look = PLASTER
+        k.dye = h.wall
+        k.box(-0.36, -0.35, -1.0, 0.36, 0.72, 0.0)
+        k.prism([v2(0.36, 0.70), v2(0.0, 1.25), v2(-0.36, 0.70)], -1.0, 0.0)
+        k.look = WOOD
+        k.dye = h.beam
+        for x in [-0.33f32, 0.33] { k.box(x - 0.045, -0.35, -0.02, x + 0.045, 0.72, 0.045) }
+        k.box(-0.40, 0.66, -0.02, 0.40, 0.75, 0.05)
+        k.casement(0.0, 0.02, 0.42, 0.56, false, h.trim, 0, 0, d.roll() < 0.8)
+        let g = k.put(shift(0.0, 0.0, 0.0))
+        for m in [1.0f32, -1.0] {
+            k.look = h.roof
+            k.dye = 0
+            let a = v3(m * 0.52, 0.60, if m > 0.0 { 0.16 } else { -1.5 })
+            let c = v3(m * 0.52, 0.60, if m > 0.0 { -1.5 } else { 0.16 })
+            k.flat([a, c, v3(0.0, 1.52, c.z), v3(0.0, 1.52, a.z)])
+            k.look = WOOD
+            k.dye = h.beam
+            k.timber(v2(m * 0.52, 0.57), v2(0.0, 1.49), 0.09, 0.13, 0.05)
+        }
+        k.look = GILT
+        k.dye = 0
+        k.finial(0.0, 1.49, 0.12, 0.26)
+        k.at = g
+        k.at = e
+    }
+    let c = flare(half, h.rise, 0.36, 0.30)
+    k.chimney(s * c.x, gy + c.y - 0.6, mix(-h.d, front, 0.12), h.rise - c.y + 1.55, h.trim, if h.seed % 3 == 0 { 1.8 } else { 0.0 }, h.seed)
+    if h.flank {
+        let e = k.put(shift(s * half, 0.0, -h.d * 0.5).then(turn_y(s * PI * 0.5)))
+        for i in 0..h.floors {
+            let y = h.ground + h.story * f(i)
+            k.look = WOOD
+            k.dye = h.beam
+            let sill = y + h.story * 0.40
+            k.framework(h.d * 0.5, y, y + h.story, 3, (h.style + i + 1) % 5, sill, false, 0.72)
+            for q in [-1.0f32, 1.0] { k.casement(q * (h.d - 0.14) / 3.0, sill + 0.08, 0.72, h.story * 0.40, false, h.trim, 0, if i == 0 { h.flower } else { 0 }, d.roll() < 0.7) }
+        }
+        for q in [-0.26f32, 0.26] { k.casement(q * h.d, 0.95, 0.64, 1.25, true, h.trim, 0, 0, true) }
+        k.at = e
+    }
+    k.bend(t0, d0, l0, k.at, h.lean, h.fore, h.bow, h.tilt)
+    k.look = look
+    k.dye = dye
+}
+
+/// A pointed roof on `n` sides laid in patterned tiles, its ridges set with gilded buds. `prof` runs up from the eave.
+pub fn Kit.tiled_spire(mut k: Kit, prof: [V2], n: u64, roof: u32, gap: f32) {
+    let look = k.look
+    let dye = k.dye
+    let c = cos(PI / f(n))
+    let s = sin(PI / f(n))
+    for i in 0..n {
+        let turn = f(i) / f(n) * TAU
+        let e = k.put(turn_y(turn))
+        k.look = roof
+        k.dye = 0
+        let _ = k.fresh()
+        let run: f32 = 0.0
+        for q in 0..prof.len() - 1 {
+            let a = prof[q]
+            let b = prof[q + 1]
+            k.slope(v3(-a.x * s, a.y, a.x * c), v3(a.x * s, a.y, a.x * c), v3(b.x * s, b.y, b.x * c), v3(-b.x * s, b.y, b.x * c), v3(0.0, a.y, a.x * c), run)
+            run += a.sub(b).len()
+        }
+        k.at = e
+        let g = k.put(turn_y(turn + PI / f(n)))
+        k.look = CARVED
+        k.tube([v3(0.0, p.y, p.x + 0.01) for p in prof], [0.055], 6)
+        k.look = GILT
+        for q in 0..prof.len() - 1 {
+            let a = prof[q]
+            let b = prof[q + 1]
+            let l = a.sub(b).len()
+            let m = umax((l / gap).to_u64(), 1)
+            for j in 0..m {
+                let p = a.lerp(b, (f(j) + 0.5) / f(m))
+                k.bud(v3(0.0, p.y, p.x + 0.02), v3(0.0, 0.35, 1.0).norm(), gap * 0.34)
+            }
+        }
+        k.at = g
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// An eight-sided turret with narrow lit windows under little gables, and a tall pointed hat.
+fn Kit.corner_turret(mut k: Kit, r: f32, y0: f32, y1: f32, y2: f32, wall: u32, trim: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = STONE
+    k.dye = wall
+    k.lathe([v2(r, y0), v2(r, y2)], 8)
+    k.look = CARVED
+    k.dye = trim
+    k.lathe([v2(r * 1.22, y0), v2(r * 1.22, y0 + 0.5), v2(r * 1.04, y0 + 0.75), v2(r, y0 + 0.78)], 8)
+    for y in [mix(y0, y1, 0.36), mix(y0, y1, 0.70), y1] { k.lathe([v2(r, y - 0.15), v2(r * 1.16, y - 0.04), v2(r * 1.16, y + 0.07), v2(r, y + 0.14)], 8) }
+    let a: f32 = 0.9239
+    for i in 0..8 {
+        let e = k.put(turn_y(f(i) * PI / 4.0).then(shift(0.0, 0.0, r * a)))
+        if k.at.z.dot(EYE) < -0.06 {
+            k.casement(0.0, y1 + 0.42, r * 0.36, (y2 - y1) * 0.48, true, trim, 0, 0, true)
+            k.look = CARVED
+            k.dye = trim
+            k.gablet(0.0, y2 - 0.30, r * 0.40, r * 1.30, -0.02, 0.07, 0.10)
+            if i % 2 == 0 { k.casement(0.0, mix(y0, y1, 0.52), r * 0.26, 0.85, true, trim, 0, 0, true) }
+        }
+        k.at = e
+    }
+    k.lathe([v2(r, y2 - 0.14), v2(r * 1.16, y2 - 0.03), v2(r * 1.16, y2 + 0.06), v2(r * 0.9, y2 + 0.08)], 8)
+    k.look = SPIRE
+    k.dye = 0
+    k.lathe([v2(r * 1.24, y2 + 0.05), v2(r * 0.98, y2 + r * 0.8), v2(r * 0.66, y2 + r * 2.1), v2(r * 0.32, y2 + r * 4.0), v2(0.03, y2 + r * 6.0)], 8)
+    k.look = GILT
+    k.ball(v3(0.0, y2 + r * 6.05, 0.0), v3(0.11, 0.11, 0.11), 10)
+    k.finial(0.0, y2 + r * 6.2, 0.0, r * 0.62)
+    k.look = look
+    k.dye = dye
+}
+
+/// Curved steps going down from `top` toward +z, starting at `z`, `half` wide to each side.
+pub fn Kit.round_steps(mut k: Kit, half: f32, top: f32, z: f32, land: f32, tread: f32, n: u64) {
+    let look = k.look
+    k.look = KERB
+    let rise = top / f(n)
+    for i in 0..n {
+        let y = top - rise * f(i)
+        let w = half + 0.05 * f(i)
+        let front = z + land + tread * f(i)
+        let plan: Vec<V2> = [v2(-w, z)]
+        for j in 0..13 { let t = f(j) / 12.0 * 2.0 - 1.0; plan.push(v2(w * t, front + 0.42 * (1.0 - t * t))) }
+        plan.push(v2(w, z))
+        k.solid(plan, 0.0, y - 0.045)
+        k.solid([v2(q.x * 1.012, z + (q.y - z) * 1.018) for q in plan], y - 0.045, y)
+    }
+    k.look = look
+}
+
+/// The gate tower: a stair and a lit gateway, a great clock of the stars above it, four corner turrets, a belfry and a tiled spire.
+/// Its middle stands on the origin and the gate looks along +z.
+pub fn Kit.gate_tower(mut k: Kit, sill: f32, wall: u32, trim: u32) {
+    let look = k.look
+    let dye = k.dye
+    let r: f32 = 2.25
+    let deck: f32 = 13.1
+    let high: f32 = 10.45
+    let back = k.at
+    // Front wall with the gateway, and the other three sides.
+    k.look = STONE
+    k.dye = wall
+    let f0 = k.put(shift(0.0, 0.0, r))
+    k.plate([v2(r, 0.0), v2(r, deck), v2(-r, deck), v2(-r, 0.0)], [opening(0.0, sill, 1.08, 2.0, 1.9, 12)], -0.6, 0.0)
+    k.at = f0
+    k.box(-r, 0.0, -r, -r + 0.5, deck, r - 0.6)
+    k.box(r - 0.5, 0.0, -r, r, deck, r - 0.6)
+    k.box(-r + 0.5, 0.0, -r, r - 0.5, deck, -r + 0.5)
+    // The passage behind the gate, warm with lamplight, and an inner door.
+    let end = r - 2.05
+    k.look = BRICK
+    k.dye = SAND
+    k.box(-1.12, sill - 0.2, end, -1.08, sill + 4.2, r - 0.59)
+    k.box(1.08, sill - 0.2, end, 1.12, sill + 4.2, r - 0.59)
+    k.look = PLASTER
+    k.dye = IVORY
+    k.box(-1.1, sill - 0.2, end - 0.05, 1.1, sill + 4.2, end)
+    k.box(-1.1, sill + 4.0, end, 1.1, sill + 4.2, r - 0.59)
+    k.dye = 0
+    k.look = KERB
+    k.box(-1.1, 0.0, end, 1.1, sill, r - 0.6)
+    let inn = k.put(shift(0.0, sill, end))
+    k.house_door(0.0, 0.56, 1.25, PLUM, trim, 0.0)
+    k.at = inn
+    let lam = k.put(shift(-0.72, sill + 2.55, r - 0.95))
+    k.lantern(0.80, 1.9)
+    k.at = lam
+    // The raised grating.
+    k.look = IRON
+    let gz = r - 0.32
+    for q in 0..7 { let x = -0.90 + 0.30 * f(q); k.rod(v3(x, sill + 2.55, gz), v3(x, sill + 3.85 - 1.0 * abs(x), gz), 0.026, 5); k.taper(x, sill + 2.34, gz, 0.012, 0.012, 0.22, 0.06, 0.06) }
+    for y in [sill + 2.72, sill + 3.06] { k.rod(v3(-1.06, y, gz), v3(1.06, y, gz), 0.026, 5) }
+
+    let front = k.put(shift(0.0, 0.0, r))
+    k.dye = trim
+    let g = k.put(shift(0.0, sill, 0.0))
+    k.portal(0.0, 1.08, 2.0, 2, 0.30)
+    k.at = g
+    k.look = CARVED
+    k.dye = trim
+    k.gablet(0.0, sill + 2.75, 1.42, 3.05, 0.0, 0.16, 0.20)
+    // A painted heaven over the door, with a golden sun.
+    let sky: Vec<V2> = [v2(0.871, sill + 2.80)]
+    for q in arch(1.04, 1.9, 14) { if q.y > 0.82 { sky.push(v2(q.x, sill + 2.0 + q.y)) } }
+    sky.push(v2(-0.871, sill + 2.80))
+    k.look = PAINTED
+    k.dye = LAPIS
+    k.prism(sky, 0.14, 0.19)
+    k.look = GILT
+    k.dye = 0
+    k.bar([v2(-0.90, sill + 2.79), v2(0.90, sill + 2.79)], 0.17, 0.09, 0.07, false)
+    let sun = k.put(shift(0.0, 0.0, 0.195))
+    k.star_plate(0.0, sill + 3.16, 0.33, 14, 0.05)
+    k.ball(v3(0.0, sill + 3.16, 0.03), v3(0.135, 0.135, 0.07), 14)
+    for w in [(0.56f32, 3.02f32, 0.09f32), (-0.56, 3.02, 0.09), (0.36, 3.42, 0.065), (-0.36, 3.42, 0.065), (0.0, 3.63, 0.06)] { k.star_plate(w.0, sill + w.1, w.2, 5, 0.02) }
+    k.at = sun
+    k.look = STONE
+    k.dye = PLUM
+    k.prism([v2(0.62, sill + 4.02), v2(0.0, sill + 5.28), v2(-0.62, sill + 4.02)], 0.10, 0.20)
+    k.look = GILT
+    k.dye = 0
+    let st = k.put(shift(0.0, 0.0, 0.21))
+    k.star_plate(0.0, sill + 4.42, 0.30, 8, 0.05)
+    k.at = st
+    for s in [1.0f32, -1.0] { k.dye = 0; k.banner(s * 1.22, 8.05, 0.10, 0.62, 2.5, if s > 0.0 { MUSTARD } else { WINE }) }
+    k.dye = trim
+    k.look = CARVED
+    k.box(-r, 8.30, -0.1, r, 8.42, 0.16)
+    k.box(-r, 8.42, -0.1, r, 8.50, 0.24)
+    // The clock in its square frame.
+    k.bar([v2(1.60, high - 1.72), v2(1.60, high + 1.72), v2(-1.60, high + 1.72), v2(-1.60, high - 1.72)], 0.0, 0.10, 0.12, true)
+    for sx in [1.0f32, -1.0] { for sy in [1.0f32, -1.0] {
+        k.look = GILT
+        k.dye = 0
+        let q = k.put(shift(0.0, 0.0, 0.02))
+        k.star_plate(sx * 1.32, high + sy * 1.42, 0.17, 6, 0.025)
+        k.at = q
+    } }
+    k.dye = 0
+    let q = k.put(shift(0.0, 0.0, 0.05))
+    k.star_clock(0.0, high, 1.32)
+    k.at = q
+    k.at = front
+
+    // The side toward the houses.
+    let side = k.put(turn_y(PI * 0.5).then(shift(0.0, 0.0, r)))
+    k.dye = trim
+    k.look = CARVED
+    k.box(-r, 8.30, -0.1, r, 8.42, 0.16)
+    k.box(-r, 8.42, -0.1, r, 8.50, 0.24)
+    k.look = STONE
+    k.casement(-0.72, 9.2, 0.62, 2.2, true, trim, 0, 0, true)
+    k.casement(0.72, 9.2, 0.62, 2.2, true, trim, 0, 0, true)
+    k.casement(0.0, 5.3, 0.62, 1.6, true, trim, 0, 0, true)
+    k.at = side
+
+    // Corner turrets, and the gallery between them.
+    for c in [(-1.0f32, 1.0f32), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+        let e = k.put(shift(c.0 * r, 0.0, c.1 * r))
+        k.corner_turret(0.62, 0.0, deck, 15.2, wall, trim)
+        k.at = e
+    }
+    for i in 0..4 {
+        let e = k.put(turn_y(f(i) * PI * 0.5).then(shift(0.0, 0.0, r)))
+        k.look = CARVED
+        k.dye = trim
+        k.box(-r, deck - 0.12, -0.6, r, deck + 0.02, 0.34)
+        for j in 0..7 { let x = (f(j) - 3.0) * 0.52; k.box(x - 0.10, deck - 0.46, -0.05, x + 0.10, deck - 0.12, 0.26); k.box(x - 0.10, deck - 0.62, -0.05, x + 0.10, deck - 0.46, 0.13) }
+        k.parapet(-r + 0.55, r - 0.55, deck + 0.02, 0.22, 0.78)
+        k.at = e
+    }
+    k.look = STONE
+    k.dye = wall
+    k.box(-r, deck - 0.1, -r, r, deck, r)
+
+    // The belfry.
+    let rb: f32 = 1.80
+    let a: f32 = 0.9239
+    let top: f32 = 16.7
+    let half = rb * 0.3827
+    for i in 0..8 {
+        let e = k.put(turn_y(f(i) * PI / 4.0).then(shift(0.0, 0.0, rb * a)))
+        k.look = STONE
+        k.dye = wall
+        k.plate([v2(half, deck), v2(half, top), v2(-half, top), v2(-half, deck)], [opening(0.0, deck + 0.75, 0.46, 1.45, 2.0, 9)], -0.3, 0.0)
+        if k.at.z.dot(EYE) < -0.05 {
+            k.look = CARVED
+            k.dye = trim
+            k.roll(opening(0.0, deck + 0.75, 0.53, 1.45, 2.0, 9), 0.0, 0.07, false)
+            k.tracery(0.0, deck + 0.75, 0.46, 1.45, 2.0, 2, -0.18)
+            k.gablet(0.0, top - 0.42, half * 0.92, 1.45, -0.05, 0.09, 0.14)
+        }
+        k.at = e
+        let c = k.put(turn_y((f(i) + 0.5) * PI / 4.0))
+        k.look = CARVED
+        k.dye = trim
+        k.rod(v3(0.0, deck, rb * 0.985), v3(0.0, top - 0.05, rb * 0.985), 0.08, 8)
+        k.pinnacle(0.0, top + 0.05, rb * 1.02, 0.24, 0.50, 0.95)
+        k.at = c
+    }
+    k.lathe([v2(rb * 0.98, top - 0.14), v2(rb * 1.09, top - 0.04), v2(rb * 1.09, top + 0.08), v2(rb * 0.9, top + 0.10)], 8)
+    k.look = GILT
+    k.dye = 0
+    k.turned(0.0, deck + 0.95, 0.0, [v2(0.76, 0.0), v2(0.68, 0.12), v2(0.55, 0.45), v2(0.47, 0.88), v2(0.38, 1.12), v2(0.0, 1.24)], 22)
+    k.look = WOOD
+    k.rod(v3(-rb * 0.9, deck + 2.3, 0.0), v3(rb * 0.9, deck + 2.3, 0.0), 0.09, 7)
+    // The spire, with a gilded sun on top.
+    k.tiled_spire([v2(rb * 1.12, top + 0.05), v2(rb * 0.90, top + 0.75), v2(rb * 0.66, top + 2.0), v2(rb * 0.42, top + 3.9), v2(rb * 0.20, top + 5.9), v2(0.03, top + 7.7)], 8, GLAZED, 0.52)
+    k.look = GILT
+    k.dye = 0
+    k.finial(0.0, top + 7.6, 0.0, 0.85)
+    k.rod(v3(0.0, top + 8.4, 0.0), v3(0.0, top + 9.6, 0.0), 0.035, 6)
+    k.ball(v3(0.0, top + 8.75, 0.0), v3(0.15, 0.15, 0.15), 12)
+    let sun = v3(0.0, top + 9.75, 0.0)
+    k.at = Xf { o: back.point(sun), x: RIGHT, y: UP, z: EYE.mul(-1.0) }
+    k.prism(ring2(0.0, 0.0, 0.17, 16), -0.03, 0.03)
+    k.star_plate(0.0, 0.0, 0.42, 12, 0.02)
+    k.at = back
+    // Steps down to the square, with lamps at their foot.
+    k.dye = 0
+    k.round_steps(1.45, sill, r, 1.05, 0.31, 9)
+    k.look = CARVED
+    k.dye = trim
+    for s in [1.0f32, -1.0] {
+        k.box(min(s * 1.50, s * 1.86), 0.0, r, max(s * 1.50, s * 1.86), sill + 0.52, r + 1.15)
+        k.box(min(s * 1.44, s * 1.92), sill + 0.52, r, max(s * 1.44, s * 1.92), sill + 0.62, r + 1.21)
+        k.urn(s * 1.68, sill + 0.62, r + 0.85, 0.62, ORANGE)
+    }
+    k.look = look
+    k.dye = dye
+}

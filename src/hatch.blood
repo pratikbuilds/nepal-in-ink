@@ -1,0 +1,197 @@
+/// Turns light into pen lines. Every surface gets lines that run with its shape; the darker
+/// it is, the fatter they grow, and shadows bring a second and third set laid across.
+namespace city
+
+/// Settings of the hand that draws one room.
+@derive(Copy)
+pub struct Hand {
+    /// How bright the light has to be before the paper stays bare.
+    pub gain: f32 = 1.3
+    pub contrast: f32 = 1.0
+    /// Share of the darkness carried by lines; the washes carry the rest.
+    pub lines: f32 = 0.86
+    pub pitch: f32 = 1.0
+    /// Ink of the shadow strokes laid across.
+    pub cross: u32 = 8
+}
+
+/// How dark the lines should make each dot, 0 bare paper to 1 solid ink.
+pub fn tones(spots: [Spot], glows: [Glow], looks: [Look], hand: Hand) -> Vec<f32> needs { std.tasks.Tasks } {
+    let out = Vec.filled<f32>(spots.len(), 0.0)
+    std.tasks.par_for_chunks_mut(mut out, 16384, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 16384 + i
+            let s = spots[at]
+            if s.deep < 0.0 { continue }
+            let lk = looks[s.look.to_u64()]
+            if lk.glow > 0.0 { continue }
+            let g = glows[b * 16384 + i]
+            let pale = lk.pale * (1.0 + sway(hash(s.piece + 17)) * lk.mixed)
+            let v = max(brightness(g.c), 0.42 * max(g.c.x, max(g.c.y, g.c.z))) * pale * hand.gain
+            let light = 1.0 - std.f32.exp(-v)
+            let d = 1.0 - std.f32.pow(max(light, 0.0001), 0.75 * hand.contrast)
+            if s.seam < lk.bevel * 0.35 { d = d + (1.0 - d) * 0.25 }
+            if lk.least > 0.0 { d = max(d, lk.least * step(-0.42, 0.42, noise2(s.grain.x * 3.0, s.grain.y * 1.7, s.part))) }
+            // Leave slivers of paper even in the blackest places, so the shapes stay readable.
+            run[i] = sat(min((d - 0.16 * step(0.55, 1.0, d)) * hand.lines, lk.most))
+        }
+    })
+    out
+}
+
+/// Splits a wanted darkness between the three sets of lines. Each answer is the share covered.
+@inline
+pub fn shares(d: f32, set: u64, lined: bool) -> f32 {
+    if !lined { return if set == 1 { step(0.34, 0.95, d) * 0.55 } else if set == 2 { step(0.66, 1.0, d) * 0.4 } else { 0.0 } }
+    let c1 = step(0.40, 0.97, d) * 0.62
+    let c2 = step(0.68, 1.02, d) * 0.6
+    if set == 1 { return c1 }
+    if set == 2 { return c2 }
+    sat(1.0 - (1.0 - d) / ((1.0 - c1) * (1.0 - c2)))
+}
+
+/// Tells flat surfaces lying in the same plane apart from all others.
+fn plane_id(s: Spot, p: V3) -> u32 {
+    if s.round { return hash(s.part) }
+    let n = s.flat
+    hash3(cell(n.x * 24.0 + 0.5) * 97 + cell(n.y * 24.0 + 0.5), cell(n.z * 24.0 + 0.5), cell(p.dot(n) * 14.0 + 0.5) ^ (s.look << 20))
+}
+
+/// Lays out one set of lines over the whole picture.
+fn ways_for(spots: [Spot], looks: [Look], fr: Frame, hand: Hand, set: u64) -> Vec<Way> needs { std.tasks.Tasks } {
+    let out = Vec.filled<Way>(spots.len(), Way { phi: 0.0, patch: 0 })
+    std.tasks.par_for_chunks_mut(mut out, fr.w * 8, { b, mut run =>
+        for i in 0..run.len() {
+            let at = b * 8 * fr.w + i
+            let s = spots[at]
+            let x = f(at % fr.w) + 0.5
+            let y = f(at / fr.w) + 0.5
+            if s.deep < 0.0 { continue }
+            let lk = looks[s.look.to_u64()]
+            if lk.glow > 0.0 || (set == 0 && !lk.lined) { continue }
+            let p = fr.world(x, y).go(EYE, s.deep)
+            let plane = plane_id(s, p)
+            let pitch = lk.pitch * hand.pitch * if set == 0 { s.fine } else { max(s.fine, 0.8) }
+            let wave = noise2(x * 0.011, y * 0.011, plane) * 0.3 + noise2(x * 0.04, y * 0.04, plane) * 0.07
+            let patch = plane
+            let phi: f32 = 0.0
+            if lk.lay == Lay.Water {
+                // Ripples lie level on the sheet and drift.
+                patch = hash2(plane, set.to_u32()) | 1
+                let swell = noise2(x * 0.006, y * 0.022, plane + 3) * 2.2 + noise2(x * 0.02, y * 0.05, plane + 4) * 0.5
+                phi = y / pitch + swell + if set == 1 { x * 0.02 } else if set == 2 { x * -0.03 } else { 0.0 }
+            } else if set == 0 {
+                patch = hash2(plane, s.piece) | 1
+                if s.round {
+                    phi = (if lk.along { s.grain.x } else { s.grain.y }) * fr.ppm / pitch
+                } else {
+                    let n = s.flat
+                    let level_ = abs(n.y) > 0.9
+                    let tu = if level_ { v3(1.0, 0.0, 0.0) } else { v3(n.z, 0.0, -n.x).norm() }
+                    let tv = if level_ { v3(0.0, 0.0, 1.0) } else { n.cross(tu) }
+                    let turn: f32 = if level_ || lk.level { 0.0 } else if n.z > 0.6 { 1.5708 } else if lk.lay == Lay.Slate { 1.35 } else { 0.5 }
+                    turn += sway(hash(patch)) * if s.piece == 0 { 0.04 } else { 0.14 }
+                    if s.piece != 0 && lk.lay != Lay.Slate && lk.lay != Lay.Glazed && unit(hash(patch + 3)) < 0.16 { turn += 0.7 }
+                    let t = tu.mul(cos(turn)).go(tv, sin(turn))
+                    let e = v2(t.dot(RIGHT), -t.dot(UP)).norm()
+                    phi = (x * e.y - y * e.x) / pitch
+                }
+            } else {
+                // Shadow strokes lean the same way everywhere. On the ground they lie flatter.
+                let level_ = !s.round && (lk.lined || lk.lay == Lay.Soil) && abs(s.flat.y) > 0.9
+                patch = if lk.lined { hash2(plane, set.to_u32()) | 1 } else { hash2(s.look, set.to_u32()) | 1 }
+                let a: f32 = if level_ { if set == 1 { 0.04 } else { -0.5 } } else if set == 1 { -0.95 } else { 0.35 }
+                a += sway(hash(patch)) * 0.09
+                phi = (x * sin(a) - y * cos(a)) / (pitch * if set == 1 { 0.95 } else { 0.85 })
+            }
+            run[i] = Way { phi: phi + wave, patch }
+        }
+    })
+    out
+}
+
+/// Draws one set of lines, as strokes whose width follows the darkness.
+fn draw_set(ways: [Way], spots: [Spot], tone: [f32], looks: [Look], fr: Frame, hand: Hand, set: u64) -> Drawing {
+    let trails = follow(ways, fr.w, fr.h, if set == 0 { 0.17 } else { 0.22 })
+    let out = Drawing.new()
+    let d = dice(900 + set.to_u32())
+    let dabs: Vec<Dab> = []
+    for run in trails.runs {
+        let from = run.0.to_u64()
+        let n = run.1.to_u64()
+        let mid = trails.pts[from + n / 2]
+        let s = spots[mid.y.to_u64() * fr.w + mid.x.to_u64()]
+        let lk = looks[s.look.to_u64()]
+        let pitch = lk.pitch * hand.pitch * if set == 0 { s.fine } else { max(s.fine, 0.8) }
+        // Its own lines take the color of the thing; the strokes laid across are the cool ink of shadow.
+        let ink: u32 = if set == 0 || !lk.lined { ink_of(lk, s.dye) } else { hand.cross }
+        let press = d.span(0.86, 1.14)
+        let stop = d.span(70.0, 260.0)
+        let gone: f32 = 0.0
+        let seed = d.seed()
+        dabs.clear()
+        let i: u64 = 0
+        let hop: u64 = 6
+        while i < n {
+            // Average a few neighbors, so the walk's little steps vanish.
+            let a = if i >= 3 { i - 3 } else { 0 }
+            let z = umin(i + 4, n)
+            let sum = v2(0.0, 0.0)
+            let dark: f32 = 0.0
+            for q in a..z {
+                let r = trails.pts[from + q]
+                sum = sum.add(r)
+                dark += tone[r.y.to_u64() * fr.w + r.x.to_u64()]
+            }
+            let k = 1.0 / f(z - a)
+            let at = if i == 0 || i + 1 == n { trails.pts[from + i] } else { sum.mul(k) }
+            let shake = 1.0 + noise2(f(i) * 0.03, 3.5, seed) * 0.35
+            let ripple: f32 = if lk.lay == Lay.Water { sat(noise2(at.x * 0.014, at.y * 0.05, 66) * 3.0 + 0.45) * 0.62 } else { 1.0 }
+            let wide = shares(dark * k, set, lk.lined) * pitch * press * shake * ripple
+            if wide > 0.6 { dabs.push(Dab { x: at.x, y: at.y, w: wide }) }
+            if wide <= 0.6 || gone > stop {
+                finish(mut out, mut dabs, mut d, set, ink)
+                if gone > stop { i += d.span(0.0, 7.0).to_u64(); gone = 0.0; stop = d.span(70.0, 260.0) }
+            }
+            gone += f(hop)
+            if i + 1 == n { break }
+            i = umin(i + hop, n - 1)
+        }
+        finish(mut out, mut dabs, mut d, set, ink)
+    }
+    out
+}
+
+/// Lifts the pen: thins both ends and puts the stroke on the sheet.
+fn finish(mut out: Drawing, mut dabs: Vec<Dab>, mut d: Dice, set: u64, ink: u32) {
+    let n = dabs.len()
+    // A stray speck is not worth lifting the pen for.
+    if n >= 3 || (n == 2 && dabs[0].w > 3.0) {
+        let a = dabs[0]
+        let b = dabs[1]
+        let y = dabs[n - 2]
+        let z = dabs[n - 1]
+        let over: f32 = if set == 0 { d.span(-1.5, 2.0) } else { d.span(-2.0, 5.0) }
+        let e = v2(a.x - b.x, a.y - b.y).norm()
+        dabs[0] = Dab { x: a.x + e.x * over, y: a.y + e.y * over, w: a.w * 0.5 }
+        let g = v2(z.x - y.x, z.y - y.y).norm()
+        dabs[n - 1] = Dab { x: z.x + g.x * over, y: z.y + g.y * over, w: z.w * 0.35 }
+        out.stroke(dabs, ink, d.span(0.84, 0.97), 0.3 + 0.2 * f(set))
+    }
+    dabs.clear()
+}
+
+pub fn hatch(spots: [Spot], tone: [f32], looks: [Look], fr: Frame, hand: Hand) -> Drawing needs { std.tasks.Tasks } {
+    let sets: Vec<u64> = [0, 1, 2]
+    let ways: Vec<Vec<Way>> = []
+    for s in sets { ways.push(ways_for(spots, looks, fr, hand, s)) }
+    let parts = std.tasks.par_map(sets, { s => draw_set(ways[s], spots, tone, looks, fr, hand, s) })
+    let out = Drawing.new()
+    for q in parts { out.append(q) }
+    out
+}
+
+/// Only one of the three sets.
+pub fn hatch_set(spots: [Spot], tone: [f32], looks: [Look], fr: Frame, hand: Hand, set: u64) -> Drawing needs { std.tasks.Tasks } {
+    draw_set(ways_for(spots, looks, fr, hand, set), spots, tone, looks, fr, hand, set)
+}

@@ -1,0 +1,222 @@
+/// What lies under the market: brick vaults cut open at the edge, with wine, cheese, an oven and a tavern in them.
+namespace city
+
+const LOW: f32 = -3.35
+
+/// A great cask lying on its side, its head toward +z and a tap in it.
+pub fn Kit.tun(mut k: Kit, x: f32, y: f32, z: f32, r: f32, long: f32, tap: bool) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y + r, z).then(turn_x(PI * 0.5)))
+    let h = long * 0.5
+    k.look = CASK
+    k.dye = 0
+    k.turned(0.0, 0.0, 0.0, [v2(r * 0.86, -h), v2(r * 0.97, -h * 0.45), v2(r, 0.0), v2(r * 0.97, h * 0.45), v2(r * 0.86, h)], 22)
+    k.turned(0.0, 0.0, 0.0, [v2(r * 0.87, h), v2(r * 0.79, h), v2(r * 0.78, h - 0.06)], 22)
+    k.look = DECK
+    k.dye = CLAY
+    k.turned(0.0, 0.0, 0.0, [v2(r * 0.79, h - 0.055), v2(0.0, h - 0.055)], 22)
+    k.look = IRON
+    k.dye = 0
+    for q in [-0.80f32, -0.42, 0.42, 0.80] { let w = r * mix(1.0, 0.88, q * q * 1.1); k.turned(0.0, h * q, 0.0, [v2(w, -0.035), v2(w + 0.016, -0.03), v2(w + 0.016, 0.03), v2(w, 0.035)], 22) }
+    for i in 0..5 { let q = (f(i) - 2.0) * r * 0.30; let l = sqrt(r * r * 0.60 - q * q); k.mark([v3(q, h - 0.045, -l), v3(q + 0.004, h - 0.045, 0.0), v3(q, h - 0.045, l)], 1.6, 7) }
+    if tap {
+        k.look = GILT
+        k.rod(v3(0.0, h - 0.06, r * 0.42), v3(0.0, h + 0.13, r * 0.42), 0.026, 6)
+        k.rod(v3(0.0, h + 0.09, r * 0.42), v3(0.0, h + 0.09, r * 0.42 + 0.09), 0.018, 5)
+        k.rod(v3(-0.05, h + 0.06, r * 0.42 - 0.05), v3(0.05, h + 0.06, r * 0.42 - 0.05), 0.014, 5)
+    }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// The walls of one vault, its floor at local y = 0 and its opening in the plane z = 0.
+fn Kit.vault(mut k: Kit, half: f32, deep: f32, wall: u32) {
+    let look = k.look
+    let dye = k.dye
+    let tall: f32 = 2.7
+    k.look = KERB
+    k.dye = 0
+    k.box(-half - 0.1, -0.2, -deep, half + 0.1, 0.0, 0.0)
+    k.look = BRICK
+    k.dye = wall
+    k.box(-half - 0.12, -0.1, -deep - 0.12, half + 0.12, tall, -deep)
+    k.box(-half - 0.14, -0.1, -deep, -half - 0.02, tall, -0.3)
+    k.box(half + 0.02, -0.1, -deep, half + 0.14, tall, -0.3)
+    k.box(-half - 0.14, tall - 0.1, -deep, half + 0.14, tall, -0.3)
+    k.look = look
+    k.dye = dye
+}
+
+fn Kit.wine_bay(mut k: Kit) {
+    for i in 0..3 { k.tun(-1.06 + 1.06 * f(i), 0.08, -0.72, 0.50, 1.0, true) }
+    for i in 0..2 { k.tun(-0.53 + 1.06 * f(i), 0.96, -0.74, 0.49, 0.95, false) }
+    k.look = WOOD
+    k.dye = 0
+    for z in [-0.40f32, -1.05] { k.box(-1.62, 0.0, z - 0.06, 1.62, 0.12, z + 0.06) }
+    for x in [-0.53f32, 0.53] { k.box(x - 0.07, 0.0, -1.1, x + 0.07, 0.22, -0.32) }
+}
+fn Kit.cheese_bay(mut k: Kit) {
+    k.look = WOOD
+    k.dye = 0
+    for y in [0.18f32, 0.72, 1.26] { k.box(-1.45, y, -1.12, 1.45, y + 0.05, -0.62) }
+    for x in [-1.42f32, 0.0, 1.42] { k.box(x - 0.04, 0.0, -0.70, x + 0.04, 1.85, -0.62) }
+    let d = dice(4)
+    for row in 0..3 {
+        let y = 0.23 + 0.54 * f(row)
+        let x: f32 = -1.24
+        while x < 1.30 {
+            let r = d.span(0.15, 0.21)
+            let t = d.span(0.11, 0.17)
+            let c = d.pick([MUSTARD, CRIMSON, IVORY, OCHRE, LEMON])
+            if abs(x) > 0.13 {
+                k.cheese(x, y, -0.86, r, t, c, if d.roll() < 0.35 { 0.9 } else { 0.0 })
+                if d.roll() < 0.55 && t < 0.15 { k.cheese(x + d.sway(0.02), y + t, -0.86, r * 0.92, t * 0.9, d.pick([OCHRE, MUSTARD, IVORY]), if d.roll() < 0.4 { 1.0 } else { 0.0 }) }
+            }
+            x += r * 2.0 + 0.07
+        }
+    }
+    k.crate(1.10, 0.0, -0.24, 0.42, 0.34, 0.2)
+    k.cheese(1.10, 0.34, -0.24, 0.18, 0.12, CRIMSON, 0.8)
+}
+fn Kit.oven_bay(mut k: Kit) {
+    // A brick oven with a fire in it.
+    let hole = opening(-0.15, 0.62, 0.46, 0.22, 1.15, 9)
+    k.look = BRICK
+    k.dye = CLAY
+    k.plate([v2(0.75, 0.0), v2(0.75, 1.55), v2(0.35, 1.95), v2(-0.65, 1.95), v2(-1.05, 1.55), v2(-1.05, 0.0)], [hole], -0.86, -0.62)
+    k.box(-1.05, 0.0, -1.2, 0.75, 1.55, -0.86)
+    k.look = FLAME
+    k.dye = 0
+    k.flat([v3(-0.70, 0.55, -0.80), v3(0.42, 0.55, -0.80), v3(0.42, 1.5, -0.80), v3(-0.70, 1.5, -0.80)])
+    k.look = SHADE
+    k.dye = ORANGE
+    for q in [(-0.40f32, 0.30f32), (-0.14, 0.44), (0.12, 0.28)] { k.prism([v2(q.0 + 0.13, 0.62), v2(q.0 + 0.07, 0.62 + q.1 * 0.6), v2(q.0 + 0.01, 0.62 + q.1), v2(q.0 - 0.06, 0.62 + q.1 * 0.55), v2(q.0 - 0.13, 0.62)], -0.79, -0.76) }
+    k.look = CARVED
+    k.dye = 0
+    k.bar([v2(-0.15 + q.x, 0.84 + q.y) for q in arch(0.54, 1.12, 9)], -0.62, 0.12, 0.07, false)
+    k.box(-0.80, 0.52, -0.64, 0.50, 0.61, -0.42)
+    k.lamp(v3(-0.15, 0.95, -0.35), 2.0, 0.3, 4.2, v3(1.0, 0.55, 0.20))
+    // Wood under the oven, a peel, and warm loaves on a rack.
+    k.look = BARK
+    for i in 0..5 { k.rod(v3(-0.75 + 0.24 * f(i), 0.08, -0.60), v3(-0.75 + 0.24 * f(i), 0.08, -0.22), 0.080, 8) }
+    for i in 0..4 { k.rod(v3(-0.63 + 0.24 * f(i), 0.215, -0.60), v3(-0.63 + 0.24 * f(i), 0.215, -0.24), 0.078, 8) }
+    k.look = WOOD
+    k.rod(v3(0.90, 0.02, -0.18), v3(0.98, 1.65, -0.60), 0.022, 6)
+    k.block(0.985, 1.55, -0.60, 0.26, 0.40, 0.03)
+    for y in [0.40f32, 0.82, 1.24] { k.box(1.10, y, -1.0, 1.62, y + 0.04, -0.52); for i in 0..2 { k.loaf(1.24 + 0.24 * f(i), y + 0.04, -0.74, 1.45, 0.9, if y > 0.8 { 0 } else { 1 }) } }
+    for x in [1.12f32, 1.60] { k.box(x - 0.025, 0.0, -0.56, x + 0.025, 1.6, -0.51) }
+    k.sack(-1.36, 0.0, -0.55, 0.92, 0.5, SAND)
+    k.sack(-1.28, 0.0, -0.18, 0.62, 1.2, IVORY)
+}
+fn Kit.root_bay(mut k: Kit) {
+    k.look = WOOD
+    k.dye = 0
+    k.box(-1.5, 1.10, -1.14, 1.5, 1.15, -0.72)
+    for x in [-1.46f32, 0.0, 1.46] { k.box(x - 0.04, 0.0, -0.80, x + 0.04, 1.15, -0.72) }
+    let d = dice(9)
+    for i in 0..8 { k.pot(-1.28 + 0.36 * f(i), 1.15, -0.92, 0.92, if i % 3 == 0 { 0 } else { 3 }, d.pick([TEAL, RUST, IVORY, MUSTARD, DUSK]), d.pick([IVORY, PLUM])) }
+    k.crate(-1.05, 0.0, -0.45, 0.66, 0.46, 0.08)
+    k.heap(-1.34, -0.74, -0.76, -0.16, 0.44, 0.070, 0.10, [CRIMSON, SCARLET, CRIMSON], 3)
+    k.crate(-0.20, 0.0, -0.42, 0.66, 0.46, -0.06)
+    k.heap(-0.49, -0.71, 0.09, -0.13, 0.44, 0.070, 0.10, [OLIVE, GREEN, SAGE], 5)
+    k.pumpkin(0.62, 0.0, -0.42, 0.30, 0.3, ORANGE)
+    k.pumpkin(1.12, 0.0, -0.62, 0.25, 1.3, MUSTARD)
+    k.pumpkin(1.10, 0.0, -0.16, 0.17, 2.0, RUST)
+    k.pumpkin(0.86, 0.40, -0.55, 0.17, 0.7, SAND)
+}
+fn Kit.snug_bay(mut k: Kit) {
+    // A corner of the tavern: benches, a table, candles, a banner.
+    k.dye = 0
+    k.banner(0.0, 2.05, -1.16, 0.62, 1.05, TEAL)
+    let b = k.put(shift(0.0, 0.0, -0.56))
+    k.tavern_table(0.0, 0.0, CRIMSON)
+    k.candle(-0.05, 0.80, 0.05, 0.035, 0.18, 0.9)
+    k.at = b
+    k.stool(-0.95, 0.0, -0.36, 0.46, MUSTARD)
+    k.stool(0.98, 0.0, -0.50, 0.46, TEAL)
+    k.stool(-0.62, 0.0, -0.95, 0.46, MUSTARD)
+    k.barrel(-1.38, 0.0, -0.80, 0.95)
+    k.barrel(1.40, 0.0, -0.88, 0.95)
+}
+
+/// The two near sides of the market: brick under the square, five open vaults toward the light, rock below.
+pub fn Kit.cellars(mut k: Kit) {
+    let look = k.look
+    let dye = k.dye
+    k.dye = 0
+    for q in 0..2 {
+        let s = k.put(if q == 0 { shift(0.0, 0.0, 12.0) } else { shift(12.0, 0.0, 0.0).then(turn_y(PI * 0.5)) })
+        k.edge_stones(-12.0, 12.0, 17 + q.to_u32())
+        let holes: Vec<Vec<V2>> = []
+        let at: [f32; 5] = [-9.05, -4.55, -0.05, 4.45, 8.95]
+        if q == 0 { for x in at { holes.push(opening(x, LOW, 1.62, 0.70, 1.02, 14)) } }
+        k.look = BRICK
+        k.dye = 0
+        // The second wall begins behind the thickness of the first.
+        let from: f32 = if q == 0 { -12.0 } else { -11.58 }
+        k.plate([v2(12.0, LOW - 0.02), v2(12.0, -0.28), v2(from, -0.28), v2(from, LOW - 0.02)], holes, -0.42, 0.0)
+        k.look = CARVED
+        k.box(-12.0, -0.42, -0.1, 12.0, -0.28, 0.07)
+        k.look = KERB
+        k.box(-12.0, LOW - 0.22, -1.5, 12.0, LOW, 0.12)
+        if q == 0 {
+            for i in 0..5 {
+                let b = k.put(shift(at[i], LOW, 0.0))
+                k.vault(1.62, 1.25, if i % 2 == 0 { SAND } else { 0 })
+                match i {
+                    0 => { k.wine_bay() }
+                    1 => { k.cheese_bay() }
+                    2 => { k.oven_bay() }
+                    3 => { k.root_bay() }
+                    _ => { k.snug_bay() }
+                }
+                k.dye = 0
+                // Stones round the arch, a keystone, a lamp in the opening.
+                k.look = CARVED
+                k.bar([v2(p.x, 0.70 + p.y) for p in arch(1.74, 1.02, 16)], 0.0, 0.24, 0.09, false)
+                k.taper(0.0, 2.18, 0.04, 0.24, 0.16, 0.42, 0.34, 0.20)
+                if i != 2 { let e = k.put(shift(0.0, 2.30, -0.30)); k.lantern(0.72, 1.5); k.at = e }
+                k.at = b
+            }
+            // Piers between the vaults.
+            for x in [-11.3f32, -6.8, -2.3, 2.2, 6.7, 11.2] {
+                k.look = CARVED
+                k.block(x, LOW, 0.02, 0.62, 0.34, 0.30)
+                k.block(x, LOW + 0.60, 0.0, 0.72, 0.13, 0.26)
+                k.block(x, LOW + 0.34, 0.0, 0.48, 0.28, 0.18)
+            }
+        } else {
+            for x in [-8.6f32, -3.4, 1.8, 7.0] {
+                k.look = CARVED
+                k.window(x, LOW + 0.72, 0.62, 1.05, 2, GLASS_GOLD, -0.015)
+            }
+            for x in [-6.0f32, -0.8, 4.4, 9.6] {
+                let b = k.put(shift(x, LOW + 1.95, 0.0))
+                k.look = GILT
+                k.star_plate(0.0, 0.0, 0.26, 8, 0.05)
+                k.roll(ring2(0.0, 0.0, 0.36, 22), 0.0, 0.045, true)
+                k.at = b
+                k.look = CARVED
+                k.block(x, LOW, 0.0, 0.52, 1.35, 0.24)
+                k.block(x, LOW + 1.35, 0.0, 0.62, 0.10, 0.32)
+            }
+        }
+        k.look = EARTH
+        k.box(-12.0, LOW - 0.50, -0.5, 12.0, LOW - 0.20, -0.04)
+        k.crag(LOW - 0.40, 91 + q.to_u32())
+        for i in 0..8 {
+            let sx = -10.9 + 21.8 * (f(i) + k.dice.span(0.2, 0.8)) / 8.0
+            if q == 0 { let near = false; for x in at { if abs(sx - x) < 1.25 { near = true } }; if near { continue } }
+            for j in 0..2 {
+                let b2 = k.put(shift(sx + 0.26 * f(j), 0.03, 0.08))
+                k.trailer(k.dice.span(0.6, 1.9), if q == 0 { [CRIMSON, ORANGE, SCARLET, OLIVE] } else { [OLIVE, ORANGE, CRIMSON, GREEN] }, if q == 0 { YELLOW } else { ORANGE }, 0.16)
+                k.at = b2
+            }
+        }
+        k.at = s
+    }
+    k.look = look
+    k.dye = dye
+}

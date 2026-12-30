@@ -1,0 +1,384 @@
+/// Life in the streets of the valley: what hangs, stands and is sold there.
+namespace city
+
+/// A tall carrying basket, narrow at the foot, with its headband.
+pub fn Kit.doko(mut k: Kit, x: f32, y: f32, z: f32, s: f32, fill: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = CASK
+    k.dye = 0
+    k.turned(x, y, z, [v2(0.13 * s, 0.0), v2(0.20 * s, 0.28 * s), v2(0.31 * s, 0.62 * s), v2(0.27 * s, 0.62 * s), v2(0.0, 0.54 * s)], 14)
+    for i in 0..12 { let a = f(i) / 12.0 * TAU; for m in [1.0f32, -1.0] { k.mark([v3(x + cos(a) * 0.14 * s, y + 0.02, z + sin(a) * 0.14 * s), v3(x + cos(a + 0.5 * m) * 0.32 * s, y + 0.60 * s, z + sin(a + 0.5 * m) * 0.32 * s)], 1.0, 7) } }
+    if fill > 0 { k.heap(x - 0.20 * s, z - 0.20 * s, x + 0.20 * s, z + 0.20 * s, y + 0.50 * s, 0.055, 0.14 * s, [fill, fill, OLIVE], (x * 31.0 + z * 17.0 + 900.0).to_u32()) }
+    k.look = look
+    k.dye = dye
+}
+
+/// Water vessels of brass and clay in a group.
+pub fn Kit.vessels(mut k: Kit, x: f32, y: f32, z: f32, n: u64, brass: bool, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    for i in 0..n {
+        let a = f(i) * 2.4
+        let r = 0.23 * sqrt(f(i))
+        let s = d.span(0.75, 1.15)
+        k.look = if brass { GOLD } else { PAINTED }
+        k.dye = if brass { 0 } else { d.pick([TERRACOTTA, RUST, CLAY]) }
+        k.turned(x + cos(a) * r, y, z + sin(a) * r, [v2(0.07 * s, 0.0), v2(0.05 * s, 0.03 * s), v2(0.15 * s, 0.14 * s), v2(0.13 * s, 0.24 * s), v2(0.055 * s, 0.30 * s), v2(0.05 * s, 0.35 * s), v2(0.10 * s, 0.39 * s), v2(0.0, 0.37 * s)], 12)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A pole with too many cables, and the wires that run from it to each of `ends`.
+pub fn Kit.wire_pole(mut k: Kit, x: f32, z: f32, tall: f32, ends: [V3]) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PLASTER
+    k.dye = GRAPHITE
+    k.turned(x, 0.05, z, [v2(0.10, 0.0), v2(0.07, tall), v2(0.0, tall)], 9)
+    k.look = WOOD
+    k.dye = 0
+    for y in [tall - 0.25, tall - 0.75] { k.box(x - 0.55, y, z - 0.05, x + 0.55, y + 0.09, z + 0.05); for i in 0..4 { k.look = PAINTED; k.dye = WHITE; k.turned(x - 0.45 + 0.30 * f(i), y + 0.09, z, [v2(0.035, 0.0), v2(0.045, 0.05), v2(0.02, 0.10), v2(0.0, 0.10)], 7); k.look = WOOD; k.dye = 0 } }
+    k.look = IRON
+    k.box(x - 0.14, tall - 1.75, z + 0.05, x + 0.14, tall - 1.30, z + 0.26)
+    // Coils of spare cable.
+    for i in 0..9 { let r = 0.17 + 0.030 * f(i % 5); let s = f(i) * 0.7; k.mark([v3(x + 0.08 * sin(s) + cos(f(q) / 14.0 * TAU) * r, tall - 1.10 + 0.05 * cos(s * 2.0) + sin(f(q) / 14.0 * TAU) * r * 0.85, z + 0.12 + 0.015 * f(i)) for q in 0..15], 1.5, 0) }
+    for i in 0..ends.len() { for q in 0..3 { let a = v3(x - 0.40 + 0.26 * f(q), tall - 0.12 - 0.45 * f((i + q) % 2), z); let b = ends[i].add(v3(0.10 * f(q), -0.12 * f(q), 0.06 * f(q))); k.mark([slung(a, b, 0.24 + 0.13 * f(q), f(m) / 12.0) for m in 0..13], 1.3, 0) } }
+    k.look = look
+    k.dye = dye
+}
+
+/// Clothes on a line.
+pub fn Kit.washing(mut k: Kit, a: V3, b: V3, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    let d = dice(seed)
+    k.mark([slung(a, b, 0.12, f(i) / 10.0) for i in 0..11], 1.6, 0)
+    let n = umax((b.sub(a).len() / 0.46).to_u64(), 2)
+    let way = b.sub(a).norm()
+    let out_ = v3(-way.z, 0.0, way.x)
+    k.look = CLOTH
+    for i in 0..n {
+        let p = slung(a, b, 0.12, (f(i) + 0.5) / f(n))
+        let w = d.span(0.13, 0.19)
+        let h = d.span(0.34, 0.66)
+        let s = d.roll() * 6.0
+        k.dye = d.pick([CRIMSON, WHITE, COBALT, YELLOW, ROSE, EMERALD, SKYBLUE, ORANGE, WHITE])
+        for m in [1.0f32, -1.0] { k.sheet(5, 4, { u, v => p.go(way, (u - 0.5) * 2.0 * w * m).add(v3(0.0, -h * v, 0.0)).go(out_, 0.035 * sin(u * 7.0 * m + s) * v) }) }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// Red chilies or yellow maize hung to dry from a point, `long` down.
+pub fn Kit.drying(mut k: Kit, p: V3, long: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    for i in 0..(long / 0.075).to_u64() { for q in 0..3 { let a = f(q) * 2.1 + f(i) * 0.9; k.dye = if (i + q) % 5 == 0 { MUSTARD } else { color }; k.ball(p.add(v3(cos(a) * 0.045, -0.05 - 0.075 * f(i), sin(a) * 0.045)), v3(0.026, 0.052, 0.026), 5) } }
+    k.look = look
+    k.dye = dye
+}
+
+/// A painted scroll in its brocade frame, on a wall at local z = 0.
+pub fn Kit.thangka(mut k: Kit, x: f32, y: f32, w: f32, kind: u64) {
+    let look = k.look
+    let dye = k.dye
+    let h = w * 1.35
+    k.look = CLOTH
+    k.dye = [COBALT, CRIMSON, EMERALD, WINE][kind % 4]
+    k.box(x - w * 0.5, y, 0.0, x + w * 0.5, y + h, 0.018)
+    k.dye = MUSTARD
+    k.box(x - w * 0.37, y + h * 0.16, 0.012, x + w * 0.37, y + h * 0.86, 0.024)
+    k.look = PAINTED
+    k.dye = [CREAM, NAVY, TERRACOTTA][kind % 3]
+    k.box(x - w * 0.33, y + h * 0.19, 0.02, x + w * 0.33, y + h * 0.83, 0.029)
+    let c = v2(x, y + h * 0.50)
+    if kind % 2 == 0 {
+        // A mandala.
+        k.dye = CRIMSON
+        k.prism(ring2(c.x, c.y, w * 0.29, 16), 0.028, 0.034)
+        k.dye = YELLOW
+        k.prism(ring2(c.x, c.y, w * 0.235, 16), 0.033, 0.038)
+        k.dye = COBALT
+        k.prism([v2(c.x - w * 0.16, c.y - w * 0.16), v2(c.x + w * 0.16, c.y - w * 0.16), v2(c.x + w * 0.16, c.y + w * 0.16), v2(c.x - w * 0.16, c.y + w * 0.16)], 0.037, 0.042)
+        k.dye = EMERALD
+        k.prism(ring2(c.x, c.y, w * 0.11, 10), 0.041, 0.046)
+        k.dye = SCARLET
+        k.prism(ring2(c.x, c.y, w * 0.05, 8), 0.045, 0.05)
+    } else {
+        let b = k.put(shift(c.x, c.y - w * 0.27, 0.035).then(scale(w * 0.52, w * 0.52, 0.06)))
+        k.little_buddha(GOLD, 0, EMERALD)
+        k.at = b
+    }
+    k.look = WOOD
+    k.dye = 0
+    k.tube([v3(x - w * 0.56, y, 0.02), v3(x + w * 0.56, y, 0.02)], [0.018], 5)
+    k.look = look
+    k.dye = dye
+}
+
+/// A carved and painted mask with a crown, looking along +z.
+pub fn Kit.mask(mut k: Kit, x: f32, y: f32, z: f32, s: f32, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    k.dye = color
+    k.ball(v3(x, y, z), v3(s * 0.42, s * 0.50, s * 0.22), 9)
+    k.dye = WHITE
+    for m in [1.0f32, -1.0] { k.ball(v3(x + m * s * 0.16, y + s * 0.08, z + s * 0.19), v3(s * 0.10, s * 0.075, s * 0.06), 6) }
+    k.ball(v3(x, y - s * 0.24, z + s * 0.18), v3(s * 0.17, s * 0.05, s * 0.06), 6)
+    k.look = GOLD
+    k.dye = 0
+    for i in 0..3 { let t = f(i) - 1.0; k.ball(v3(x + t * s * 0.24, y + s * (0.52 - 0.08 * abs(t)), z + s * 0.04), v3(s * 0.12, s * 0.16, s * 0.08), 6) }
+    k.look = look
+    k.dye = dye
+}
+
+/// A board over a shop, with lines of painted letters.
+pub fn Kit.signboard(mut k: Kit, x0: f32, x1: f32, y: f32, ground_: u32, ink_: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    k.dye = ground_
+    k.box(x0, y, 0.0, x1, y + 0.30, 0.07)
+    k.dye = ink_
+    let d = dice(seed)
+    // Letters that hang from a line, as Nepali is written.
+    let x = x0 + 0.12
+    while x < x1 - 0.30 {
+        let w = d.span(0.16, 0.38)
+        let e = min(x + w, x1 - 0.10)
+        k.box(x, y + 0.205, 0.065, e, y + 0.225, 0.078)
+        let q = x + 0.02
+        while q < e - 0.03 {
+            k.box(q, y + 0.09 + d.span(0.0, 0.03), 0.065, q + 0.014, y + 0.21, 0.078)
+            if d.roll() > 0.4 { k.box(q, y + d.span(0.10, 0.15), 0.065, q + 0.045, y + 0.158, 0.078) }
+            q += d.span(0.045, 0.07)
+        }
+        x = e + 0.06
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A tray on legs with a kettle on its stove, glasses of tea and rings of fried bread.
+pub fn Kit.tea_stand(mut k: Kit, color: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    k.dye = color
+    k.box(-0.75, 0.62, -0.36, 0.75, 0.72, 0.36)
+    k.box(-0.70, 0.18, -0.32, 0.70, 0.24, 0.32)
+    for m in [1.0f32, -1.0] { for n in [1.0f32, -1.0] { k.box(m * 0.68 - 0.03, 0.0, n * 0.30 - 0.03, m * 0.68 + 0.03, 0.64, n * 0.30 + 0.03) } }
+    k.look = IRON
+    k.dye = 0
+    k.turned(-0.42, 0.72, 0.0, [v2(0.15, 0.0), v2(0.17, 0.14), v2(0.12, 0.16), v2(0.0, 0.14)], 12)
+    k.flame(v3(-0.42, 0.90, 0.10), 0.07)
+    k.look = GOLD
+    k.turned(-0.42, 0.90, 0.0, [v2(0.13, 0.0), v2(0.16, 0.08), v2(0.12, 0.19), v2(0.05, 0.22), v2(0.03, 0.27), v2(0.0, 0.27)], 12)
+    k.tube([v3(-0.30, 0.98, 0.0), v3(-0.18, 1.04, 0.0), v3(-0.13, 1.12, 0.0)], [0.028, 0.020, 0.014], 6)
+    k.tube(curve([v3(-0.55, 1.05, 0.0), v3(-0.42, 1.27, 0.0), v3(-0.29, 1.05, 0.0)], 4), [0.012], 5)
+    k.look = PAINTED
+    for i in 0..8 { k.dye = AMBER; k.turned(-0.05 + 0.10 * f(i % 4), 0.72, 0.10 + 0.13 * f(i / 4), [v2(0.028, 0.0), v2(0.036, 0.09), v2(0.0, 0.08)], 8) }
+    k.dye = OCHRE
+    for i in 0..9 { let c = v3(0.36 + 0.10 * f(i % 3), 0.75 + 0.045 * f(i / 3), -0.16 + 0.03 * f(i / 3)); k.tube([c.add(v3(cos(f(q) / 10.0 * TAU) * 0.075, 0.0, sin(f(q) / 10.0 * TAU) * 0.075)) for q in 0..11], [0.018], 5) }
+    k.smoke(-0.30, 1.15, 0.0, 0.7, 7)
+    k.look = look
+    k.dye = dye
+}
+
+/// A bicycle that stands under its load of fruit, facing local +x.
+pub fn Kit.fruit_bicycle(mut k: Kit, color: u32, seed: u32) {
+    let look = k.look
+    let dye = k.dye
+    for x in [-0.55f32, 0.55] {
+        k.look = IRON
+        k.dye = 0
+        k.tube([v3(x + cos(f(i) / 22.0 * TAU) * 0.34, 0.36 + sin(f(i) / 22.0 * TAU) * 0.34, 0.0) for i in 0..23], [0.022], 6)
+        for i in 0..8 { let a = f(i) / 8.0 * TAU; k.mark([v3(x, 0.36, 0.02), v3(x + cos(a) * 0.33, 0.36 + sin(a) * 0.33, 0.02)], 1.1, 0) }
+    }
+    k.look = PAINTED
+    k.dye = color
+    k.tube([v3(-0.55, 0.36, 0.0), v3(-0.12, 0.34, 0.0), v3(0.40, 0.78, 0.0), v3(-0.22, 0.78, 0.0), v3(-0.12, 0.34, 0.0)], [0.020], 6)
+    k.tube([v3(-0.55, 0.36, 0.0), v3(-0.22, 0.76, 0.0)], [0.018], 6)
+    k.tube([v3(0.55, 0.36, 0.0), v3(0.40, 0.80, 0.0), v3(0.38, 0.98, 0.0)], [0.020], 6)
+    k.rod(v3(0.38, 0.98, -0.24), v3(0.38, 0.98, 0.24), 0.016, 5)
+    k.look = LEATHER
+    k.ball(v3(-0.24, 0.86, 0.0), v3(0.12, 0.04, 0.07), 7)
+    for m in [1.0f32, -1.0] { k.fruit_tray(-0.60, 0.70, m * 0.32, 0.62, 0.46, 0.10, 0.055, if m > 0.0 { [ORANGE, ORANGE, MUSTARD] } else { [LEMON, GREEN, LEMON] }, seed) }
+    k.fruit_tray(-0.60, 0.98, 0.0, 0.66, 0.50, 0.08, 0.050, [CRIMSON, SCARLET, CRIMSON], seed + 3)
+    k.look = look
+    k.dye = dye
+}
+
+/// Bowls that sing, statues and bells on a low stepped table with red cloth.
+pub fn Kit.brass_table(mut k: Kit, w: f32) {
+    let look = k.look
+    let dye = k.dye
+    let h = w * 0.5
+    k.look = CLOTH
+    k.dye = WINE
+    k.box(-h, 0.0, -0.42, h, 0.62, 0.0)
+    k.box(-h, 0.0, 0.0, h, 0.38, 0.42)
+    let n = (w / 0.25).to_u64()
+    for i in 0..n {
+        let x = mix(-h, h, (f(i) + 0.5) / f(n))
+        k.look = GOLD
+        k.dye = 0
+        let r = 0.075 + 0.03 * f(i % 3)
+        k.turned(x, 0.38, 0.20, [v2(r * 0.5, 0.0), v2(r, r * 0.55), v2(r * 1.04, r * 1.05), v2(r * 0.92, r * 1.05), v2(0.0, r * 0.35)], 12)
+        if i % 2 == 0 {
+            let b = k.put(shift(x, 0.62, -0.20).then(scale(0.30, 0.30, 0.30)))
+            k.little_buddha(GOLD, 0, CRIMSON)
+            k.at = b
+        } else { k.turned(x, 0.62, -0.20, [v2(0.07, 0.0), v2(0.055, 0.03), v2(0.045, 0.10), v2(0.015, 0.13), v2(0.022, 0.18), v2(0.012, 0.24), v2(0.0, 0.25)], 9) }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A white elephant in stone that kneels beside a stair, a rider on its back, looking along +z.
+pub fn Kit.elephant(mut k: Kit) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.07
+    c.egg(v3(0.0, 0.52, -0.18), v3(0.34, 0.34, 0.58))
+    c.egg(v3(0.0, 0.70, 0.44), v3(0.23, 0.27, 0.24))
+    for m in [1.0f32, -1.0] { for z in [-0.48f32, 0.16] { c.rope([v3(0.20 * m, 0.40, z), v3(0.21 * m, 0.05, z + 0.02)], [0.150, 0.120]) } }
+    c.k = 0.03
+    c.rope([v3(0.0, 0.66, 0.62), v3(0.0, 0.44, 0.76), v3(0.0, 0.20, 0.74), v3(0.0, 0.11, 0.86)], [0.115, 0.085, 0.062, 0.045])
+    for m in [1.0f32, -1.0] {
+        c.tilted(v3(0.27 * m, 0.70, 0.36), v3(0.045, 0.22, 0.17), turn_y(0.35 * m))
+        c.rope([v3(0.10 * m, 0.54, 0.64), v3(0.14 * m, 0.46, 0.84)], [0.030, 0.012])
+    }
+    k.stamp(c.cut_in(PAINTED, WHITE, 0.024, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    k.look = CLOTH
+    k.dye = CRIMSON
+    k.sheet(10, 5, { u, v => let a = mix(-1.25, 1.25, 1.0 - u); v3(sin(a) * 0.375, 0.52 + cos(a) * 0.375, mix(-0.46, 0.14, v)) })
+    k.look = GOLD
+    k.dye = 0
+    for m in [-0.46f32, 0.14] { k.tube([v3(sin(mix(-1.25, 1.25, f(i) / 10.0)) * 0.385, 0.52 + cos(mix(-1.25, 1.25, f(i) / 10.0)) * 0.385, m) for i in 0..11], [0.022], 5) }
+    for m in [1.0f32, -1.0] { k.mark([v3(0.155 * m, 0.76, 0.62), v3(0.175 * m, 0.77, 0.585)], 3.6, 0) }
+    // The rider.
+    k.look = PAINTED
+    k.dye = AMBER
+    k.ball(v3(0.0, 1.06, -0.10), v3(0.12, 0.18, 0.10), 9)
+    k.dye = HONEY
+    k.ball(v3(0.0, 1.30, -0.09), v3(0.08, 0.095, 0.08), 9)
+    k.look = GOLD
+    k.dye = 0
+    k.turned(0.0, 1.36, -0.09, [v2(0.09, 0.0), v2(0.06, 0.07), v2(0.0, 0.14)], 9)
+    k.look = look
+    k.dye = dye
+}
+
+/// A spotted deer, standing or, with `low`, grazing. Looks along +z.
+pub fn Kit.deer(mut k: Kit, low: bool, stag: bool) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.035
+    c.egg(v3(0.0, 0.70, 0.0), v3(0.125, 0.15, 0.34))
+    c.egg(v3(0.0, 0.73, -0.24), v3(0.120, 0.145, 0.16))
+    let h = if low { v3(0.0, 0.22, 0.66) } else { v3(0.0, 1.16, 0.46) }
+    c.rope([v3(0.0, 0.76, 0.24), v3(0.0, if low { 0.56 } else { 0.98 }, 0.44), h], [0.105, 0.062, 0.050])
+    let nose = if low { v3(0.0, -0.13, 0.07) } else { v3(0.0, -0.06, 0.17) }
+    c.rope([h, h.add(nose)], [0.062, 0.032])
+    for m in [1.0f32, -1.0] {
+        c.k = 0.02
+        c.rope([v3(0.075 * m, 0.64, 0.22), v3(0.075 * m, 0.34, 0.24), v3(0.075 * m, 0.02, 0.22)], [0.055, 0.024, 0.018])
+        c.rope([v3(0.080 * m, 0.66, -0.28), v3(0.080 * m, 0.38, -0.36), v3(0.080 * m, 0.02, -0.30)], [0.085, 0.026, 0.018])
+        c.rope([h.add(v3(0.04 * m, 0.03, -0.02)), h.add(v3(0.15 * m, 0.08, -0.05))], [0.026, 0.012])
+    }
+    k.stamp(c.cut_in(HIDE, RUST, 0.015, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    k.look = PAINTED
+    k.dye = WHITE
+    for m in [1.0f32, -1.0] { for i in 0..12 { let z = -0.32 + 0.058 * f(i); let y = 0.72 + 0.055 * f(i % 3); let w = 0.128 * sqrt(max(1.0 - (y - 0.70) * (y - 0.70) / 0.0256, 0.05)); k.ball(v3(m * w, y, z), v3(0.012, 0.017, 0.020), 5) } }
+    k.ball(v3(0.0, 0.76, -0.40), v3(0.030, 0.07, 0.03), 6)
+    if stag { k.look = BARK; k.dye = 0; for m in [1.0f32, -1.0] { let a = h.add(v3(0.03 * m, 0.06, -0.03)); k.tube([a, a.add(v3(0.13 * m, 0.20, -0.10)), a.add(v3(0.17 * m, 0.44, -0.02))], [0.017, 0.014, 0.005], 5); k.tube([a.add(v3(0.04 * m, 0.07, -0.03)), a.add(v3(0.05 * m, 0.19, 0.08))], [0.012, 0.004], 5); k.tube([a.add(v3(0.14 * m, 0.27, -0.08)), a.add(v3(0.10 * m, 0.42, -0.14))], [0.012, 0.004], 5) } }
+    k.look = look
+    k.dye = dye
+}
+
+/// A niche in a stone wall with a carved figure and a lamp, for walls at local z = 0.
+pub fn Kit.wall_niche(mut k: Kit, x: f32, y: f32, s: f32, dye_: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, 0.0).then(scale(s, s, s)))
+    k.look = KERB
+    k.dye = 0
+    k.box(-0.42, -0.10, -0.02, 0.42, 0.0, 0.16)
+    for m in [1.0f32, -1.0] { k.turned(m * 0.32, 0.0, 0.05, [v2(0.07, 0.0), v2(0.05, 0.08), v2(0.05, 0.66), v2(0.08, 0.76)], 8) }
+    k.prism([v2(-0.46, 0.76), v2(0.46, 0.76), v2(0.34, 0.92), v2(0.16, 1.02), v2(0.0, 1.16), v2(-0.16, 1.02), v2(-0.34, 0.92)], -0.02, 0.12)
+    k.look = VOID
+    k.box(-0.26, 0.0, -0.02, 0.26, 0.76, 0.015)
+    let b = k.put(shift(0.0, 0.02, 0.06).then(scale(0.62, 0.66, 0.42)))
+    k.little_buddha(CARVED, 0, dye_)
+    k.at = b
+    k.look = PETAL
+    for i in 0..6 { k.dye = if i % 2 == 0 { ORANGE } else { YELLOW }; k.ball(v3(-0.15 + 0.06 * f(i), 0.03, 0.12), v3(0.035, 0.030, 0.03), 5) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A row of prayer wheels in a painted frame, `n` of them, looking along +z.
+pub fn Kit.wheel_row(mut k: Kit, n: u64) {
+    let look = k.look
+    let dye = k.dye
+    let h = f(n) * 0.24
+    k.look = STONE
+    k.dye = 0
+    k.box(-h - 0.16, 0.0, -0.22, h + 0.16, 0.42, 0.24)
+    k.look = PAINTED
+    k.dye = MUSTARD
+    k.box(-h - 0.14, 0.42, -0.20, h + 0.14, 1.46, -0.14)
+    for i in 0..n + 1 { let x = -h + 0.48 * f(i); k.look = PAINTED; k.dye = CRIMSON; k.box(x - 0.04, 0.42, -0.16, x + 0.04, 1.46, 0.16) }
+    k.box(-h - 0.16, 1.40, -0.22, h + 0.16, 1.52, 0.22)
+    for i in 0..n {
+        let x = -h + 0.48 * (f(i) + 0.5)
+        k.look = GOLD
+        k.dye = 0
+        k.turned(x, 0.56, 0.0, [v2(0.06, 0.0), v2(0.155, 0.05), v2(0.155, 0.62), v2(0.06, 0.68), v2(0.015, 0.76)], 14)
+        k.look = PAINTED
+        k.dye = [CRIMSON, EMERALD, COBALT][i % 3]
+        for y in [0.63f32, 1.12] { k.turned(x, y, 0.0, [v2(0.157, 0.0), v2(0.166, 0.018), v2(0.157, 0.036)], 14) }
+        // The six syllables round its middle.
+        for q in 0..5 { let a = -0.9 + 0.45 * f(q); let p = v3(x + sin(a) * 0.162, 0.89, cos(a) * 0.162); k.mark([p.add(v3(0.0, 0.07, 0.0)), p, p.add(v3(0.012, -0.06, 0.0))], 2.2, 2) }
+    }
+    k.look = JHINGATI
+    k.dye = 0
+    k.sheet(8, 2, { u, v => v3(mix(-h - 0.40, h + 0.40, u), 1.48 + 0.34 * v, mix(0.62, 0.0, v)) })
+    k.sheet(8, 2, { u, v => v3(mix(h + 0.40, -h - 0.40, u), 1.48 + 0.34 * v, mix(-0.62, 0.0, v)) })
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-h - 0.40, 1.42, 0.57, h + 0.40, 1.49, 0.63)
+    k.look = look
+    k.dye = dye
+}
+
+/// Steps with many small lingas in a row, each with its flower.
+pub fn Kit.linga_row(mut k: Kit, x0: f32, x1: f32, y: f32, z: f32) {
+    let look = k.look
+    let dye = k.dye
+    let n = ((x1 - x0) / 0.62).to_u64()
+    for i in 0..n {
+        let x = mix(x0, x1, (f(i) + 0.5) / f(n))
+        k.look = CARVED
+        k.dye = 0
+        k.block(x, y, z, 0.42, 0.10, 0.42)
+        k.turned(x, y + 0.10, z, [v2(0.15, 0.0), v2(0.17, 0.05), v2(0.08, 0.07), v2(0.08, 0.24), v2(0.045, 0.30), v2(0.0, 0.32)], 11)
+        k.look = PETAL
+        k.dye = [ORANGE, CRIMSON, YELLOW][i % 3]
+        k.ball(v3(x, y + 0.43, z), v3(0.045, 0.03, 0.045), 6)
+        k.look = PAINTED
+        k.dye = SCARLET
+        k.ball(v3(x, y + 0.30, z + 0.075), v3(0.016, 0.03, 0.01), 5)
+    }
+    k.look = look
+    k.dye = dye
+}

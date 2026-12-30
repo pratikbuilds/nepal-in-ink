@@ -1,0 +1,140 @@
+/// The last touches, laid over dry ink with a fine brush: white where an edge catches the sky,
+/// gold where it catches a lamp, and all the loose marks that were placed by hand in the model.
+namespace city
+
+pub fn spot_at(spots: [Spot], fr: Frame, x: f32, y: f32) -> u64 {
+    umin(max(y, 0.0).to_u64(), fr.h - 1) * fr.w + umin(max(x, 0.0).to_u64(), fr.w - 1)
+}
+
+/// Draws light along the outer corners of dark things.
+pub fn heighten(list: Vec<Edge>, spots: [Spot], glows: [Glow], tone: [f32], looks: [Look], fr: Frame, amount: f32) -> Drawing {
+    let out = Drawing.new()
+    let d = dice(777)
+    let dabs: Vec<Dab> = []
+    for e in list {
+        let n = e.pts.len()
+        if n < 14 { continue }
+        let seed = d.seed()
+        let keen = d.span(0.6, 1.25)
+        dabs.clear()
+        let ink: u32 = 1
+        let i: u64 = 2
+        while i + 2 < n {
+            let q = e.pts[i]
+            let k = e.kind[i]
+            let way = e.pts[umin(i + 4, n - 1)].sub(e.pts[if i > 4 { i - 4 } else { 0 }]).norm()
+            let side = v2(-way.y, way.x)
+            let put = false
+            let wide: f32 = 0.0
+            let at = q
+            let color: u32 = 1
+            if k >= 2 {
+                let ia = spot_at(spots, fr, q.x + side.x * 3.0, q.y + side.y * 3.0)
+                let ib = spot_at(spots, fr, q.x - side.x * 3.0, q.y - side.y * 3.0)
+                let a = spots[ia]
+                let b = spots[ib]
+                let pa = fr.world(q.x + side.x * 3.0, q.y + side.y * 3.0).go(EYE, a.deep)
+                let pb = fr.world(q.x - side.x * 3.0, q.y - side.y * 3.0).go(EYE, b.deep)
+                // Which side the light belongs to: 1 is a, -1 is b, 0 is a hollow corner with none.
+                let pick: f32 = 0.0
+                if a.deep >= 0.0 && b.deep < 0.0 { pick = 1.0 }
+                if b.deep >= 0.0 && a.deep < 0.0 { pick = -1.0 }
+                if a.deep >= 0.0 && b.deep >= 0.0 {
+                    let gap = pb.sub(pa)
+                    if k == 3 { pick = if a.deep < b.deep { 1.0 } else { -1.0 } }
+                    else if gap.dot(a.flat) < -0.003 && gap.dot(b.flat) > 0.003 { pick = if brightness(glows[ia].c) > brightness(glows[ib].c) { 1.0 } else { -1.0 } }
+                }
+                if pick != 0.0 {
+                    let j = if pick > 0.0 { ia } else { ib }
+                    let s = spots[j]
+                    let g = glows[j].c
+                    let dark = tone[j]
+                    let heat = sat((g.x * 0.95 - g.z) * 2.0)
+                    let lit = brightness(g) * looks[s.look.to_u64()].pale
+                    let gate = noise2(f(i) * 0.018, 2.5, seed) + (keen - 0.9) * 0.6
+                    if dark > 0.5 && gate > -0.05 && looks[s.look.to_u64()].glow == 0.0 && looks[s.look.to_u64()].lined {
+                        put = true
+                        color = if heat > 0.45 { 3 } else { 1 }
+                        wide = (0.7 + 1.1 * step(0.5, 0.9, dark) + min(lit * 1.4, 0.7)) * keen * amount
+                        at = v2(q.x + side.x * pick * 1.9, q.y + side.y * pick * 1.9)
+                    }
+                }
+            }
+            if put && color != ink && dabs.len() > 0 { lay(mut out, mut dabs, ink, mut d) }
+            if put { ink = color; dabs.push(Dab { x: at.x, y: at.y, w: wide }) } else { lay(mut out, mut dabs, ink, mut d) }
+            i += 6
+        }
+        lay(mut out, mut dabs, ink, mut d)
+    }
+    out
+}
+
+fn lay(mut out: Drawing, mut dabs: Vec<Dab>, ink: u32, mut d: Dice) {
+    let n = dabs.len()
+    if n >= 3 {
+        dabs[0] = Dab { w: dabs[0].w * 0.4, ..dabs[0] }
+        dabs[n - 1] = Dab { w: dabs[n - 1].w * 0.3, ..dabs[n - 1] }
+        out.stroke(dabs, ink, d.span(0.42, 0.78), 0.9)
+    }
+    dabs.clear()
+}
+
+/// Draws the loose marks: each one is cut off where the model stands in front of it.
+pub fn loose_marks(kit: Kit, spots: [Spot], tone: [f32], fr: Frame) -> Drawing {
+    let out = Drawing.new()
+    let d = dice(31)
+    let dabs: Vec<Dab> = []
+    let pts: Vec<V3> = []
+    for m in kit.marks {
+        let from = m.from.to_u64()
+        let n = m.count.to_u64()
+        if n < 2 { continue }
+        // Smooth the path through its points, then walk it in short steps.
+        pts.clear()
+        for i in 0..n - 1 {
+            let p0 = kit.dots[from + if i > 0 { i - 1 } else { 0 }]
+            let p1 = kit.dots[from + i]
+            let p2 = kit.dots[from + i + 1]
+            let p3 = kit.dots[from + umin(i + 2, n - 1)]
+            let hops = umax((p2.sub(p1).len() * fr.ppm / 5.0).to_u64(), 1)
+            for q in 0..hops {
+                let t = f(q) / f(hops)
+                let t2 = t * t
+                let t3 = t2 * t
+                pts.push(p0.mul(-0.5 * t3 + t2 - 0.5 * t).go(p1, 1.5 * t3 - 2.5 * t2 + 1.0).go(p2, -1.5 * t3 + 2.0 * t2 + 0.5 * t).go(p3, 0.5 * t3 - 0.5 * t2))
+            }
+        }
+        pts.push(kit.dots[from + n - 1])
+        dabs.clear()
+        let ink = m.ink
+        let strong = d.span(0.82, 1.0) * m.strong
+        let total = pts.len()
+        for i in 0..total {
+            let p = pts[i]
+            let q = fr.sheet(p)
+            let hidden = q.x < 1.0 || q.y < 1.0 || q.x >= f(fr.w) - 1.0 || q.y >= f(fr.h) - 1.0
+            let dark: f32 = 0.0
+            if !hidden {
+                let j = q.y.to_u64() * fr.w + q.x.to_u64()
+                let s = spots[j]
+                dark = tone[j]
+                if s.deep >= 0.0 && depth_of(p) > s.deep + 0.05 { hidden = true }
+            }
+            // Ink 5 is grass: green over light ground, pale over dark.
+            let color = if ink == 5 { if dark > 0.72 { 1 } else { 6 } } else { ink }
+            let t = f(i) / f(umax(total - 1, 1))
+            let wide = m.wide * (1.0 - t * 0.75) * (0.35 + 0.65 * min(t * 8.0, 1.0)) * if ink == 5 && color == 1 { 0.7 } else { 1.0 }
+            if hidden {
+                if dabs.len() >= 2 { out.stroke(dabs, if ink == 5 { 6 } else { ink }, strong, 0.7) }
+                dabs.clear()
+            } else { dabs.push(Dab { x: q.x, y: q.y, w: wide }) }
+            if ink == 5 && dark > 0.72 && dabs.len() >= 2 {
+                out.stroke(dabs, 1, 0.5 * strong, 0.92)
+                dabs.clear()
+                dabs.push(Dab { x: q.x, y: q.y, w: wide })
+            }
+        }
+        if dabs.len() >= 2 { out.stroke(dabs, if ink == 5 { 6 } else { ink }, strong, 0.7) }
+    }
+    out
+}

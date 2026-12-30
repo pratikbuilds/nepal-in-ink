@@ -1,0 +1,285 @@
+/// Clay: a figure is built up from lumps, ropes and scoops, then its skin is cut out of stone, on all cores at once.
+namespace city
+
+@derive(Copy)
+pub struct Lump {
+    /// 0 a link of rope, 1 a muscle, 2 an egg.
+    pub kind: u32 = 0
+    /// Links of one rope share a number and join without a seam.
+    pub id: u32 = 0
+    /// Scooped out instead of added.
+    pub cut: bool = false
+    /// Width of the fillet where it meets the rest.
+    pub k: f32 = 0.05
+    pub a: V3 = V3 {}
+    pub b: V3 = V3 {}
+    pub r0: f32 = 0.0
+    pub rm: f32 = 0.0
+    pub r1: f32 = 0.0
+    pub x: V3 = V3 {}
+    pub y: V3 = V3 {}
+    pub z: V3 = V3 {}
+    pub r: V3 = V3 {}
+}
+
+/// A muscle: a spindle from `a` to `b`, `r0` thick where it starts, `rm` in the belly, `r1` where it ends.
+@inline
+fn flesh(p: V3, a: V3, b: V3, r0: f32, rm: f32, r1: f32) -> f32 {
+    let ab = b.sub(a)
+    let t = sat(p.sub(a).dot(ab) / max(ab.dot(ab), 0.000001))
+    let s = 4.0 * t * (1.0 - t)
+    p.sub(a.go(ab, t)).len() - (mix(r0, r1, t) * (1.0 - s) + rm * s)
+}
+@inline
+fn Lump.near(l: Lump, p: V3) -> f32 {
+    if l.kind == 0 { return cap(p, l.a, l.b, l.r0, l.r1) }
+    if l.kind == 1 { return flesh(p, l.a, l.b, l.r0, l.rm, l.r1) }
+    let q = p.sub(l.a)
+    let u = v3(q.dot(l.x) / l.r.x, q.dot(l.y) / l.r.y, q.dot(l.z) / l.r.z)
+    let m = u.len()
+    let small = min(l.r.x, min(l.r.y, l.r.z))
+    if m < 0.05 { return -small }
+    m * (m - 1.0) / v3(u.x / l.r.x, u.y / l.r.y, u.z / l.r.z).len()
+}
+/// Never more than the true distance to the lump.
+fn Lump.gap(l: Lump, p: V3) -> f32 {
+    if l.kind == 2 {
+        let q = p.sub(l.a)
+        return (v3(q.dot(l.x) / l.r.x, q.dot(l.y) / l.r.y, q.dot(l.z) / l.r.z).len() - 1.0) * min(l.r.x, min(l.r.y, l.r.z))
+    }
+    let r = max(l.r0, max(l.rm, l.r1))
+    cap(p, l.a, l.b, r, r)
+}
+
+/// How far a point is from the skin of the whole figure, below zero inside.
+pub fn depth_in(lumps: [Lump], p: V3) -> f32 {
+    let d: f32 = 1000.0
+    let chain: f32 = 1000.0
+    let n = lumps.len()
+    for i in 0..n {
+        let l = lumps[i]
+        chain = min(chain, l.near(p))
+        if i + 1 == n || lumps[i + 1].id != l.id {
+            d = if l.cut { scoop(d, chain, l.k) } else { blend(d, chain, l.k) }
+            chain = 1000.0
+        }
+    }
+    d
+}
+
+/// Which way the pen runs over the stone.
+@derive(Copy)
+pub enum Flow {
+    /// Around the shape, in slices across this direction.
+    Slices(V3)
+    /// Along every rope, as in hair. The direction is where the viewer looks.
+    Strands(V3)
+}
+fn flow_at(lumps: [Lump], p: V3, way: Flow) -> f32 {
+    match way {
+        .Slices(d) => p.dot(d)
+        .Strands(e) => {
+            let best: f32 = 1000.0
+            let phi: f32 = 0.0
+            for l in lumps {
+                if l.cut || l.kind == 2 { continue }
+                let d = l.near(p)
+                if d < best {
+                    best = d
+                    let side = l.b.sub(l.a).cross(e).norm()
+                    phi = p.sub(l.a).dot(side)
+                }
+            }
+            phi
+        }
+    }
+}
+
+/// Clay in the making. Points are given in the frame `at`; `k` is the fillet and `cut` turns the tool around.
+pub struct Clay { pub lumps: Vec<Lump>, pub id: u32, pub at: Xf, pub k: f32, pub cut: bool }
+
+pub fn Clay.new() -> Clay { Clay { lumps: [], id: 0, at: Xf {}, k: 0.05, cut: false } }
+pub fn Clay.put(mut c: Clay, m: Xf) -> Xf {
+    let back = c.at
+    c.at = c.at.then(m)
+    back
+}
+fn Clay.size(c: Clay) -> f32 { c.at.x.len() }
+/// A rope through the points as they are.
+pub fn Clay.rope(mut c: Clay, path: [V3], rad: [f32]) {
+    c.id += 1
+    let s = c.size()
+    let last = rad.len() - 1
+    for i in 0..path.len() - 1 {
+        c.lumps.push(Lump { kind: 0, id: c.id, cut: c.cut, k: c.k, a: c.at.point(path[i]), b: c.at.point(path[i + 1]), r0: rad[umin(i, last)] * s, r1: rad[umin(i + 1, last)] * s })
+    }
+}
+/// A rope bent smoothly through a few points, swelling from `r0` over `rm` to `r1`.
+pub fn Clay.bend(mut c: Clay, path: [V3], r0: f32, rm: f32, r1: f32) {
+    let fine = curve(path, 5)
+    let n = fine.len()
+    let rad: Vec<f32> = []
+    for i in 0..n {
+        let t = f(i) / f(n - 1)
+        let s = 4.0 * t * (1.0 - t)
+        rad.push(mix(r0, r1, t) * (1.0 - s) + rm * s)
+    }
+    c.rope(fine, rad)
+}
+pub fn Clay.muscle(mut c: Clay, a: V3, b: V3, r0: f32, rm: f32, r1: f32) {
+    c.id += 1
+    let s = c.size()
+    c.lumps.push(Lump { kind: 1, id: c.id, cut: c.cut, k: c.k, a: c.at.point(a), b: c.at.point(b), r0: r0 * s, rm: rm * s, r1: r1 * s })
+}
+pub fn Clay.egg(mut c: Clay, p: V3, r: V3) { c.tilted(p, r, Xf {}) }
+/// An egg turned by `m`.
+pub fn Clay.tilted(mut c: Clay, p: V3, r: V3, m: Xf) {
+    c.id += 1
+    let s = c.size()
+    let g = c.at.then(m)
+    c.lumps.push(Lump { kind: 2, id: c.id, cut: c.cut, k: c.k, a: c.at.point(p), x: g.x.norm(), y: g.y.norm(), z: g.z.norm(), r: r.mul(s) })
+}
+/// Both halves of something even: called with 1 and -1.
+pub fn Clay.pour(mut c: Clay, other: Clay) {
+    for l in other.lumps { c.lumps.push(Lump { id: l.id + c.id, ..l }) }
+    c.id += other.id
+}
+/// Walks from `from` along `way` until it touches the clay.
+pub fn Clay.touch(c: Clay, from: V3, way: V3) -> V3 {
+    let p = from
+    for i in 0..60 {
+        let d = depth_in(c.lumps, p)
+        if d < 0.004 { return p }
+        p = p.go(way, max(d * 0.8, 0.004))
+    }
+    // Nothing there: stay where the walk began, rather than wander off.
+    if depth_in(c.lumps, p) > 0.05 { from } else { p }
+}
+
+const SIDE: u64 = 10
+
+/// The skin inside one small cube.
+fn chip(lo: V3, step_: f32, look: u32, dye: u32, all: [Lump], way: Flow) -> Vec<Tri> {
+    let half = step_ * f(SIDE) * 0.5
+    let mid = v3(lo.x + half, lo.y + half, lo.z + half)
+    let big = (half + step_ * 1.5) * 1.7321
+    // Only lumps that can reach into this cube matter.
+    let near: Vec<Lump> = []
+    let meets = false
+    for l in all {
+        let g = l.gap(mid)
+        if g > big + l.k { continue }
+        near.push(l)
+        if !l.cut && g < big { meets = true }
+    }
+    if !meets { return [] }
+    // One extra layer on each side, so neighbors agree on the points along their border.
+    let n = SIDE + 3
+    let val = Vec.with_capacity<f32>(n * n * n)
+    let some = false
+    let every = true
+    for z in 0..n { for y in 0..n { for x in 0..n {
+        let d = depth_in(near, v3(lo.x + (f(x) - 1.0) * step_, lo.y + (f(y) - 1.0) * step_, lo.z + (f(z) - 1.0) * step_))
+        if d < 0.0 { some = true } else { every = false }
+        val.push(d)
+    } } }
+    if !some || every { return [] }
+    let none: u32 = 0xffffffff
+    let own = Vec.filled<u32>(n * n * n, none)
+    let pts: Vec<V3> = []
+    let nor: Vec<V3> = []
+    let phi: Vec<f32> = []
+    for z in 0..n - 1 { for y in 0..n - 1 { for x in 0..n - 1 {
+        let base = (z * n + y) * n + x
+        let inside: u64 = 0
+        let c: [f32; 8] = [0.0; 8]
+        for q in 0..8 {
+            c[q] = val[base + (q & 1) + ((q >> 1) & 1) * n + (q >> 2) * n * n]
+            if c[q] < 0.0 { inside += 1 }
+        }
+        if inside == 0 || inside == 8 { continue }
+        let s = V3 {}
+        let hits: f32 = 0.0
+        for q in 0..8 {
+            for axis in 0..3 {
+                let bit: u64 = 1 << axis
+                if q & bit != 0 { continue }
+                let r = q | bit
+                if (c[q] < 0.0) == (c[r] < 0.0) { continue }
+                let t = c[q] / (c[q] - c[r])
+                s = s.add(v3(f(q & 1) + if axis == 0 { t } else { 0.0 }, f((q >> 1) & 1) + if axis == 1 { t } else { 0.0 }, f(q >> 2) + if axis == 2 { t } else { 0.0 }))
+                hits += 1.0
+            }
+        }
+        let m = s.mul(1.0 / hits)
+        let p = v3(lo.x + (f(x) - 1.0 + m.x) * step_, lo.y + (f(y) - 1.0 + m.y) * step_, lo.z + (f(z) - 1.0 + m.z) * step_)
+        let h = step_ * 0.45
+        let g = v3(
+            depth_in(near, v3(p.x + h, p.y, p.z)) - depth_in(near, v3(p.x - h, p.y, p.z)),
+            depth_in(near, v3(p.x, p.y + h, p.z)) - depth_in(near, v3(p.x, p.y - h, p.z)),
+            depth_in(near, v3(p.x, p.y, p.z + h)) - depth_in(near, v3(p.x, p.y, p.z - h)))
+        own[base] = pts.len().to_u32()
+        pts.push(p)
+        nor.push(g.norm())
+        phi.push(flow_at(near, p, way))
+    } } }
+    let put = Kit.new(1)
+    put.look = look
+    put.dye = dye
+    for z in 1..n - 2 { for y in 1..n - 2 { for x in 1..n - 2 {
+        let base = (z * n + y) * n + x
+        let here = val[base] < 0.0
+        let nn = n * n
+        if here != (val[base + 1] < 0.0) { put.net5(pts, nor, phi, own[base - n - nn], own[base - nn], own[base], own[base - n]) }
+        if here != (val[base + n] < 0.0) { put.net5(pts, nor, phi, own[base - 1 - nn], own[base - nn], own[base], own[base - 1]) }
+        if here != (val[base + nn] < 0.0) { put.net5(pts, nor, phi, own[base - 1 - n], own[base - n], own[base], own[base - 1]) }
+    } } }
+    put.tris
+}
+fn Kit.net5(mut k: Kit, pts: [V3], nor: [V3], phi: [f32], ia: u32, ib: u32, ic: u32, id: u32) {
+    let none: u32 = 0xffffffff
+    if ia == none || ib == none || ic == none || id == none { return }
+    let a = ia.to_u64()
+    let b = ib.to_u64()
+    let c = ic.to_u64()
+    let d = id.to_u64()
+    let ga = v2(pts[a].x + pts[a].z, phi[a])
+    let gb = v2(pts[b].x + pts[b].z, phi[b])
+    let gc = v2(pts[c].x + pts[c].z, phi[c])
+    let gd = v2(pts[d].x + pts[d].z, phi[d])
+    k.tri(pts[a], pts[b], pts[c], nor[a], nor[b], nor[c], ga, gb, gc)
+    k.tri(pts[a], pts[c], pts[d], nor[a], nor[c], nor[d], ga, gc, gd)
+}
+
+/// Cuts the figure in stone, `step_` fine.
+pub fn Clay.cut_in(c: Clay, look: u32, dye: u32, step_: f32, way: Flow) -> Vec<Tri> needs { std.tasks.Tasks } {
+    let lo = v3(1.0e9, 1.0e9, 1.0e9)
+    let hi = v3(-1.0e9, -1.0e9, -1.0e9)
+    for l in c.lumps {
+        if l.cut { continue }
+        let r = if l.kind == 2 { max(l.r.x, max(l.r.y, l.r.z)) } else { max(l.r0, max(l.rm, l.r1)) }
+        let b = if l.kind == 2 { l.a } else { l.b }
+        lo = v3(min(lo.x, min(l.a.x, b.x) - r), min(lo.y, min(l.a.y, b.y) - r), min(lo.z, min(l.a.z, b.z) - r))
+        hi = v3(max(hi.x, max(l.a.x, b.x) + r), max(hi.y, max(l.a.y, b.y) + r), max(hi.z, max(l.a.z, b.z) + r))
+    }
+    let size = step_ * f(SIDE)
+    let nx = ((hi.x - lo.x) / size).to_u64() + 2
+    let ny = ((hi.y - lo.y) / size).to_u64() + 2
+    let nz = ((hi.z - lo.z) / size).to_u64() + 2
+    assert nx * ny * nz < 400000
+    let cubes: Vec<V3> = []
+    let o = v3(lo.x - step_ * 2.0, lo.y - step_ * 2.0, lo.z - step_ * 2.0)
+    for z in 0..nz { for y in 0..ny { for x in 0..nx { cubes.push(v3(o.x + f(x) * size, o.y + f(y) * size, o.z + f(z) * size)) } } }
+    let all = c.lumps.clone()
+    let parts = std.tasks.par_map(cubes, { q => chip(q, step_, look, dye, all, way) })
+    let out: Vec<Tri> = []
+    for q in parts { for t in q { out.push(t) } }
+    out
+}
+
+/// A place in a body with its own directions: `y` along the bone, `z` to the front, `x` to the side given.
+pub fn bone(a: V3, b: V3, front: V3, side: f32) -> Xf {
+    let y = b.sub(a).norm()
+    let z = front.go(y, -front.dot(y)).norm()
+    Xf { o: a, x: y.cross(z).norm().mul(side), y, z }
+}

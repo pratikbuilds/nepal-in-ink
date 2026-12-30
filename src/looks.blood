@@ -1,0 +1,531 @@
+/// What things are made of: how a surface is pieced together, how dark it is,
+/// how the pen treats it and which wash goes over it.
+namespace city
+
+@derive(Copy, Eq)
+pub enum Lay {
+    /// One smooth piece.
+    Whole
+    /// Courses of cut stone.
+    Ashlar
+    /// Paving, laid in rows but worn uneven.
+    Flags
+    /// Rounded setts or broken paving.
+    Cobble
+    /// Boards running along the first grain direction.
+    Plank
+    /// Overlapping slates.
+    Slate
+    /// Rounded glazed tiles in four colors, making a net of diamonds.
+    Glazed
+    /// Earth and grass.
+    Soil
+    Water
+    /// Diamond panes held in lead.
+    Lead
+    /// Overlapping stone scales, for spires.
+    Scale
+    /// Square tiles in two colors, like a chessboard.
+    Tiles
+    /// Wedge stones in rings around the middle of the room.
+    Rings
+}
+
+@derive(Copy)
+pub struct Look {
+    pub lay: Lay = Lay.Whole
+    /// Size of one piece along and up the grain, in meters.
+    pub w: f32 = 1.0
+    pub h: f32 = 0.5
+    /// Width of the worn edge beside a seam.
+    pub bevel: f32 = 0.05
+    /// How lumpy the face is.
+    pub rough: f32 = 0.15
+    /// How much light it gives back.
+    pub pale: f32 = 0.7
+    /// How much pieces differ from each other, in lightness and in color.
+    pub mixed: f32 = 0.15
+    pub motley: f32 = 0.0
+    /// Distance between pen lines, in dots of the picture.
+    pub pitch: f32 = 11.0
+    /// Wash color as light let through, red, green, blue.
+    pub wash: V3 = V3 { x: 0.90, y: 0.84, z: 0.74 }
+    /// Shines by itself: windows, flames.
+    pub glow: f32 = 0.0
+    /// Mirror share, for water and polished floors.
+    pub shine: f32 = 0.0
+    /// Pen lines run with the grain instead of around the shape: bark, bone, falling water.
+    pub along: bool = false
+    /// Whether it gets lines of its own. Leaves and petals are too small; they share the shadow strokes.
+    pub lined: bool = true
+    /// Ink of its own lines, ink of its contour, and how heavy the contour is.
+    pub ink: u32 = 11
+    pub edge: u32 = 0
+    pub line: f32 = 1.0
+    /// Pieces take turns among the colors of stained glass.
+    pub jewels: bool = false
+    /// Sunlight passes through and takes on the color.
+    pub clear: bool = false
+    /// Second color of a floor laid in two, from the paint box.
+    pub pair: u32 = 20
+    /// Third and fourth color of glazed tiles, and how many tiles make one side of a diamond.
+    pub net: u32 = 32
+    pub spot: u32 = 33
+    pub span: f32 = 6.0
+    /// How strongly the pen follows folds in the surface.
+    pub crease: f32 = 0.0
+    /// The darkest the pen may make it. Gold stays gold in the shade.
+    pub most: f32 = 1.0
+    /// Lines hinted at here and there even in full light, as in the barbs of a feather.
+    pub least: f32 = 0.0
+    /// How much sun comes through from behind, as in sails.
+    pub thin: f32 = 0.0
+    /// Pen lines lie level, as in still water.
+    pub level: bool = false
+    /// The glaze that deepens warm colors in the shade. None: the shade of the room, which would turn orange to olive.
+    pub ember: V3 = V3 {}
+    /// Its own lines take a dark ink of whatever color it is dyed.
+    pub tinted: bool = false
+}
+
+pub const STONE: u32 = 0
+pub const DARK_STONE: u32 = 1
+pub const CARVED: u32 = 2
+pub const PAVING: u32 = 3
+pub const COBBLES: u32 = 4
+pub const SLATES: u32 = 5
+pub const WOOD: u32 = 6
+pub const IRON: u32 = 7
+pub const EARTH: u32 = 8
+pub const MARBLE: u32 = 9
+pub const WAX: u32 = 10
+pub const FLAME: u32 = 11
+pub const GLASS_RED: u32 = 12
+pub const GLASS_GOLD: u32 = 13
+pub const WATER: u32 = 14
+pub const LEAF: u32 = 15
+pub const CLOTH: u32 = 16
+pub const BARK: u32 = 17
+pub const GOLD: u32 = 18
+pub const ROCK: u32 = 19
+pub const LAWN: u32 = 20
+pub const VOID: u32 = 21
+pub const SPIRE: u32 = 22
+pub const FEATHER: u32 = 23
+pub const LAMP_GLASS: u32 = 24
+pub const JEWELS: u32 = 25
+pub const PETAL: u32 = 26
+pub const FALL: u32 = 27
+pub const PLASTER: u32 = 28
+/// The shadowy inside of a bush.
+pub const HEART: u32 = 29
+pub const FOAM: u32 = 30
+pub const KERB: u32 = 31
+pub const DOVE: u32 = 32
+pub const BOOK: u32 = 33
+pub const PAGE: u32 = 34
+/// One pane of painted glass; its color comes from the paint box.
+pub const PANE: u32 = 35
+pub const TILES: u32 = 36
+pub const FUR: u32 = 37
+/// The shade of a lamp.
+pub const SHADE: u32 = 38
+/// Fine marble, for faces and hands.
+pub const SKIN: u32 = 39
+pub const RINGS: u32 = 40
+/// Burnt clay roof tiles.
+pub const ROOF: u32 = 41
+/// Marble worked as cloth, with finer lines.
+pub const ROBE: u32 = 42
+/// The blue inside of a mantle.
+pub const LINING: u32 = 43
+pub const PLUME: u32 = 44
+pub const HAIR: u32 = 45
+/// Gilding on stone and cloth.
+pub const GILT: u32 = 46
+/// Small feathers.
+pub const DOWN: u32 = 47
+/// Stars that shine a little by themselves.
+pub const STARLIT: u32 = 48
+/// Ship planks: dark along the side, scrubbed pale on deck.
+pub const HULL: u32 = 49
+pub const DECK: u32 = 50
+pub const SAIL: u32 = 51
+/// The sea cut through, as if with a knife.
+pub const DEEP: u32 = 52
+pub const BRICK: u32 = 53
+/// Staves of a cask, rope, basketwork.
+pub const CASK: u32 = 54
+/// Bright paint on wood.
+pub const PAINTED: u32 = 55
+/// Roofs of glazed tiles, in two sets of colors.
+pub const GLAZED: u32 = 56
+pub const GLAZED_TWO: u32 = 57
+/// What people are dressed in, their skin and their hair.
+pub const FABRIC: u32 = 58
+pub const LEATHER: u32 = 59
+pub const FLESH: u32 = 60
+pub const LOCKS: u32 = 61
+pub const STRAW: u32 = 62
+
+pub fn all_looks() -> Vec<Look> {
+    let all: Vec<Look> = [
+        // Cut stone, warm and honey colored, no two blocks alike.
+        Look { lay: .Ashlar, w: 1.05, h: 0.5, pale: 0.78, bevel: 0.035, motley: 0.9, wash: v3(0.93, 0.84, 0.68) },
+        Look { lay: .Ashlar, w: 1.2, h: 0.55, pale: 0.6, motley: 0.7, wash: v3(0.74, 0.70, 0.68) },
+        Look { pale: 0.84, rough: 0.08, wash: v3(0.95, 0.88, 0.75) },
+        Look { lay: .Flags, w: 1.4, h: 1.05, pale: 0.95, bevel: 0.035, pitch: 10.0, motley: 1.0, wash: v3(0.88, 0.80, 0.68) },
+        Look { lay: .Cobble, w: 0.62, h: 0.62, pale: 0.72, bevel: 0.14, motley: 1.0, wash: v3(0.82, 0.76, 0.68) },
+        // Old copper roofs gone green.
+        Look { lay: .Slate, w: 0.42, h: 0.5, pale: 0.66, pitch: 9.0, motley: 0.8, wash: v3(0.30, 0.62, 0.55), ink: 9 },
+        Look { lay: .Plank, w: 4.0, h: 0.34, pale: 0.62, bevel: 0.02, motley: 0.7, wash: v3(0.68, 0.42, 0.22), pitch: 9.0, ink: 7 },
+        Look { pale: 0.24, rough: 0.05, wash: v3(0.42, 0.44, 0.52), pitch: 9.0, ink: 8 },
+        Look { lay: .Soil, pale: 0.6, rough: 0.5, along: true, wash: v3(0.66, 0.48, 0.32), ink: 7 },
+        Look { pale: 0.92, rough: 0.03, wash: v3(0.97, 0.93, 0.86), pitch: 10.0, crease: 1.0 },
+        Look { pale: 0.98, rough: 0.03, wash: v3(0.98, 0.92, 0.74), pitch: 9.0, ink: 7 },
+        Look { pale: 1.0, glow: 6.0, wash: v3(1.0, 0.80, 0.34), edge: 7, line: 0.7 },
+        Look { lay: .Lead, w: 0.3, h: 0.42, bevel: 0.0, pale: 0.8, glow: 1.0, clear: true, wash: v3(0.86, 0.12, 0.09) },
+        Look { lay: .Lead, w: 0.3, h: 0.42, bevel: 0.0, pale: 0.9, glow: 1.8, clear: true, wash: v3(1.0, 0.72, 0.24) },
+        Look { lay: .Water, pale: 0.62, rough: 0.05, shine: 0.45, wash: v3(0.14, 0.62, 0.64), pitch: 13.0, ink: 9, edge: 9, line: 0.8 },
+        Look { pale: 0.85, rough: 0.0, wash: v3(0.34, 0.52, 0.18), lined: false, ink: 6, edge: 6, line: 0.42 },
+        Look { pale: 0.7, rough: 0.05, wash: v3(0.74, 0.12, 0.10), pitch: 9.0, ink: 10 },
+        Look { pale: 0.62, rough: 0.7, along: true, wash: v3(0.66, 0.50, 0.38), pitch: 8.5, ink: 7 },
+        Look { pale: 0.85, rough: 0.04, wash: v3(0.98, 0.70, 0.20), pitch: 8.0, ink: 7, edge: 7 },
+        Look { pale: 0.7, rough: 0.6, motley: 0.8, wash: v3(0.76, 0.68, 0.62) },
+        Look { lay: .Soil, pale: 0.80, rough: 0.2, wash: v3(0.55, 0.70, 0.28), lined: false, ink: 6, edge: 6, line: 0.8 },
+        Look { pale: 0.05, rough: 0.0, wash: v3(0.22, 0.17, 0.28), ink: 8 },
+        Look { lay: .Scale, w: 0.4, h: 0.36, pale: 0.68, motley: 0.8, wash: v3(0.30, 0.62, 0.55), pitch: 10.0, ink: 9 },
+        Look { pale: 0.10, rough: 0.02, wash: v3(0.35, 0.37, 0.48), pitch: 7.0, ink: 8 },
+        Look { pale: 0.95, glow: 3.0, wash: v3(1.0, 0.76, 0.26), edge: 7 },
+        Look { lay: .Lead, w: 0.36, h: 0.5, bevel: 0.0, glow: 1.2, clear: true, jewels: true, wash: v3(0.4, 0.5, 0.9) },
+        Look { pale: 0.95, rough: 0.0, wash: v3(0.93, 0.42, 0.48), lined: false, ink: 10, edge: 10, line: 0.42 },
+        Look { pale: 0.95, rough: 0.0, along: true, wash: v3(0.62, 0.88, 0.90), pitch: 10.0, ink: 9, edge: 9, line: 0.6 },
+        Look { pale: 0.86, rough: 0.06, wash: v3(0.96, 0.90, 0.78) },
+        Look { pale: 0.20, rough: 0.0, wash: v3(0.16, 0.40, 0.20), lined: false, ink: 6, edge: 6, line: 0.4 },
+        Look { pale: 1.0, rough: 0.0, glow: 1.0, wash: v3(0.93, 0.985, 0.99), lined: false, ink: 9, edge: 9, line: 0.42 },
+        Look { pale: 0.82, rough: 0.25, bevel: 0.035, motley: 1.0, wash: v3(0.88, 0.80, 0.68) },
+        Look { pale: 1.0, rough: 0.0, wash: v3(0.98, 0.97, 0.97), pitch: 7.0, ink: 8, line: 0.7 },
+        Look { pale: 0.86, rough: 0.0, wash: v3(0.70, 0.20, 0.14), lined: false, ink: 7, line: 0.55 },
+        Look { pale: 1.0, rough: 0.0, wash: v3(0.98, 0.96, 0.90), lined: false, ink: 7, edge: 7, line: 0.6 },
+        Look { pale: 0.9, rough: 0.0, glow: 1.2, clear: true, wash: v3(0.4, 0.5, 0.9) },
+        Look { lay: .Tiles, w: 1.5, h: 1.5, bevel: 0.03, pale: 0.94, rough: 0.02, wash: v3(0.96, 0.92, 0.84), ink: 9 },
+        Look { pale: 0.8, rough: 0.05, along: true, wash: v3(0.90, 0.52, 0.22), pitch: 6.5, ink: 7, edge: 7, line: 0.8 },
+        Look { pale: 0.9, rough: 0.0, glow: 1.2, wash: v3(0.95, 0.8, 0.5), ink: 7, edge: 7, line: 0.8 },
+        Look { pale: 1.0, rough: 0.0, wash: v3(0.98, 0.93, 0.86), pitch: 5.5, line: 0.8, crease: 0.45 },
+        Look { lay: .Rings, w: 1.45, h: 0.94, pale: 0.96, bevel: 0.035, pitch: 10.5, motley: 0.35, wash: v3(0.93, 0.61, 0.46), pair: 39, ink: 7 },
+        Look { lay: .Slate, w: 0.42, h: 0.42, pale: 0.80, pitch: 9.0, motley: 0.7, wash: v3(0.88, 0.47, 0.30), ink: 7 },
+        Look { pale: 0.95, rough: 0.0, wash: v3(0.985, 0.955, 0.90), pitch: 7.2, line: 0.9, crease: 1.0 },
+        Look { pale: 0.66, rough: 0.0, wash: v3(0.17, 0.32, 0.68), pitch: 7.2, line: 0.75, crease: 0.55, ink: 8, most: 0.80 },
+        Look { pale: 0.83, rough: 0.0, wash: v3(0.985, 0.965, 0.93), pitch: 6.0, line: 0.95, least: 0.27 },
+        Look { pale: 0.92, rough: 0.0, wash: v3(0.98, 0.75, 0.40), pitch: 4.8, line: 0.7, crease: 0.7, ink: 7, most: 0.75 },
+        Look { pale: 1.0, rough: 0.0, wash: v3(1.0, 0.75, 0.24), pitch: 6.4, line: 0.8, ink: 7, edge: 7, most: 0.40 },
+        Look { pale: 0.88, rough: 0.0, wash: v3(0.985, 0.965, 0.93), pitch: 6.0, line: 0.62, least: 0.18 },
+        Look { pale: 1.0, rough: 0.0, glow: 1.25, wash: v3(1.0, 0.82, 0.36), edge: 7, line: 0.6 },
+        Look { lay: .Plank, w: 4.6, h: 0.25, pale: 0.72, bevel: 0.022, motley: 0.5, wash: v3(0.52, 0.30, 0.17), pitch: 8.0, ink: 7 },
+        Look { lay: .Plank, w: 3.4, h: 0.22, pale: 0.94, bevel: 0.015, motley: 0.5, wash: v3(0.93, 0.76, 0.52), pitch: 9.0, ink: 7 },
+        Look { pale: 0.97, rough: 0.0, wash: v3(0.985, 0.95, 0.87), pitch: 6.8, line: 0.85, crease: 0.5, ink: 7, thin: 0.75 },
+        Look { pale: 0.95, rough: 0.0, along: true, wash: v3(0.20, 0.58, 0.46), pitch: 13.0, ink: 9, edge: 9, line: 0.8, most: 0.34, level: true },
+        Look { lay: .Ashlar, w: 0.52, h: 0.19, pale: 0.78, bevel: 0.018, motley: 0.8, wash: v3(0.80, 0.42, 0.30), pitch: 9.0, ink: 7 },
+        Look { pale: 0.80, rough: 0.05, along: true, wash: v3(0.78, 0.54, 0.32), pitch: 7.5, ink: 7, line: 0.8 },
+        Look { pale: 1.0, rough: 0.03, wash: v3(0.95, 0.90, 0.80), pitch: 9.0, ink: 7, line: 0.9, most: 0.36 },
+        Look { lay: .Glazed, w: 0.25, h: 0.21, pale: 0.88, pitch: 9.0, motley: 0.55, wash: v3(0.44, 0.25, 0.40), ink: 12, most: 0.50, pair: 21, net: 32, spot: 33 },
+        Look { lay: .Glazed, w: 0.25, h: 0.21, pale: 0.88, pitch: 9.0, motley: 0.55, wash: v3(0.80, 0.42, 0.24), ink: 7, most: 0.50, pair: 32, net: 31, spot: 33 },
+        Look { pale: 0.95, rough: 0.0, wash: v3(0.95, 0.90, 0.80), pitch: 7.0, line: 0.80, crease: 0.55, tinted: true, most: 0.80 },
+        Look { pale: 0.80, rough: 0.0, wash: v3(0.42, 0.26, 0.16), pitch: 6.0, line: 0.80, crease: 0.3, ink: 7, most: 0.80 },
+        Look { pale: 1.0, rough: 0.0, wash: v3(0.98, 0.80, 0.66), pitch: 5.0, line: 0.70, crease: 0.25, ink: 7, edge: 7, most: 0.30 },
+        Look { pale: 0.90, rough: 0.0, wash: v3(0.44, 0.27, 0.15), pitch: 4.6, line: 0.70, crease: 0.7, ink: 7, most: 0.78 },
+        Look { pale: 1.0, rough: 0.0, wash: v3(0.96, 0.80, 0.46), pitch: 4.6, line: 0.75, ink: 7, edge: 7, most: 0.5 },
+    ]
+    for q in himal_looks() { all.push(q) }
+    all
+}
+
+/// The paint box. Colors are light let through, so they sit over the cream of the paper.
+pub const RUBY: u32 = 1
+pub const COBALT: u32 = 2
+pub const AMBER: u32 = 3
+pub const EMERALD: u32 = 4
+pub const VIOLET: u32 = 5
+pub const SKYBLUE: u32 = 6
+pub const ROSE: u32 = 7
+pub const CREAM: u32 = 8
+pub const CRIMSON: u32 = 9
+pub const SCARLET: u32 = 10
+pub const ORANGE: u32 = 11
+pub const YELLOW: u32 = 12
+pub const GREEN: u32 = 13
+pub const DEEP_GREEN: u32 = 14
+pub const SAGE: u32 = 15
+pub const LILAC: u32 = 16
+pub const WISTERIA: u32 = 17
+pub const WINE: u32 = 18
+pub const TEAL: u32 = 19
+pub const VERDIGRIS: u32 = 20
+pub const RUST: u32 = 21
+pub const UMBER: u32 = 22
+pub const OCHRE: u32 = 23
+pub const NAVY: u32 = 24
+pub const WHITE: u32 = 25
+pub const BLUSH: u32 = 26
+pub const OLIVE: u32 = 27
+pub const CLAY: u32 = 28
+pub const DUSK: u32 = 29
+pub const GRAPHITE: u32 = 30
+pub const PLUM: u32 = 31
+pub const MUSTARD: u32 = 32
+pub const IVORY: u32 = 33
+pub const JADE: u32 = 34
+pub const CORAL: u32 = 35
+pub const PINK: u32 = 36
+pub const ULTRAMARINE: u32 = 37
+pub const TERRACOTTA: u32 = 38
+pub const SAND: u32 = 39
+pub const LAPIS: u32 = 40
+pub const LEMON: u32 = 41
+pub const LAVENDER: u32 = 42
+pub const SALMON: u32 = 43
+/// The sea from the top down.
+pub const SURF: u32 = 44
+pub const SEA: u32 = 45
+pub const FATHOM: u32 = 46
+pub const ABYSS: u32 = 47
+pub const PETROL: u32 = 48
+/// Skin, from pale to dark.
+pub const FAIR: u32 = 49
+pub const PEACH: u32 = 50
+pub const HONEY: u32 = 51
+pub const BRONZE: u32 = 52
+pub const EBONY: u32 = 53
+/// Hair.
+pub const RAVEN: u32 = 54
+pub const CHESTNUT: u32 = 55
+pub const AUBURN: u32 = 56
+pub const BLOND: u32 = 57
+pub const SILVER: u32 = 58
+
+pub fn dyes() -> Vec<V3> {
+    [
+        v3(1.0, 1.0, 1.0),
+        v3(0.80, 0.06, 0.08), v3(0.10, 0.24, 0.78), v3(1.0, 0.66, 0.14), v3(0.10, 0.52, 0.32), v3(0.44, 0.22, 0.70),
+        v3(0.44, 0.74, 0.96), v3(0.95, 0.42, 0.50), v3(0.98, 0.94, 0.84), v3(0.72, 0.07, 0.07), v3(0.90, 0.18, 0.08),
+        v3(0.98, 0.44, 0.10), v3(1.0, 0.78, 0.22), v3(0.38, 0.58, 0.18), v3(0.16, 0.40, 0.20), v3(0.60, 0.72, 0.50),
+        v3(0.76, 0.60, 0.95), v3(0.55, 0.40, 0.88), v3(0.46, 0.07, 0.18), v3(0.08, 0.46, 0.48), v3(0.32, 0.66, 0.58),
+        v3(0.70, 0.30, 0.13), v3(0.44, 0.25, 0.13), v3(0.88, 0.64, 0.30), v3(0.09, 0.13, 0.40), v3(1.0, 1.0, 1.0),
+        v3(1.0, 0.76, 0.74), v3(0.58, 0.64, 0.38), v3(0.87, 0.56, 0.42), v3(0.44, 0.56, 0.80), v3(0.50, 0.48, 0.58),
+        v3(0.46, 0.24, 0.40), v3(0.90, 0.66, 0.20), v3(0.99, 0.95, 0.86), v3(0.20, 0.55, 0.42), v3(0.96, 0.48, 0.36),
+        v3(0.96, 0.70, 0.64), v3(0.14, 0.28, 0.66), v3(0.82, 0.45, 0.31), v3(0.97, 0.86, 0.68), v3(0.17, 0.32, 0.68),
+        v3(1.0, 0.86, 0.28), v3(0.66, 0.58, 0.90), v3(0.97, 0.76, 0.64),
+        v3(0.64, 0.88, 0.74), v3(0.38, 0.74, 0.60), v3(0.20, 0.56, 0.48), v3(0.10, 0.38, 0.38), v3(0.14, 0.42, 0.46),
+        v3(1.0, 0.86, 0.76), v3(0.98, 0.76, 0.60), v3(0.86, 0.60, 0.42), v3(0.66, 0.41, 0.26), v3(0.42, 0.25, 0.17),
+        v3(0.19, 0.15, 0.17), v3(0.44, 0.26, 0.14), v3(0.68, 0.30, 0.13), v3(0.96, 0.74, 0.38), v3(0.84, 0.84, 0.86),
+    ]
+}
+
+/// Leaves and petals are drawn in a darker ink of their own color.
+pub fn ink_of(lk: Look, dye: u32) -> u32 {
+    if (lk.lined && !lk.tinted) || dye == 0 { return lk.ink }
+    match dye {
+        CRIMSON | SCARLET | RUBY | WINE | ROSE | BLUSH | CORAL | PINK => 10
+        ORANGE | YELLOW | AMBER | RUST | OCHRE | UMBER | CREAM | CLAY | MUSTARD | IVORY | TERRACOTTA | SAND | LEMON | SALMON => 7
+        FAIR | PEACH | HONEY | BRONZE | EBONY | RAVEN | CHESTNUT | AUBURN | BLOND | SILVER => 7
+        SURF | SEA | FATHOM | ABYSS | PETROL => 9
+        LILAC | WISTERIA | VIOLET | PLUM | LAVENDER => 12
+        WHITE | SKYBLUE | COBALT | NAVY | DUSK | GRAPHITE | ULTRAMARINE | LAPIS => 8
+        _ => 6
+    }
+}
+
+/// The color of one spot: its dye if it has one, a turn of the jewel colors for stained glass, else the look's own.
+pub fn color_of(lk: Look, paints: [V3], dye: u32, piece: u32) -> V3 {
+    if dye > 0 { return paints[dye.to_u64()] }
+    if lk.lay == Lay.Tiles && piece & 1 == 1 { return paints[lk.pair.to_u64()] }
+    if lk.lay == Lay.Glazed {
+        let q = piece & 3
+        return if q == 0 { lk.wash } else { paints[(if q == 1 { lk.pair } else if q == 2 { lk.net } else { lk.spot }).to_u64()] }
+    }
+    if lk.lay == Lay.Rings {
+        let r = unit(hash(piece + 77)) * 0.34
+        return lk.wash.lerp(paints[lk.pair.to_u64()], if piece & 1 == 0 { 1.0 - r } else { r })
+    }
+    if lk.jewels {
+        let q = hash(piece + 5)
+        let r = unit(q)
+        let pick: u32 = if r < 0.34 { COBALT } else if r < 0.52 { RUBY } else if r < 0.68 { AMBER } else if r < 0.80 { SKYBLUE } else if r < 0.90 { EMERALD } else { VIOLET }
+        return paints[pick.to_u64()]
+    }
+    lk.wash
+}
+
+/// Where a point sits inside its stone, plank or tile.
+@derive(Copy)
+pub struct Piece {
+    pub id: u32
+    pub seam: f32
+    /// Which way the nearest seam lies, along and up the grain.
+    pub du: f32
+    pub dv: f32
+}
+
+/// Uneven spacing along a line: finds the slot a point falls in and how far the two ends are.
+@derive(Copy)
+struct Slot { id: u32, lo: f32, hi: f32 }
+@overflow(wrap)
+fn slot(x: f32, w: f32, seed: u32, loose: f32) -> Slot {
+    let q = x / w
+    let i = std.f32.floor(q)
+    let c = cell(i)
+    let a = i + sway(hash2(c, seed)) * loose
+    if q < a {
+        let z = i - 1.0 + sway(hash2(c - 1, seed)) * loose
+        return Slot { id: c - 1, lo: (q - z) * w, hi: (a - q) * w }
+    }
+    let b = i + 1.0 + sway(hash2(c + 1, seed)) * loose
+    if q >= b {
+        let z = i + 2.0 + sway(hash2(c + 2, seed)) * loose
+        return Slot { id: c + 1, lo: (q - b) * w, hi: (z - q) * w }
+    }
+    Slot { id: c, lo: (q - a) * w, hi: (b - q) * w }
+}
+
+@inline fn nearest(id: u32, l: f32, r: f32, b: f32, t: f32) -> Piece {
+    let s = min(min(l, r), min(b, t))
+    // Round the corners a little.
+    let cx = min(l, r)
+    let cy = min(b, t)
+    let k: f32 = 0.05
+    if cx < k && cy < k {
+        let dx = k - cx
+        let dy = k - cy
+        let d = sqrt(dx * dx + dy * dy)
+        let sx: f32 = if l < r { -1.0 } else { 1.0 }
+        let sy: f32 = if b < t { -1.0 } else { 1.0 }
+        return Piece { id, seam: max(k - d, 0.0), du: sx * dx / max(d, 0.0001), dv: sy * dy / max(d, 0.0001) }
+    }
+    if s == l { return Piece { id, seam: s, du: -1.0, dv: 0.0 } }
+    if s == r { return Piece { id, seam: s, du: 1.0, dv: 0.0 } }
+    if s == b { return Piece { id, seam: s, du: 0.0, dv: -1.0 } }
+    Piece { id, seam: s, du: 0.0, dv: 1.0 }
+}
+
+/// Divides a surface into its pieces. `seed` keeps separate walls from repeating each other.
+pub fn piece_at(lk: Look, g: V2, seed: u32) -> Piece {
+    let u = g.x
+    let v = g.y
+    match lk.lay {
+        .Whole => Piece { id: 0, seam: 9.0, du: 0.0, dv: 0.0 }
+        .Ashlar => {
+            let wu = u + noise2(u * 1.3, v * 1.3, 11) * 0.03
+            let wv = v + noise2(u * 1.1 + 7.0, v * 1.1, 12) * 0.028
+            let row = slot(wv, lk.h, 5, 0.12)
+            let col = slot(wu + unit(hash2(row.id, seed)) * 7.0, lk.w, hash2(row.id, seed + 1), 0.27)
+            nearest(hash3(row.id, col.id, seed), col.lo, col.hi, row.lo, row.hi)
+        }
+        .Flags => {
+            let wu = u + noise2(u * 0.9, v * 0.9, 21) * 0.09
+            let wv = v + noise2(u * 0.8 + 3.0, v * 0.8, 22) * 0.09
+            let row = slot(wv, lk.h, 9, 0.2)
+            let col = slot(wu + unit(hash2(row.id, 77)) * 5.0, lk.w, hash2(row.id, 78), 0.3)
+            nearest(hash3(row.id, col.id, 79), col.lo, col.hi, row.lo, row.hi)
+        }
+        .Cobble => {
+            let c = cells2(u / lk.w, v / lk.h, seed, 0.36)
+            let l = max(c.near, 0.0001)
+            Piece { id: c.id, seam: c.edge * lk.w, du: -c.dx / l, dv: -c.dy / l }
+        }
+        .Plank => {
+            let row = slot(v, lk.h, seed + 3, 0.05)
+            let col = slot(u + unit(hash2(row.id, seed)) * 9.0, lk.w, hash2(row.id, seed + 4), 0.2)
+            nearest(hash3(row.id, col.id, seed), col.lo, col.hi, row.lo, row.hi)
+        }
+        .Slate => {
+            let wv = v + noise2(u * 1.4, v * 1.4, 31) * 0.035
+            let row = slot(wv, lk.h, 6, 0.06)
+            let col = slot(u + unit(hash2(row.id, 5)) * 3.0, lk.w, hash2(row.id, seed + 1), 0.16)
+            // Every slate hangs a slightly different length.
+            let id = hash3(row.id, col.id, seed)
+            nearest(id, col.lo, col.hi, row.lo, 9.0)
+        }
+        .Lead => {
+            let a = u / lk.w + v / lk.h
+            let b = u / lk.w - v / lk.h
+            let ia = std.f32.floor(a)
+            let ib = std.f32.floor(b)
+            let fa = a - ia
+            let fb = b - ib
+            let k = 1.0 / sqrt(1.0 / (lk.w * lk.w) + 1.0 / (lk.h * lk.h))
+            Piece { id: hash3(cell(ia), cell(ib), seed), seam: min(min(fa, 1.0 - fa), min(fb, 1.0 - fb)) * k, du: 0.0, dv: 0.0 }
+        }
+        .Scale => {
+            let row = std.f32.floor(v / lk.h)
+            let fv = v / lk.h - row
+            let shift_: f32 = if cell(row) & 1 == 0 { 0.0 } else { 0.5 }
+            let q = u / lk.w + shift_
+            let col = std.f32.floor(q)
+            let fu = q - col - 0.5
+            // The lower edge of each scale is round; what falls outside belongs to the row below.
+            let drop = 0.42 * (1.0 - sqrt(max(1.0 - fu * fu * 4.0, 0.0)))
+            if fv < drop {
+                let q2 = u / lk.w + 0.5 - shift_
+                let c2 = std.f32.floor(q2)
+                return Piece { id: hash3(cell(row - 1.0), cell(c2), seed), seam: (drop - fv) * lk.h, du: 0.0, dv: 1.0 }
+            }
+            Piece { id: hash3(cell(row), cell(col), seed), seam: min((fv - drop) * lk.h, (0.5 - abs(fu)) * lk.w), du: 0.0, dv: -1.0 }
+        }
+        .Glazed => {
+            let row = std.f32.floor(v / lk.h)
+            let fv = v / lk.h - row
+            let odd: f32 = if cell(row) & 1 == 0 { 0.0 } else { 0.5 }
+            let q = u / lk.w + odd
+            let col = std.f32.floor(q)
+            let fu = q - col - 0.5
+            let drop = 0.40 * (1.0 - sqrt(max(1.0 - fu * fu * 4.0, 0.0)))
+            let r = row
+            let c = 2.0 * col + 1.0 - 2.0 * odd
+            let seam = min((fv - drop) * lk.h, (0.5 - abs(fu)) * lk.w)
+            let dv: f32 = -1.0
+            if fv < drop {
+                r = row - 1.0
+                c = 2.0 * std.f32.floor(u / lk.w + 0.5 - odd) + 2.0 * odd
+                seam = (drop - fv) * lk.h
+                dv = 1.0
+            }
+            // Counts tiles along both slanting ways of the net.
+            let a = (c + r - 1.0) * 0.5
+            let b = (c - r + 1.0) * 0.5
+            let ma = a - std.f32.floor(a / lk.span) * lk.span
+            let mb = b - std.f32.floor(b / lk.span) * lk.span
+            let mid = lk.span * 0.5
+            let far = max(abs(ma - mid), abs(mb - mid))
+            let which: u32 = if ma < 0.5 || mb < 0.5 { 2 } else if far < 0.6 { 3 } else if far < 1.6 { 1 } else { 0 }
+            Piece { id: hash3(cell(r), cell(c), seed) & 0xfffffffc | which, seam, du: 0.0, dv }
+        }
+        .Tiles => {
+            let iu = std.f32.floor(u / lk.w)
+            let iv = std.f32.floor(v / lk.h)
+            let fu = u - iu * lk.w
+            let fv = v - iv * lk.h
+            // The lowest bit says which of the two colors.
+            let odd = (cell(iu) ^ cell(iv)) & 1
+            nearest(hash3(cell(iu), cell(iv), seed) & 0xfffffffe | odd, fu, lk.w - fu, fv, lk.h - fv)
+        }
+        .Rings => {
+            let wu = u + noise2(u * 0.9, v * 0.9, 21) * 0.05
+            let wv = v + noise2(u * 0.8 + 3.0, v * 0.8, 22) * 0.05
+            let r = sqrt(wu * wu + wv * wv)
+            let row = std.f32.floor(r / lk.h)
+            let far = (row + 0.5) * lk.h
+            let n = std.f32.floor(TAU * far / lk.w) + 1.0
+            let a = (std.f32.atan2(wv, wu) / TAU + 0.5 + unit(hash(cell(row) + 3)) / n) * n
+            let col = std.f32.floor(a)
+            let w = TAU * r / n
+            // The last bit of the number says whether the ring is an even one.
+            let q = nearest((hash3(cell(row), cell(col - n * std.f32.floor(col / n)), 71) & 0xfffffffe) | (cell(row) & 1), (a - col) * w, (col + 1.0 - a) * w, r - row * lk.h, (row + 1.0) * lk.h - r)
+            // Seams run along the ring and out from the middle.
+            let ox = wu / max(r, 0.001)
+            let oy = wv / max(r, 0.001)
+            Piece { du: q.dv * ox - q.du * oy, dv: q.dv * oy + q.du * ox, ..q }
+        }
+        .Soil => Piece { id: 0, seam: 9.0, du: 0.0, dv: 0.0 }
+        .Water => Piece { id: 0, seam: 9.0, du: 0.0, dv: 0.0 }
+    }
+}

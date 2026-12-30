@@ -1,0 +1,300 @@
+/// The animals of the hills and plains: mules, goats, hens, peacocks, a tiger, an elephant that carries people.
+namespace city
+
+/// A pack mule, 1.3 m at the shoulder, looking along +z, with a plume, bells and perhaps two sacks.
+pub fn Kit.mule(mut k: Kit, coat: u32, plume: u32, load: u32) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.09
+    c.egg(v3(0.0, 0.98, -0.08), v3(0.25, 0.28, 0.66))
+    c.egg(v3(0.0, 1.00, 0.40), v3(0.21, 0.27, 0.28))
+    c.egg(v3(0.0, 1.03, -0.52), v3(0.23, 0.25, 0.26))
+    c.rope([v3(0.0, 1.10, 0.52), v3(0.0, 1.32, 0.78), v3(0.0, 1.54, 0.92)], [0.20, 0.135, 0.105])
+    c.k = 0.035
+    c.rope([v3(0.0, 1.57, 0.90), v3(0.0, 1.42, 1.10), v3(0.0, 1.28, 1.24)], [0.110, 0.085, 0.066])
+    c.egg(v3(0.0, 1.25, 1.26), v3(0.070, 0.060, 0.062))
+    for m in [1.0f32, -1.0] { c.rope([v3(0.055 * m, 1.63, 0.88), v3(0.085 * m, 1.76, 0.86), v3(0.095 * m, 1.87, 0.88)], [0.030, 0.036, 0.010]) }
+    c.k = 0.05
+    c.legs(0.15, -0.58, 0.44, 0.74, 0.10, 0.046, 0.07)
+    c.k = 0.03
+    c.bend([v3(0.0, 1.12, -0.74), v3(0.02, 0.86, -0.86), v3(0.02, 0.46, -0.82)], 0.035, 0.055, 0.02)
+    k.stamp(c.cut_in(HIDE, coat, 0.024, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    // The clipped mane.
+    k.look = HIDE
+    k.dye = RAVEN
+    for i in 0..9 { let t = f(i) / 8.0; let p = v3(0.0, mix(1.22, 1.66, t), mix(0.50, 0.82, t)); k.taper(p.x, p.y, p.z, 0.05, 0.10, 0.13, 0.03, 0.04) }
+    k.look = VOID
+    k.dye = 0
+    for m in [1.0f32, -1.0] { k.ball(v3(0.090 * m, 1.50, 1.04), v3(0.018, 0.022, 0.022), 7); k.ball(v3(0.035 * m, 1.26, 1.315), v3(0.012, 0.014, 0.010), 6) }
+    // Headband, plume, a collar of bells.
+    k.look = FLAG
+    k.dye = plume
+    k.tube([v3(cos(f(i) / 12.0 * TAU) * 0.115, 1.555 + sin(f(i) / 12.0 * TAU) * 0.085, 0.985 - sin(f(i) / 12.0 * TAU) * 0.055) for i in 0..13], [0.018], 5)
+    k.turned(0.0, 1.66, 0.93, [v2(0.03, 0.0), v2(0.085, 0.10), v2(0.10, 0.22), v2(0.05, 0.33), v2(0.0, 0.37)], 9)
+    k.dye = YELLOW
+    k.turned(0.0, 1.67, 0.93, [v2(0.092, 0.08), v2(0.108, 0.12), v2(0.108, 0.15), v2(0.09, 0.17)], 9)
+    k.dye = SCARLET
+    let neck: Vec<V3> = [v3(sin(f(i) / 14.0 * TAU) * 0.185, 1.13 + cos(f(i) / 14.0 * TAU) * 0.165, 0.665 + cos(f(i) / 14.0 * TAU) * 0.10 * -1.0) for i in 0..15]
+    k.tube(neck, [0.026], 6)
+    k.look = GOLD
+    k.dye = 0
+    for i in 4..11 { let p = neck[i]; k.ball(p.add(v3(0.0, -0.055, 0.03)), v3(0.034, 0.038, 0.034), 7) }
+    if load > 0 {
+        k.look = FLAG
+        for b in 0..5 { k.dye = [plume, YELLOW, plume, COBALT, plume][b]; let z0 = -0.46 + 0.16 * f(b); k.sheet(12, 1, { u, v => let a = mix(-1.35, 1.35, u); v3(sin(a) * 0.295, 0.97 + cos(a) * 0.33, z0 + 0.16 * v) }) }
+        k.look = WOOD
+        k.dye = 0
+        for z in [-0.34f32, 0.16] { for m in [1.0f32, -1.0] { k.rod(v3(0.22 * m, 1.14, z), v3(-0.07 * m, 1.52, z), 0.024, 5) } }
+        for m in [1.0f32, -1.0] {
+            k.look = CLOTH
+            k.dye = load
+            k.tube([v3(0.42 * m, 0.98, -0.50), v3(0.43 * m, 0.98, -0.42), v3(0.43 * m, 0.98, 0.22), v3(0.42 * m, 0.98, 0.30)], [0.10, 0.19, 0.19, 0.10], 11)
+            for q in 0..3 { let z = -0.36 + 0.26 * f(q); k.mark([v3(0.43 * m + cos(f(i) / 10.0 * TAU) * 0.20, 0.98 + sin(f(i) / 10.0 * TAU) * 0.20, z) for i in 0..11], 2.0, 7) }
+        }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A goat of the hills, 0.6 m at the shoulder, looking along +z. `low` browses.
+pub fn Kit.goat(mut k: Kit, coat: u32, low: bool) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.06
+    c.egg(v3(0.0, 0.50, -0.04), v3(0.135, 0.145, 0.33))
+    c.egg(v3(0.0, 0.50, 0.18), v3(0.115, 0.145, 0.15))
+    let hy: f32 = if low { 0.30 } else { 0.80 }
+    let hz: f32 = if low { 0.56 } else { 0.43 }
+    c.rope([v3(0.0, 0.58, 0.24), v3(0.0, mix(0.58, hy, 0.6), mix(0.24, hz, 0.7)), v3(0.0, hy, hz)], [0.095, 0.070, 0.058])
+    c.k = 0.02
+    c.rope([v3(0.0, hy + 0.01, hz), v3(0.0, hy - 0.07, hz + 0.15)], [0.060, 0.038])
+    for m in [1.0f32, -1.0] { c.rope([v3(0.05 * m, hy + 0.02, hz - 0.01), v3(0.13 * m, hy - 0.03, hz - 0.01)], [0.026, 0.022]) }
+    c.rope([v3(0.0, hy - 0.10, hz + 0.14), v3(0.0, hy - 0.20, hz + 0.13)], [0.020, 0.006])
+    c.rope([v3(0.0, 0.58, -0.34), v3(0.0, 0.66, -0.40)], [0.030, 0.022])
+    c.k = 0.03
+    for m in [1.0f32, -1.0] { for z in [-0.26f32, 0.20] { c.rope([v3(0.075 * m, 0.42, z), v3(0.075 * m, 0.22, z - 0.02), v3(0.075 * m, 0.02, z + 0.02 * m)], [0.052, 0.028, 0.024]) } }
+    k.stamp(c.cut_in(HIDE, coat, 0.017, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    k.look = PAINTED
+    k.dye = GRAPHITE
+    for m in [1.0f32, -1.0] { k.tube(curve([v3(0.028 * m, hy + 0.05, hz), v3(0.045 * m, hy + 0.15, hz - 0.05), v3(0.07 * m, hy + 0.17, hz - 0.14)], 3), [0.020, 0.019, 0.016, 0.013, 0.010, 0.007, 0.004], 6) }
+    k.look = VOID
+    k.dye = 0
+    for m in [1.0f32, -1.0] { k.ball(v3(0.046 * m, hy + 0.00, hz + 0.06), v3(0.010, 0.012, 0.012), 6) }
+    k.look = look
+    k.dye = dye
+}
+
+/// A hen, or with `tail` over 0 a cock, 0.35 m high.
+pub fn Kit.hen(mut k: Kit, x: f32, y: f32, z: f32, turn: f32, body: u32, tail: u32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)))
+    k.look = PLUME
+    k.dye = body
+    k.ball(v3(0.0, 0.18, 0.0), v3(0.085, 0.090, 0.130), 10)
+    k.tube([v3(0.0, 0.21, 0.08), v3(0.0, 0.29, 0.12), v3(0.0, 0.34, 0.13)], [0.060, 0.042, 0.034], 8)
+    k.ball(v3(0.0, 0.355, 0.135), v3(0.036, 0.036, 0.040), 8)
+    let long: f32 = if tail > 0 { 0.24 } else { 0.13 }
+    k.dye = if tail > 0 { tail } else { body }
+    k.look = LEAF
+    for i in 0..7 { let a = (f(i) - 3.0) * 0.20; k.leaf(v3(0.0, 0.21, -0.09), v3(sin(a) * 0.5, 0.85 - abs(a) * 0.4, -0.75).norm(), v3(0.6, 0.4, 0.7), long, 0.05) }
+    for m in [1.0f32, -1.0] { k.look = LEAF; k.dye = body; for i in 0..3 { k.leaf(v3(0.082 * m, 0.22 - 0.025 * f(i), 0.05), v3(0.05 * m, -0.18, -1.0).norm(), v3(m, 0.2, 0.0), 0.15, 0.045) } }
+    k.look = PAINTED
+    k.dye = SCARLET
+    for i in 0..3 { k.ball(v3(0.0, 0.398 - 0.006 * abs(f(i) - 1.0), 0.112 + 0.022 * f(i)), v3(0.010, 0.018, 0.013), 5) }
+    k.ball(v3(0.0, 0.318, 0.168), v3(0.012, 0.022, 0.010), 5)
+    k.dye = MUSTARD
+    k.tube([v3(0.0, 0.352, 0.165), v3(0.0, 0.346, 0.205)], [0.013, 0.002], 5)
+    for m in [1.0f32, -1.0] { k.tube([v3(0.035 * m, 0.10, 0.01), v3(0.037 * m, 0.0, 0.02), v3(0.037 * m, 0.0, 0.07)], [0.011, 0.009, 0.005], 5) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A peacock looking along +z: train laid down behind it, or `open` like a fan.
+pub fn Kit.peacock(mut k: Kit, x: f32, y: f32, z: f32, turn: f32, s: f32, open: bool) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)).then(scale(s, s, s)))
+    let rows: u64 = if open { 5 } else { 6 }
+    for r in 0..rows {
+        let n: u64 = if open { 21 - r * 2 } else { 7 }
+        for i in 0..n {
+            let t = if n > 1 { f(i) / f(n - 1) * 2.0 - 1.0 } else { 0.0 }
+            let long = if open { 1.12 - 0.16 * f(r) } else { 1.40 - 0.20 * f(r) }
+            let root = v3(0.0, 0.40, -0.14)
+            let tip = if open { let a = t * 1.50; root.add(v3(sin(a) * long, cos(a) * long * 0.95, -0.10 - 0.02 * f(r) * -1.0)) } else { root.add(v3(t * 0.24 * (1.2 - 0.12 * f(r)), -0.30 - 0.03 * abs(t), -long)) }
+            let d = tip.sub(root).norm()
+            let nrm = if open { v3(0.0, 0.15, 1.0) } else { v3(t * 0.5, 1.0, -0.1) }
+            k.look = LEAF
+            k.dye = [EMERALD, GREEN, DEEP_GREEN][(i + r) % 3]
+            k.leaf(root.lerp(tip, if open { 0.18 } else { 0.10 }), d, nrm.go(d, -nrm.dot(d)).norm(), long * 0.86, if open { 0.12 } else { 0.10 })
+            k.mark([root, tip], 1.0, 5)
+            // The eye of each feather.
+            let e = root.lerp(tip, 0.93).go(nrm, 0.014)
+            k.look = PAINTED
+            k.dye = MUSTARD
+            k.ball(e, if open { v3(0.052, 0.060, 0.012) } else { v3(0.044, 0.012, 0.055) }, 7)
+            k.dye = COBALT
+            k.ball(e.go(nrm, 0.010), if open { v3(0.030, 0.036, 0.012) } else { v3(0.026, 0.012, 0.032) }, 6)
+        }
+    }
+    k.look = PLUME
+    k.dye = COBALT
+    k.ball(v3(0.0, 0.40, 0.02), v3(0.13, 0.13, 0.22), 11)
+    k.tube(curve([v3(0.0, 0.44, 0.14), v3(0.0, 0.60, 0.24), v3(0.0, 0.76, 0.21), v3(0.0, 0.86, 0.22)], 3), [0.10, 0.085, 0.070, 0.058, 0.050, 0.045, 0.040, 0.038, 0.036, 0.036], 9)
+    k.ball(v3(0.0, 0.885, 0.235), v3(0.042, 0.042, 0.052), 9)
+    k.look = PAINTED
+    k.dye = IVORY
+    k.tube([v3(0.0, 0.88, 0.275), v3(0.0, 0.868, 0.335)], [0.014, 0.003], 5)
+    for m in [1.0f32, -1.0] { k.ball(v3(0.034 * m, 0.895, 0.25), v3(0.010, 0.014, 0.020), 6) }
+    for i in 0..5 { let a = (f(i) - 2.0) * 0.20; let p = v3(sin(a) * 0.10, 0.925 + cos(a) * 0.12, 0.225 - 0.02 * f(i)); k.mark([v3(0.0, 0.92, 0.23), p], 1.4, 2); k.dye = COBALT; k.ball(p, v3(0.014, 0.014, 0.012), 5) }
+    k.dye = OCHRE
+    for m in [1.0f32, -1.0] { k.look = LEAF; for i in 0..4 { k.leaf(v3(0.125 * m, 0.44 - 0.03 * f(i), 0.10), v3(0.06 * m, -0.10, -1.0).norm(), v3(m, 0.3, 0.0), 0.30, 0.055) }; k.look = PAINTED; k.tube([v3(0.05 * m, 0.29, 0.02), v3(0.055 * m, 0.14, 0.0), v3(0.055 * m, 0.0, 0.03), v3(0.055 * m, 0.0, 0.11)], [0.020, 0.014, 0.012, 0.006], 5) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A tiger, 0.95 m at the shoulder, on its way along +z with its head low.
+pub fn Kit.tiger(mut k: Kit) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.10
+    c.egg(v3(0.0, 0.70, -0.10), v3(0.22, 0.23, 0.72))
+    c.egg(v3(0.0, 0.76, 0.45), v3(0.21, 0.27, 0.27))
+    c.egg(v3(0.0, 0.74, -0.62), v3(0.20, 0.25, 0.27))
+    c.rope([v3(0.0, 0.80, 0.58), v3(0.0, 0.79, 0.84), v3(0.0, 0.77, 0.98)], [0.19, 0.165, 0.15])
+    c.k = 0.03
+    c.egg(v3(0.0, 0.79, 1.02), v3(0.165, 0.150, 0.150))
+    c.egg(v3(0.0, 0.725, 1.16), v3(0.090, 0.070, 0.085))
+    for m in [1.0f32, -1.0] { c.egg(v3(0.115 * m, 0.93, 0.98), v3(0.045, 0.050, 0.025)) }
+    c.k = 0.05
+    let gait: [(f32, f32, f32); 4] = [(1.0, 0.44, 0.20), (-1.0, 0.44, -0.16), (1.0, -0.62, -0.18), (-1.0, -0.62, 0.20)]
+    for g in gait { c.rope([v3(0.12 * g.0, 0.62, g.1), v3(0.13 * g.0, 0.34, g.1 + g.2 * 0.4 + if g.1 < 0.0 { -0.06 } else { 0.03 }), v3(0.12 * g.0, 0.07, g.1 + g.2)], [0.125, 0.075, 0.062]); c.egg(v3(0.12 * g.0, 0.05, g.1 + g.2 + 0.05), v3(0.075, 0.05, 0.10)) }
+    c.k = 0.03
+    c.bend([v3(0.0, 0.82, -0.84), v3(0.05, 0.56, -1.10), v3(0.10, 0.52, -1.36), v3(0.10, 0.72, -1.52)], 0.050, 0.044, 0.036)
+    k.stamp(c.cut_in(HIDE, ORANGE, 0.022, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    // White on belly, cheeks, muzzle and over the eyes.
+    k.look = PLUME
+    k.dye = WHITE
+    for m in [1.0f32, -1.0] { k.ball(v3(0.048 * m, 0.705, 1.205), v3(0.052, 0.042, 0.052), 8); k.ball(v3(0.120 * m, 0.730, 1.085), v3(0.050, 0.075, 0.040), 8); k.ball(v3(0.062 * m, 0.885, 1.125), v3(0.034, 0.022, 0.025), 7) }
+    k.look = PAINTED
+    k.dye = SALMON
+    k.ball(v3(0.0, 0.745, 1.250), v3(0.026, 0.018, 0.014), 6)
+    k.look = GOLD
+    for m in [1.0f32, -1.0] { k.dye = 0; k.ball(v3(0.066 * m, 0.835, 1.150), v3(0.022, 0.019, 0.016), 7); k.mark([v3(0.066 * m, 0.848, 1.170), v3(0.066 * m, 0.824, 1.170)], 2.8, 0) }
+    k.look = FLAG
+    k.dye = EBONY
+    // Stripes, thick in the middle, laid over back and flanks.
+    for m in [1.0f32, -1.0] {
+        for i in 0..15 {
+            let z = -0.80 + 0.093 * f(i)
+            let q = sqrt(max(1.0 - (z + 0.10) * (z + 0.10) / 0.86, 0.05))
+            let lean = 0.05 * sin(f(i) * 2.3)
+            let w = 0.236 * q
+            let h = 0.26 * q
+            let lo = if i % 2 == 0 { 1.95f32 } else { 1.35 }
+            let line: Vec<V3> = []
+            for j in 0..7 { let a = mix(0.06, lo, f(j) / 6.0); line.push(v3(m * sin(a) * w, 0.735 + cos(a) * h, z + lean * f(j) / 6.0)) }
+            k.tube(line, [0.012, 0.019, 0.024, 0.024, 0.020, 0.014, 0.004], 5)
+        }
+        for i in 0..4 { let a = 0.35 + 0.42 * f(i); k.tube([v3(m * 0.125 * sin(a), 0.80 + 0.145 * cos(a), 1.02), v3(m * 0.160 * sin(a), 0.80 + 0.158 * cos(a), 0.96)], [0.006, 0.013], 5) }
+        for g in gait { if g.0 == m { for i in 0..3 { let y = 0.46 - 0.12 * f(i); let z = g.1 + g.2 * (0.62 - y) * 1.3; k.tube([v3(0.19 * m, y, z + 0.05), v3(0.205 * m, y - 0.01, z), v3(0.185 * m, y, z - 0.07)], [0.004, 0.013, 0.004], 5) } } }
+    }
+    for i in 0..6 { let t = f(i) / 5.0; let p = v3(0.10 * t, mix(0.60, 0.66, t * t) - 0.08 * sin(t * PI), mix(-1.06, -1.50, t)); k.turned(p.x, p.y - 0.02, p.z, [v2(0.045, 0.0), v2(0.052, 0.02), v2(0.045, 0.04)], 8) }
+    for m in [1.0f32, -1.0] { for i in 0..3 { k.mark([v3(0.06 * m, 0.70 - 0.012 * f(i), 1.24), v3(0.24 * m, 0.72 - 0.045 * f(i), 1.20)], 1.2, 4) } }
+    k.look = look
+    k.dye = dye
+}
+
+/// An elephant 2.5 m high, looking along +z, its face painted, with a blanket and a wooden seat for four on its back.
+/// The seat is at 2.72 m, the mahout's place on the neck at about 2.35 m.
+pub fn Kit.tusker(mut k: Kit, cloth: u32, seat: bool) needs { std.tasks.Tasks } {
+    let look = k.look
+    let dye = k.dye
+    let c = Clay.new()
+    c.k = 0.20
+    c.egg(v3(0.0, 1.56, -0.28), v3(0.66, 0.68, 1.10))
+    c.egg(v3(0.0, 1.66, 0.38), v3(0.54, 0.60, 0.56))
+    c.egg(v3(0.0, 1.62, -0.96), v3(0.54, 0.62, 0.48))
+    c.k = 0.12
+    c.egg(v3(0.0, 1.98, 1.08), v3(0.42, 0.44, 0.40))
+    for m in [1.0f32, -1.0] { c.egg(v3(0.17 * m, 2.30, 1.05), v3(0.20, 0.18, 0.24)) }
+    c.k = 0.06
+    c.rope([v3(0.0, 1.92, 1.36), v3(0.0, 1.56, 1.58), v3(0.0, 1.10, 1.62), v3(0.0, 0.62, 1.58), v3(0.04, 0.26, 1.66), v3(0.06, 0.20, 1.84)], [0.26, 0.205, 0.165, 0.125, 0.095, 0.075])
+    c.egg(v3(0.0, 1.62, 1.28), v3(0.20, 0.15, 0.22))
+    for m in [1.0f32, -1.0] {
+        c.tilted(v3(0.62 * m, 1.94, 0.88), v3(0.055, 0.50, 0.42), turn_y(0.95 * m))
+        c.tilted(v3(0.66 * m, 1.58, 0.90), v3(0.045, 0.34, 0.26), turn_y(0.95 * m))
+    }
+    c.k = 0.09
+    let feet: [(f32, f32, f32); 4] = [(1.0, 0.46, 0.14), (-1.0, 0.46, -0.10), (1.0, -0.98, -0.12), (-1.0, -0.98, 0.16)]
+    for g in feet { c.rope([v3(0.36 * g.0, 1.36, g.1), v3(0.37 * g.0, 0.72, g.1 + g.2 * 0.5), v3(0.36 * g.0, 0.10, g.1 + g.2)], [0.30, 0.215, 0.205]) }
+    c.k = 0.03
+    c.bend([v3(0.0, 1.86, -1.40), v3(0.03, 1.40, -1.52), v3(0.02, 0.86, -1.46)], 0.055, 0.040, 0.030)
+    k.stamp(c.cut_in(HIDE, 0, 0.048, .Slices(v3(0.0, 0.0, 1.0))), Xf {})
+    k.look = PAINTED
+    k.dye = CREAM
+    for g in feet { for i in 0..4 { let a = -0.75 + 0.5 * f(i); k.ball(v3(0.36 * g.0 + sin(a) * 0.205, 0.075, g.1 + g.2 + cos(a) * 0.205), v3(0.045, 0.055, 0.030), 7) } }
+    for m in [1.0f32, -1.0] { k.tube(curve([v3(0.17 * m, 1.66, 1.42), v3(0.22 * m, 1.42, 1.66), v3(0.20 * m, 1.36, 1.90)], 4), [0.060, 0.057, 0.053, 0.048, 0.042, 0.036, 0.028, 0.020, 0.010], 8) }
+    k.look = VOID
+    k.dye = 0
+    for m in [1.0f32, -1.0] { k.ball(v3(0.335 * m, 1.98, 1.32), v3(0.030, 0.034, 0.034), 7) }
+    // Chalk flowers on forehead and trunk.
+    k.look = PAINTED
+    for q in 0..3 { let y = [2.10f32, 1.86, 1.52][q]; let z = [1.545f32, 1.70, 1.80][q]; for i in 0..7 { let a = f(i) / 7.0 * TAU; let r: f32 = [0.13f32, 0.095, 0.075][q]; k.dye = [WHITE, SCARLET, YELLOW][q]; k.ball(v3(cos(a) * r, y + sin(a) * r, z - 0.05 * abs(cos(a))), v3(0.030, 0.030, 0.016), 6) }; k.dye = [SCARLET, YELLOW, WHITE][q]; k.ball(v3(0.0, y, z + 0.005), v3(0.034, 0.034, 0.018), 7) }
+    // The wrinkles of the trunk.
+    for i in 0..13 { let t = f(i) / 12.0; let y = mix(1.42, 0.42, t); let r = mix(0.19, 0.115, t); let z = 1.60 - 0.03 * sin(t * PI) * -1.0; k.mark([v3(sin(a) * r, y - 0.015 * cos(a), z + cos(a) * r) for a in [-1.0f32, -0.5, 0.0, 0.5, 1.0]], 1.4, 0) }
+    // The blanket.
+    let bands: [u32; 7] = [YELLOW, cloth, cloth, EMERALD, cloth, cloth, YELLOW]
+    k.look = FLAG
+    for b in 0..7 { k.dye = bands[b]; let z0 = -1.02 + 0.20 * f(b); k.sheet(18, 1, { u, v => let a = mix(-1.42, 1.42, u); let z = z0 + 0.20 * v; let q = sqrt(max(1.0 - (z + 0.28) * (z + 0.28) / 1.75, 0.1)); v3(sin(a) * 0.735 * q, 1.57 + cos(a) * 0.76 * q, z) }) }
+    k.look = GOLD
+    k.dye = 0
+    for m in [1.0f32, -1.0] { for i in 0..8 { let z = -0.98 + 0.185 * f(i); let q = sqrt(max(1.0 - (z + 0.28) * (z + 0.28) / 1.75, 0.1)); k.ball(v3(m * 0.745 * q, 1.60, z), v3(0.030, 0.045, 0.030), 6) } }
+    if seat {
+        // A wooden frame with a rail and cushions, tied under the belly.
+        k.look = WOOD
+        k.dye = 0
+        k.box(-0.62, 2.28, -0.98, 0.62, 2.38, 0.38)
+        k.look = CLOTH
+        k.dye = SCARLET
+        k.box(-0.56, 2.38, -0.92, 0.56, 2.52, 0.32)
+        k.look = WOOD
+        for m in [1.0f32, -1.0] { for z in [-0.96f32, -0.30, 0.36] { k.rod(v3(0.62 * m, 2.20, z), v3(0.66 * m, 2.78, z), 0.032, 6) }; k.dye = 0; k.rod(v3(0.66 * m, 2.76, -0.99), v3(0.66 * m, 2.76, 0.39), 0.034, 6) }
+        for z in [-0.97f32, 0.37] { k.rod(v3(-0.66, 2.76, z), v3(0.66, 2.76, z), 0.034, 6) }
+        k.look = CASK
+        for z in [-0.80f32, 0.22] { k.tube([v3(sin(a) * 0.70, 1.55 + cos(a) * 0.76, z) for a in [f(i) / 24.0 * TAU for i in 0..25]], [0.024], 5) }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A bird of the forest on a branch or on the ground: `s` long, in three colors, with a tail behind it.
+pub fn Kit.bright_bird(mut k: Kit, x: f32, y: f32, z: f32, turn: f32, s: f32, one: u32, two: u32, three: u32, tail: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, z).then(turn_y(turn)).then(scale(s, s, s)))
+    k.look = PLUME
+    k.dye = one
+    k.ball(v3(0.0, 0.34, 0.0), v3(0.15, 0.17, 0.25), 10)
+    k.dye = two
+    k.tube([v3(0.0, 0.42, 0.14), v3(0.0, 0.54, 0.22)], [0.125, 0.095], 9)
+    k.ball(v3(0.0, 0.58, 0.24), v3(0.095, 0.092, 0.105), 9)
+    k.look = LEAF
+    k.dye = three
+    for i in 0..5 { let a = (f(i) - 2.0) * 0.10; k.leaf(v3(0.0, 0.34, -0.18), v3(a, -0.10, -1.0).norm(), v3(0.3, 1.0, 0.0), tail, 0.09) }
+    for m in [1.0f32, -1.0] { for i in 0..4 { k.dye = if i % 2 == 0 { three } else { two }; k.leaf(v3(0.145 * m, 0.42 - 0.05 * f(i), 0.12), v3(0.06 * m, -0.24, -1.0).norm(), v3(m, 0.3, 0.0), 0.36, 0.08) } }
+    k.look = PAINTED
+    k.dye = GRAPHITE
+    k.tube([v3(0.0, 0.575, 0.325), v3(0.0, 0.555, 0.46)], [0.030, 0.004], 6)
+    for m in [1.0f32, -1.0] { k.tube([v3(0.06 * m, 0.20, 0.0), v3(0.06 * m, 0.0, 0.03)], [0.022, 0.014], 5); k.mark([v3(0.088 * m, 0.60, 0.285), v3(0.090 * m, 0.594, 0.285)], 2.6, 0) }
+    for i in 0..3 { k.mark([v3(0.0, 0.66, 0.24), v3(0.02 * (f(i) - 1.0), 0.80, 0.16 - 0.03 * f(i))], 1.8, 2) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}

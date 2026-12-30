@@ -1,0 +1,592 @@
+/// The craft of the Newars of the Kathmandu valley: carved struts, lattice windows, gilded doors, roofs in tiers.
+/// Walls stand at local z = 0 and look along +z.
+namespace city
+
+/// A place on a wall whose own upward and outward ways are given: x stays along the wall.
+fn leaning(p: V3, up: V3, side: V3) -> Xf { Xf { x: side, y: up, z: side.cross(up), o: p } }
+
+/// A carved strut from the wall to the eaves: a god with many arms on a lotus, under a tree in leaf. `kind` picks the color.
+pub fn Kit.strut(mut k: Kit, a: V3, b: V3, w: f32, kind: u64) {
+    let up = b.sub(a)
+    let l = up.len()
+    let back = k.put(leaning(a, up.norm(), v3(1.0, 0.0, 0.0)))
+    k.look = PAINTED
+    k.dye = [RUST, UMBER, CHESTNUT][kind % 3]
+    k.box(-w * 0.5, 0.0, -0.045, w * 0.5, l, 0.0)
+    k.dye = MUSTARD
+    k.box(-w * 0.56, l * 0.17, -0.02, w * 0.56, l * 0.20, 0.05)
+    k.box(-w * 0.60, l * 0.95, -0.05, w * 0.60, l, 0.06)
+    // Below, a small crouching figure bears the lotus.
+    let body = [CRIMSON, EMERALD, IVORY, COBALT, AMBER][kind % 5]
+    k.dye = [SALMON, OCHRE, TEAL][kind % 3]
+    k.ball(v3(0.0, l * 0.08, 0.02), v3(w * 0.34, l * 0.065, 0.05), 7)
+    k.dye = ROSE
+    k.ball(v3(0.0, l * 0.225, 0.03), v3(w * 0.48, l * 0.028, 0.07), 8)
+    k.dye = body
+    for m in [1.0f32, -1.0] {
+        k.tube([v3(m * w * 0.10, l * 0.50, 0.03), v3(m * w * 0.24, l * 0.37, 0.07), v3(m * w * 0.10, l * 0.24, 0.04)], [w * 0.14, w * 0.11, w * 0.07], 6)
+        for q in 0..3 { let h = [0.44f32, 0.58, 0.72][q]; k.tube([v3(m * w * 0.14, l * 0.61, 0.03), v3(m * w * 0.46, l * mix(h, 0.60, 0.4), 0.05), v3(m * w * 0.52, l * h, 0.05)], [w * 0.075, w * 0.06, w * 0.05], 5) }
+    }
+    k.ball(v3(0.0, l * 0.555, 0.035), v3(w * 0.20, l * 0.10, 0.06), 8)
+    k.ball(v3(0.0, l * 0.70, 0.05), v3(w * 0.15, l * 0.055, 0.055), 8)
+    k.look = GOLD
+    k.dye = 0
+    k.ball(v3(0.0, l * 0.755, 0.05), v3(w * 0.19, l * 0.025, 0.06), 7)
+    k.ball(v3(0.0, l * 0.785, 0.045), v3(w * 0.09, l * 0.035, 0.04), 6)
+    k.look = PAINTED
+    k.dye = GREEN
+    for q in 0..5 { let t = f(q) / 4.0 - 0.5; k.ball(v3(t * w * 0.95, l * (0.885 - 0.14 * t * t), 0.035), v3(w * 0.15, l * 0.045, 0.05), 6) }
+    k.at = back
+}
+
+/// The winged griffin that holds up a corner of the roof.
+pub fn Kit.griffin(mut k: Kit, a: V3, b: V3, w: f32, dye_: u32) {
+    let up = b.sub(a).norm()
+    let l = b.sub(a).len()
+    let flat_ = v3(b.x - a.x, 0.0, b.z - a.z).norm()
+    let side = v3(flat_.z, 0.0, -flat_.x)
+    let back = k.put(leaning(a, up, side))
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-w * 0.35, 0.0, -0.06, w * 0.35, l, -0.01)
+    k.look = PAINTED
+    k.dye = dye_
+    k.tube([v3(0.0, l * 0.18, 0.03), v3(0.0, l * 0.42, 0.07), v3(0.0, l * 0.66, 0.10), v3(0.0, l * 0.80, 0.13)], [w * 0.30, w * 0.40, w * 0.36, w * 0.26], 8)
+    k.ball(v3(0.0, l * 0.84, 0.17), v3(w * 0.32, l * 0.07, 0.10), 8)
+    for m in [1.0f32, -1.0] {
+        k.dye = dye_
+        k.tube([v3(m * w * 0.26, l * 0.62, 0.08), v3(m * w * 0.44, l * 0.58, 0.20), v3(m * w * 0.36, l * 0.70, 0.27)], [w * 0.13, w * 0.11, w * 0.08], 6)
+        k.tube([v3(m * w * 0.26, l * 0.26, 0.05), v3(m * w * 0.46, l * 0.20, 0.17), v3(m * w * 0.36, l * 0.05, 0.10)], [w * 0.17, w * 0.13, w * 0.08], 6)
+        k.dye = MUSTARD
+        k.prism([v2(m * w * 0.22, l * 0.44), v2(m * w * 0.95, l * 0.62), v2(m * w * 0.98, l * 0.80), v2(m * w * 0.70, l * 0.74), v2(m * w * 0.60, l * 0.84), v2(m * w * 0.40, l * 0.70), v2(m * w * 0.22, l * 0.68)], 0.0, 0.03)
+        k.look = GOLD
+        k.dye = 0
+        k.tube([v3(m * w * 0.18, l * 0.89, 0.15), v3(m * w * 0.30, l * 0.95, 0.14), v3(m * w * 0.22, l * 1.0, 0.16)], [w * 0.07, w * 0.05, 0.008], 5)
+        k.look = PAINTED
+        k.dye = WHITE
+        k.ball(v3(m * w * 0.14, l * 0.855, 0.26), v3(w * 0.07, w * 0.07, 0.02), 6)
+    }
+    k.at = back
+}
+
+/// A latticed window: a frame in steps, a long lintel and sill with curled ends, pillars, and a net of slats before the dark.
+pub fn Kit.newar_window(mut k: Kit, x: f32, y: f32, w: f32, h: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(shift(x, y, 0.0))
+    let a = w * 0.5
+    k.look = VOID
+    k.dye = 0
+    k.box(-a, 0.0, -0.02, a, h, 0.012)
+    k.look = WOOD
+    k.dye = UMBER
+    // The lattice, slats both ways across.
+    let n = umax((h / 0.105).to_u64(), 3)
+    let t: f32 = 0.011
+    for i in 0..n + 3 {
+        for m in [1.0f32, -1.0] {
+            let y0 = (f(i) - 2.6) / f(n) * h
+            let y1 = y0 + w * 1.05
+            let c0 = max(0.0, -y0) / (w * 1.05)
+            let c1 = min(1.0, (h - y0) / (w * 1.05))
+            if c1 <= c0 { continue }
+            let p = v2(mix(-a, a, c0) * m, mix(y0, y1, c0))
+            let q = v2(mix(-a, a, c1) * m, mix(y0, y1, c1))
+            let c: [V3; 4] = [v3(p.x, p.y - t, 0.030), v3(q.x, q.y - t, 0.030), v3(q.x, q.y + t, 0.030), v3(p.x, p.y + t, 0.030)]
+            if m > 0.0 { k.flat([c[0], c[1], c[2], c[3]]) } else { k.flat([c[3], c[2], c[1], c[0]]) }
+        }
+    }
+    // The frame: a dark inner one, a red line, the carved outer one.
+    for s in [1.0f32, -1.0] {
+        k.look = WOOD
+        k.dye = UMBER
+        k.box(s * (a + 0.035) - 0.035, -0.02, -0.02, s * (a + 0.035) + 0.035, h + 0.02, 0.075)
+        k.look = PAINTED
+        k.dye = CRIMSON
+        k.box(s * (a + 0.082) - 0.012, 0.0, -0.02, s * (a + 0.082) + 0.012, h, 0.055)
+        k.look = WOOD
+        k.dye = RUST
+        k.turned(s * (a + 0.13), -0.01, 0.05, [v2(0.042, 0.0), v2(0.042, h * 0.12), v2(0.026, h * 0.16), v2(0.032, h * 0.45), v2(0.026, h * 0.78), v2(0.046, h * 0.86), v2(0.046, h + 0.01)], 7)
+        // The side wings, curved like a drawn curtain.
+        k.dye = UMBER
+        k.prism([v2(s * (a + 0.17), h), v2(s * (a + 0.17), h * 0.30), v2(s * (a + 0.21), h * 0.52), v2(s * (a + 0.30), h * 0.80), v2(s * (a + 0.40), h)], -0.02, 0.035)
+        k.look = PAINTED
+        k.dye = MUSTARD
+        k.ball(v3(s * (a + 0.23), h * 0.80, 0.045), v3(0.030, 0.042, 0.02), 6)
+    }
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-a - 0.46, h, -0.02, a + 0.46, h + 0.055, 0.11)
+    k.box(-a - 0.30, h + 0.055, -0.02, a + 0.30, h + 0.105, 0.15)
+    k.box(-a - 0.30, -0.065, -0.02, a + 0.30, -0.01, 0.13)
+    k.box(-a - 0.20, -0.115, -0.02, a + 0.20, -0.06, 0.09)
+    // Beam ends under the lintel board.
+    k.dye = RUST
+    let e = umax((w / 0.13).to_u64(), 3)
+    for i in 0..e + 1 { let q = mix(-a - 0.22, a + 0.22, f(i) / f(e)); k.box(q - 0.022, h + 0.10, 0.0, q + 0.022, h + 0.145, 0.17) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// The bay window of a palace or a good house: three openings side by side, leaning out over the street.
+pub fn Kit.bay_window(mut k: Kit, x: f32, y: f32, w: f32, h: f32, gold: bool) {
+    let look = k.look
+    let dye = k.dye
+    let a = w * 0.5
+    let wood = if gold { GOLD } else { WOOD }
+    let tint = if gold { 0u32 } else { UMBER }
+    let back = k.put(shift(x, y, 0.0))
+    k.look = wood
+    k.dye = tint
+    k.box(-a, 0.0, -0.02, a, h, 0.26)
+    k.box(-a - 0.10, -0.07, -0.02, a + 0.10, 0.02, 0.36)
+    k.box(-a - 0.06, -0.14, -0.02, a + 0.06, -0.06, 0.26)
+    k.box(-a - 0.12, h * 0.30, -0.02, a + 0.12, h * 0.34, 0.33)
+    k.box(-a - 0.16, h, -0.02, a + 0.16, h + 0.08, 0.40)
+    // Carved brackets below, a row of panels with little figures under the sill.
+    for i in 0..5 { let q = mix(-a * 0.90, a * 0.90, f(i) / 4.0); k.look = wood; k.dye = tint; k.tube([v3(q, -0.40, 0.02), v3(q, -0.26, 0.10), v3(q, -0.12, 0.26)], [0.03, 0.045, 0.04], 6) }
+    for i in 0..6 {
+        let q = mix(-a, a, (f(i) + 0.5) / 6.0)
+        k.look = if gold { GILT } else { PAINTED }
+        k.dye = if gold { 0 } else { [MUSTARD, CRIMSON, EMERALD][i % 3] }
+        k.ball(v3(q, h * 0.15, 0.265), v3(w * 0.045, h * 0.085, 0.035), 7)
+    }
+    for i in 0..3 {
+        let q = mix(-a, a, (f(i) + 0.5) / 3.0)
+        let s = w * 0.115
+        k.look = VOID
+        k.dye = 0
+        k.prism([v2(q - s, h * 0.38), v2(q + s, h * 0.38), v2(q + s, h * 0.76), v2(q + s * 0.6, h * 0.86), v2(q, h * 0.91), v2(q - s * 0.6, h * 0.86), v2(q - s, h * 0.76)], 0.25, 0.268)
+        k.look = wood
+        k.dye = tint
+        for m in 0..3 { let e = q + s * (f(m) - 1.0) * 0.5; k.box(e - 0.008, h * 0.38, 0.262, e + 0.008, h * 0.86, 0.282) }
+        for m in 0..4 { let e = h * (0.46 + 0.10 * f(m)); k.box(q - s, e - 0.008, 0.262, q + s, e + 0.008, 0.282) }
+    }
+    for i in 0..4 { let q = mix(-a + 0.03, a - 0.03, f(i) / 3.0); k.look = wood; k.dye = tint; k.turned(q, h * 0.34, 0.29, [v2(0.045, 0.0), v2(0.045, h * 0.08), v2(0.026, h * 0.11), v2(0.034, h * 0.30), v2(0.026, h * 0.48), v2(0.050, h * 0.55), v2(0.050, h * 0.66)], 7) }
+    // A small tiled roof over it.
+    k.look = if gold { GOLD } else { JHINGATI }
+    k.dye = 0
+    k.sheet(8, 2, { u, v => v3(mix(-a - 0.26, a + 0.26, u), h + 0.07 + 0.26 * v, mix(0.54, 0.0, v)) })
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-a - 0.26, h + 0.02, 0.49, a + 0.26, h + 0.08, 0.55)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// The arch over a sacred door: a gilded leaf-shaped shield with a god in the middle and Garuda at the top. Its foot is at y = 0.
+pub fn Kit.torana(mut k: Kit, w: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(turn_x(0.30))
+    k.look = GOLD
+    k.dye = 0
+    let rim: Vec<V2> = [v2(cos(f(i) / 14.0 * PI) * w * 0.5, sin(f(i) / 14.0 * PI) * w * 0.56) for i in 0..15]
+    k.prism(rim, 0.0, 0.03)
+    k.box(-w * 0.62, -0.04, 0.0, w * 0.62, 0.025, 0.07)
+    k.look = GILT
+    for i in 0..13 { let a = (f(i) + 0.5) / 13.0 * PI; k.ball(v3(cos(a) * w * 0.49, sin(a) * w * 0.55, 0.035), v3(w * 0.055, w * 0.055, 0.03), 6) }
+    // Water beasts at both ends, their snouts curled.
+    for m in [1.0f32, -1.0] { k.tube(curve([v3(m * w * 0.40, 0.05, 0.05), v3(m * w * 0.58, 0.08, 0.06), v3(m * w * 0.68, 0.20, 0.05), v3(m * w * 0.58, 0.25, 0.05)], 3), [0.045, 0.045, 0.042, 0.040, 0.036, 0.032, 0.028, 0.022, 0.018, 0.012], 6) }
+    k.look = PAINTED
+    k.dye = CRIMSON
+    k.prism([v2(cos(f(i) / 10.0 * PI) * w * 0.30, 0.03 + sin(f(i) / 10.0 * PI) * w * 0.36) for i in 0..11], 0.028, 0.036)
+    k.look = GOLD
+    k.dye = 0
+    k.ball(v3(0.0, w * 0.10, 0.05), v3(w * 0.14, w * 0.055, 0.05), 8)
+    k.ball(v3(0.0, w * 0.19, 0.05), v3(w * 0.07, w * 0.09, 0.05), 8)
+    k.ball(v3(0.0, w * 0.305, 0.06), v3(w * 0.050, w * 0.055, 0.045), 8)
+    for m in [1.0f32, -1.0] { for q in 0..3 { k.tube([v3(m * w * 0.05, w * 0.22, 0.05), v3(m * w * 0.15, w * (0.15 + 0.06 * f(q)), 0.055), v3(m * w * 0.20, w * (0.14 + 0.10 * f(q)), 0.05)], [w * 0.020], 5) } }
+    // Garuda spreads his wings over all.
+    let y = w * 0.56
+    k.ball(v3(0.0, y + w * 0.03, 0.06), v3(w * 0.060, w * 0.085, 0.05), 8)
+    k.ball(v3(0.0, y + w * 0.13, 0.07), v3(w * 0.045, w * 0.045, 0.045), 7)
+    for m in [1.0f32, -1.0] { k.prism([v2(m * w * 0.04, y - w * 0.02), v2(m * w * 0.24, y - w * 0.07), v2(m * w * 0.27, y + w * 0.05), v2(m * w * 0.18, y + w * 0.10), v2(m * w * 0.05, y + w * 0.09)], 0.02, 0.05) }
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A gilded double door in a stepped frame, with painted eyes, lamps and vases. `w` and `h` are those of the opening.
+pub fn Kit.newar_door(mut k: Kit, w: f32, h: f32, leaf: u32, leaf_dye: u32) {
+    let look = k.look
+    let dye = k.dye
+    let a = w * 0.5
+    let frames: [(f32, f32, u32, u32); 4] = [(0.30, 0.05, WOOD, UMBER), (0.21, 0.085, PAINTED, CRIMSON), (0.175, 0.105, WOOD, RUST), (0.07, 0.135, GOLD, 0)]
+    for q in frames { k.look = q.2; k.dye = q.3; for s in [1.0f32, -1.0] { k.box(s * (a + q.0 * 0.5) - q.0 * 0.5, 0.0, -0.02, s * (a + q.0 * 0.5) + q.0 * 0.5, h + q.0 * 0.6, q.1) }; k.box(-a - q.0, h, -0.02, a + q.0, h + q.0 * 0.6, q.1) }
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-a - 0.62, h + 0.17, -0.02, a + 0.62, h + 0.25, 0.17)
+    k.box(-a - 0.46, h + 0.25, -0.02, a + 0.46, h + 0.31, 0.21)
+    k.box(-a - 0.52, 0.0, -0.02, a + 0.52, 0.08, 0.20)
+    for s in [1.0f32, -1.0] {
+        k.look = WOOD
+        k.dye = UMBER
+        k.prism([v2(s * (a + 0.30), h + 0.17), v2(s * (a + 0.30), h * 0.45), v2(s * (a + 0.36), h * 0.70), v2(s * (a + 0.46), h * 0.90), v2(s * (a + 0.60), h + 0.17)], -0.02, 0.05)
+        k.look = GOLD
+        k.dye = 0
+        k.ball(v3(s * (a + 0.38), h * 0.90, 0.06), v3(0.045, 0.09, 0.03), 7)
+        // A leaf of the door, its panels raised.
+        k.look = leaf
+        k.dye = leaf_dye
+        k.box(s * a * 0.5 - a * 0.49, 0.08, 0.0, s * a * 0.5 + a * 0.49, h, 0.055)
+        for i in 0..4 {
+            let y0 = mix(0.12, h - 0.02, f(i) / 4.0)
+            let y1 = mix(0.12, h - 0.02, f(i + 1) / 4.0)
+            k.look = if leaf == GOLD { GILT } else { leaf }
+            k.dye = leaf_dye
+            k.box(s * a * 0.5 - a * 0.36, y0 + 0.02, 0.05, s * a * 0.5 + a * 0.36, y1 - 0.02, 0.075)
+            if i == 2 {
+                // The eyes that look back.
+                let c = v2(s * a * 0.5, (y0 + y1) * 0.5)
+                k.look = PAINTED
+                k.dye = WHITE
+                k.prism([v2(c.x - a * 0.30, c.y), v2(c.x, c.y - h * 0.035), v2(c.x + a * 0.30, c.y), v2(c.x, c.y + h * 0.040)], 0.07, 0.084)
+                k.look = VOID
+                k.dye = 0
+                k.prism(ring2(c.x, c.y, a * 0.085, 8), 0.08, 0.092)
+                k.mark([v3(c.x - a * 0.34, c.y + h * 0.045, 0.10), v3(c.x, c.y + h * 0.075, 0.10), v3(c.x + a * 0.34, c.y + h * 0.045, 0.10)], 2.6, 2)
+            } else {
+                k.look = GOLD
+                k.dye = 0
+                k.ball(v3(s * a * 0.5, (y0 + y1) * 0.5, 0.078), v3(a * 0.16, h * 0.045, 0.02), 7)
+            }
+        }
+        k.look = GOLD
+        k.dye = 0
+        k.ball(v3(s * 0.045, h * 0.44, 0.09), v3(0.022, 0.022, 0.022), 6)
+        // The vase of plenty at the foot, a lamp on its chain above.
+        k.turned(s * (a + 0.44), 0.08, 0.16, [v2(0.05, 0.0), v2(0.035, 0.03), v2(0.10, 0.12), v2(0.085, 0.20), v2(0.04, 0.24), v2(0.075, 0.29), v2(0.0, 0.29)], 10)
+        k.look = PETAL
+        for i in 0..5 { k.dye = [CRIMSON, ORANGE, YELLOW][i % 3]; k.ball(v3(s * (a + 0.44) + 0.05 * cos(f(i) * 1.26), 0.42, 0.16 + 0.05 * sin(f(i) * 1.26)), v3(0.04, 0.04, 0.04), 5) }
+        k.look = IRON
+        k.rod(v3(s * (a + 0.50), h + 0.17, 0.16), v3(s * (a + 0.50), h * 0.72, 0.16), 0.008, 4)
+        k.look = GOLD
+        k.turned(s * (a + 0.50), h * 0.72 - 0.06, 0.16, [v2(0.02, 0.0), v2(0.07, 0.03), v2(0.06, 0.055), v2(0.0, 0.05)], 8)
+        k.flame(v3(s * (a + 0.50), h * 0.72 + 0.03, 0.16), 0.045)
+    }
+    let t = k.put(shift(0.0, h + 0.31, 0.10))
+    k.torana(w * 1.35)
+    k.at = t
+    k.look = look
+    k.dye = dye
+}
+
+/// One square roof of a pagoda: `out_` its half width at the eaves, `in_` at the top, corners lifted a little.
+pub fn Kit.tier_roof(mut k: Kit, y: f32, out_: f32, in_: f32, rise: f32, look_: u32, dye_: u32) {
+    let look = k.look
+    let dye = k.dye
+    let e = Eaves { y, out_, in_, rise }
+    let slant = sqrt(rise * rise + (out_ - in_) * (out_ - in_))
+    let metal = look_ == GOLD
+    for s in 0..4 {
+        k.skin(14, 6, { _, _ => (look_, dye_) }, { u, v => v2((u - 0.5) * 2.0 * mix(out_, in_, v) + 40.0, v * slant) }, { u, v => e.at(s, u, v) })
+        // Two boards at the eaves, the lower one striped, and the dark underside.
+        k.look = WOOD
+        k.dye = UMBER
+        k.sheet(14, 1, { u, v => e.at(s, u, 0.0).add(v3(0.0, -0.075 * (1.0 - v), 0.0)) })
+        k.dye = RUST
+        k.sheet(14, 1, { u, v => let p = e.at(s, u, 0.0); let q = v3(p.x * in_ / out_, y - 0.02, p.z * in_ / out_); q.lerp(p.add(v3(0.0, -0.10, 0.0)), 1.0 - v) })
+        if s > 1 { continue }
+        let wide = out_ * 2.0
+        let n = (wide / 0.17).to_u64()
+        for i in 0..n {
+            let a = (f(i) + 0.08) / f(n)
+            let b = (f(i) + 0.92) / f(n)
+            k.look = PAINTED
+            k.dye = [CRIMSON, MUSTARD, EMERALD, MUSTARD][i % 4]
+            let p = e.at(s, a, 0.0)
+            let q = e.at(s, b, 0.0)
+            let in1 = v3(p.x * 0.985, p.y - 0.075, p.z * 0.985)
+            let in2 = v3(q.x * 0.985, q.y - 0.075, q.z * 0.985)
+            k.flat([in1.add(v3(0.0, -0.085, 0.0)), in2.add(v3(0.0, -0.085, 0.0)), in2, in1])
+        }
+        if metal {
+            // Sheets of gilded copper meet in raised seams.
+            let m = (wide / 0.42).to_u64()
+            k.look = look_
+            k.dye = dye_
+            for i in 1..m {
+                let x = (f(i) / f(m) * 2.0 - 1.0) * out_
+                let top = if abs(x) <= in_ { 1.0f32 } else { (out_ - abs(x)) / (out_ - in_) }
+                k.tube([ { let v = top * f(j) / 5.0; let w = mix(out_, in_, v); e.at(s, (x / w + 1.0) * 0.5, v).add(v3(0.0, 0.012, 0.0)) } for j in 0..6], [0.020], 4)
+            }
+        } else {
+            // The lowest tiles end in small round faces, and grass has taken root between some.
+            let m = (wide / 0.24).to_u64()
+            k.look = look_
+            k.dye = dye_
+            for i in 0..m { let p = e.at(s, (f(i) + 0.5) / f(m), 0.0); k.ball(p.add(v3(0.0, 0.025, 0.0)), v3(0.060, 0.045, 0.060), 6) }
+            for _ in 0..(wide * 0.9).to_u64() { let u = k.dice.span(0.1, 0.9); let v = k.dice.span(0.1, 0.8); k.tuft(e.at(s, u, v), 0.20, 5, 0.5, [OLIVE, SAGE, GREEN]) }
+        }
+        // Little bells along the eaves, each with a leaf that catches the wind.
+        let b = umax((wide / 0.36).to_u64(), 5)
+        for i in 0..b {
+            let p = e.at(s, (f(i) + 0.5) / f(b), 0.0)
+            k.look = GOLD
+            k.dye = 0
+            k.taper(p.x, p.y - 0.29, p.z, 0.075, 0.075, 0.10, 0.03, 0.03)
+            k.ball(v3(p.x, p.y - 0.36, p.z), v3(0.026, 0.045, 0.026), 5)
+        }
+    }
+    for s in 0..4 {
+        // The ridge that runs down to the corner, and the gilded bird that ends it.
+        k.look = look_
+        k.dye = dye_
+        k.tube([e.at(s, 1.0, f(i) / 6.0).add(v3(0.0, 0.03, 0.0)) for i in 0..7], [0.055], 6)
+        if s == 2 { continue }
+        if !metal { for i in 0..(slant / 0.22).to_u64() { k.ball(e.at(s, 1.0, f(i) * 0.22 / slant).add(v3(0.0, 0.065, 0.0)), v3(0.075, 0.050, 0.075), 6) } }
+        let c = e.at(s, 1.0, 0.0)
+        let o = v3(c.x, 0.0, c.z).norm()
+        k.look = GOLD
+        k.dye = 0
+        k.tube([c.go(o, -0.10).add(v3(0.0, 0.05, 0.0)), c.go(o, 0.10).add(v3(0.0, 0.08, 0.0)), c.go(o, 0.20).add(v3(0.0, 0.24, 0.0)), c.go(o, 0.15).add(v3(0.0, 0.36, 0.0))], [0.050, 0.055, 0.035, 0.008], 6)
+        k.ball(c.add(v3(0.0, 0.17, 0.0)), v3(0.060, 0.055, 0.060), 7)
+        k.ball(c.go(o, 0.07).add(v3(0.0, 0.25, 0.0)), v3(0.035, 0.035, 0.035), 6)
+        k.tube([c.go(o, -0.05).add(v3(0.0, 0.17, 0.0)), c.go(o, -0.17).add(v3(0.0, 0.30, 0.0))], [0.035, 0.010], 5)
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A row of brick ends or carved snouts along a wall `half` wide on both sides.
+pub fn Kit.dentils(mut k: Kit, half: f32, y: f32, z: f32, step_: f32, size: f32) {
+    let n = (half * 2.0 / step_).to_u64()
+    for i in 0..n { let x = mix(-half, half, (f(i) + 0.5) / f(n)); k.box(x - size * 0.5, y, z - 0.02, x + size * 0.5, y + size, z + size * 0.9) }
+}
+
+/// A temple in the way of the valley: `half` the half width of the hall, `over` how far the lowest roof reaches out, `tiers` roofs
+/// one above the other, each smaller, with a gilded pinnacle. Its base is at y = 0.
+pub fn Kit.pagoda(mut k: Kit, half: f32, tall: f32, tiers: u64, over: f32, roof: u32, roof_dye: u32, wall: u32, wall_dye: u32) {
+    let look = k.look
+    let dye = k.dye
+    let y: f32 = 0.0
+    let w = half
+    let h = tall
+    // A golden temple has doors of silver.
+    let leaf = if roof == GOLD { PAINTED } else { GOLD }
+    let leaf_dye = if roof == GOLD { GRAPHITE } else { 0u32 }
+    // The gilded ribbon that hangs from the pinnacle down over every roof, for the god to come down by.
+    let ribbon: Vec<V3> = []
+    for i in 0..tiers {
+        let next = w * 0.68
+        let out_ = w + over * power(0.80, f(i))
+        let rise = (out_ - next) * 0.66
+        k.look = wall
+        k.dye = wall_dye
+        k.box(-w, y, -w, w, y + h, w)
+        k.look = WOOD
+        k.dye = UMBER
+        for q in [(1.0f32, 1.0f32), (-1.0, 1.0), (1.0, -1.0)] {
+            k.block(q.0 * w, y, q.1 * w, 0.16, h, 0.16)
+            k.look = PAINTED
+            k.dye = MUSTARD
+            for e in [0.10f32, 0.30, 0.52] { k.block(q.0 * w, y + h * e, q.1 * w, 0.19, 0.035, 0.19) }
+            k.look = WOOD
+            k.dye = UMBER
+        }
+        // A cornice in three courses: beam, snouts, beam.
+        let c = y + h * 0.45
+        k.box(-w - 0.05, c - 0.10, -w - 0.05, w + 0.05, c - 0.04, w + 0.05)
+        k.box(-w - 0.11, c + 0.03, -w - 0.11, w + 0.11, c + 0.075, w + 0.11)
+        k.box(-w - 0.07, y + h - 0.16, -w - 0.07, w + 0.07, y + h - 0.04, w + 0.07)
+        for s in 0..2 {
+            let back = k.put(turn_y(f(s) * PI * 0.5).then(shift(0.0, 0.0, w)))
+            k.look = PAINTED
+            k.dye = OCHRE
+            k.dentils(w, c - 0.045, 0.03, 0.15, 0.075)
+            if i == 0 {
+                let dw = clamp_(w * 0.52, 0.44, 0.86)
+                let dh = min(h * 0.42, dw * 1.9)
+                k.newar_door(dw, dh, leaf, leaf_dye)
+                if w > 1.3 { for m in [1.0f32, -1.0] { k.newar_window(m * w * 0.70, y + h * 0.16, 0.34, h * 0.28) } }
+            } else {
+                let n: u64 = if w > 0.8 { 3 } else { 1 }
+                for j in 0..n { let x = if n == 1 { 0.0f32 } else { (f(j) - 1.0) * w * 0.62 }; k.newar_window(x, y + h * 0.10, min(w * 0.34, 0.42), h * 0.30) }
+            }
+            // The struts.
+            let n = 3 + umin((w * 2.2).to_u64(), 5)
+            for j in 0..n {
+                let x = mix(-w * 0.80, w * 0.80, f(j) / f(n - 1))
+                let spread = x / w * (out_ - w) * 0.30
+                let a = v3(x, y + h * 0.47, 0.05)
+                let b = v3(x + spread * 0.0, y + h - 0.02, (out_ - w) * 0.74)
+                k.strut(a, b, 0.24, j + i + s)
+            }
+            k.at = back
+        }
+        for q in [(1.0f32, 1.0f32), (-1.0, 1.0), (1.0, -1.0)] {
+            let r = w + (out_ - w) * 0.78
+            k.griffin(v3(q.0 * (w + 0.05), y + h * 0.46, q.1 * (w + 0.05)), v3(q.0 * r, y + h + 0.02, q.1 * r), 0.24, [EMERALD, CRIMSON, AMBER][i % 3])
+        }
+        k.tier_roof(y + h, out_, next * 1.02, rise, roof, roof_dye)
+        let e = Eaves { y: y + h, out_, in_: next * 1.02, rise }
+        for q in [0.0f32, 0.25, 0.5, 0.75, 1.0] { ribbon.push(e.at(0, 0.5, q).add(v3(0.0, 0.035, 0.03))) }
+        y += h + rise * 0.98
+        w = next
+        h = max(h * 0.80, 0.80)
+    }
+    // The last roof closes to a point.
+    k.look = roof
+    k.dye = roof_dye
+    k.taper(0.0, y - 0.03, 0.0, w * 2.04, w * 2.04, w * 0.66, 0.24, 0.24)
+    let g = 0.55 + half * 0.22
+    k.gajur(0.0, y + w * 0.62, 0.0, g)
+    // Four small pinnacles round the great one, and a parasol over it.
+    for m in [1.0f32, -1.0] { for n in [1.0f32, -1.0] { k.gajur(m * w * 0.62, y + w * 0.20, n * w * 0.62, g * 0.42) } }
+    k.look = GOLD
+    k.dye = 0
+    let top = y + w * 0.62 + g * 1.18
+    k.rod(v3(0.0, top, 0.0), v3(0.0, top + g * 0.42, 0.0), 0.016, 5)
+    k.turned(0.0, top + g * 0.36, 0.0, [v2(g * 0.26, 0.0), v2(g * 0.22, g * 0.08), v2(g * 0.08, g * 0.15), v2(0.0, g * 0.24)], 12)
+    k.look = GILT
+    ribbon.push(v3(0.0, y + w * 0.60, 0.16))
+    let edge = ribbon[0]
+    for i in 0..ribbon.len() - 1 {
+        let a = ribbon[i]
+        let b = ribbon[i + 1]
+        k.flat([v3(-0.085, a.y, a.z), v3(0.085, a.y, a.z), v3(0.085, b.y, b.z), v3(-0.085, b.y, b.z)])
+        for m in [1.0f32, -1.0] { k.mark([v3(m * 0.088, a.y + 0.012, a.z), v3(m * 0.088, b.y + 0.012, b.z)], 1.6, 7) }
+    }
+    k.flat([v3(-0.085, edge.y - 0.62, edge.z + 0.02), v3(0.0, edge.y - 0.80, edge.z + 0.02), v3(0.085, edge.y - 0.62, edge.z + 0.02), v3(0.085, edge.y, edge.z), v3(-0.085, edge.y, edge.z)])
+    for i in 0..4 { k.look = PAINTED; k.dye = CRIMSON; k.ball(v3(0.0, edge.y - 0.10 - 0.15 * f(i), edge.z + 0.025), v3(0.035, 0.035, 0.012), 6) }
+    k.look = look
+    k.dye = dye
+}
+fn clamp_(x: f32, a: f32, b: f32) -> f32 { min(max(x, a), b) }
+
+/// The steps a temple stands on, square, `n` of them, each edged with stone and faced with moulded brick.
+pub fn Kit.plinth(mut k: Kit, half: f32, n: u64, rise: f32, tread: f32, look_: u32, dye_: u32) {
+    let look = k.look
+    let dye = k.dye
+    for i in 0..n {
+        let w = half - tread * f(i)
+        let y = rise * f(i)
+        k.look = look_
+        k.dye = dye_
+        k.box(-w, y, -w, w, y + rise - 0.07, w)
+        k.look = KERB
+        k.dye = 0
+        k.box(-w - 0.05, y + rise - 0.08, -w - 0.05, w + 0.05, y + rise, w + 0.05)
+        k.look = look_
+        k.dye = dye_
+        k.box(-w - 0.03, y, -w - 0.03, w + 0.03, y + rise * 0.20, w + 0.03)
+        for s in 0..2 { let back = k.put(turn_y(f(s) * PI * 0.5)); k.dentils(w, y + rise - 0.135, w, 0.19, 0.055); k.at = back }
+    }
+    k.look = look
+    k.dye = dye
+}
+
+/// A small seated Buddha with a halo, one unit tall, for niches.
+pub fn Kit.little_buddha(mut k: Kit, look_: u32, dye_: u32, halo: u32) {
+    let look = k.look
+    let dye = k.dye
+    k.look = PAINTED
+    k.dye = halo
+    k.prism([v2(cos(f(i) / 12.0 * TAU) * 0.40, 0.56 + sin(f(i) / 12.0 * TAU) * 0.46) for i in 0..12], -0.10, -0.06)
+    k.look = look_
+    k.dye = dye_
+    k.ball(v3(0.0, 0.14, 0.04), v3(0.40, 0.13, 0.22), 9)
+    k.ball(v3(0.0, 0.42, 0.0), v3(0.19, 0.24, 0.14), 9)
+    k.ball(v3(0.0, 0.76, 0.02), v3(0.12, 0.15, 0.12), 9)
+    k.ball(v3(0.0, 0.92, 0.01), v3(0.06, 0.06, 0.06), 6)
+    for m in [1.0f32, -1.0] { k.tube([v3(m * 0.18, 0.54, 0.02), v3(m * 0.28, 0.34, 0.08), v3(m * 0.05, 0.25, 0.20)], [0.065, 0.055, 0.045], 6) }
+    k.look = look
+    k.dye = dye
+}
+
+/// A seated Buddha cut with care, one unit from seat to crown, for the great gilded ones.
+pub fn buddha(look_: u32) -> Vec<Tri> needs { std.tasks.Tasks } {
+    let c = Clay.new()
+    c.k = 0.035
+    for m in [1.0f32, -1.0] {
+        c.rope([v3(0.12 * m, 0.10, -0.02), v3(0.39 * m, 0.085, 0.13), v3(0.02 * m, 0.065, 0.25)], [0.100, 0.085, 0.055])
+        c.rope([v3(0.175 * m, 0.52, -0.01), v3(0.255 * m, 0.34, 0.02), v3(0.10 * m, 0.185, 0.19)], [0.066, 0.052, 0.036])
+    }
+    c.egg(v3(0.0, 0.17, 0.0), v3(0.19, 0.13, 0.15))
+    c.egg(v3(0.0, 0.41, 0.0), v3(0.175, 0.20, 0.115))
+    c.egg(v3(0.0, 0.52, -0.005), v3(0.20, 0.09, 0.10))
+    c.rope([v3(0.0, 0.58, 0.0), v3(0.0, 0.68, 0.01)], [0.062, 0.055])
+    c.k = 0.018
+    c.egg(v3(0.0, 0.775, 0.015), v3(0.098, 0.120, 0.105))
+    c.egg(v3(0.0, 0.905, 0.0), v3(0.050, 0.050, 0.050))
+    c.egg(v3(0.0, 0.765, 0.118), v3(0.013, 0.026, 0.018))
+    for m in [1.0f32, -1.0] { c.egg(v3(0.103 * m, 0.750, 0.0), v3(0.014, 0.055, 0.020)) }
+    c.cut_in(look_, 0, 0.0115, .Slices(v3(0.0, 1.0, 0.0)))
+}
+/// The great gilded Buddha on his lotus throne, `s` meters tall, with his blue hair, painted eyes and the hem of his robe.
+pub fn Kit.great_buddha(mut k: Kit, s: f32, tris: [Tri]) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = STONE
+    k.dye = 0
+    k.block(0.0, 0.0, 0.0, 1.10, 0.10, 0.86)
+    k.look = PLASTER
+    k.dye = WHITE
+    k.block(0.0, 0.10, 0.0, 0.98, 0.10, 0.74)
+    k.look = PAINTED
+    for row in 0..2 { for i in 0..20 { let a = (f(i) + 0.5 * f(row)) / 20.0 * TAU; k.dye = if row == 0 { ROSE } else { BLUSH }; k.ball(v3(sin(a) * 0.45, 0.235 + 0.05 * f(row), cos(a) * 0.34), v3(0.075, 0.050, 0.075), 7) } }
+    k.dye = CRIMSON
+    k.turned(0.0, 0.20, 0.0, [v2(0.36, 0.0), v2(0.36, 0.11), v2(0.0, 0.11)], 20)
+    let b = k.put(shift(0.0, 0.30, 0.0))
+    k.stamp(tris, Xf {})
+    k.look = PAINTED
+    k.dye = NAVY
+    k.ball(v3(0.0, 0.835, -0.012), v3(0.108, 0.085, 0.112), 14)
+    k.ball(v3(0.0, 0.925, -0.004), v3(0.050, 0.046, 0.050), 9)
+    k.look = GOLD
+    k.dye = 0
+    k.ball(v3(0.0, 0.980, -0.004), v3(0.018, 0.028, 0.018), 6)
+    for m in [1.0f32, -1.0] {
+        k.look = PAINTED
+        k.dye = WHITE
+        k.ball(v3(0.040 * m, 0.783, 0.108), v3(0.022, 0.0085, 0.010), 7)
+        k.mark([v3(0.018 * m, 0.788, 0.128), v3(0.042 * m, 0.794, 0.126), v3(0.066 * m, 0.786, 0.116)], 2.4, 0)
+        k.mark([v3(0.012 * m, 0.806, 0.128), v3(0.042 * m, 0.820, 0.124), v3(0.074 * m, 0.806, 0.108)], 2.0, 0)
+    }
+    k.mark([v3(-0.026, 0.722, 0.126), v3(0.0, 0.717, 0.132), v3(0.026, 0.722, 0.126)], 2.6, 2)
+    k.look = PAINTED
+    k.dye = SCARLET
+    k.ball(v3(0.0, 0.812, 0.120), v3(0.006, 0.006, 0.006), 5)
+    // The robe leaves the right shoulder free: its hem crosses the breast.
+    k.mark([v3(0.17, 0.60, 0.05), v3(0.08, 0.53, 0.118), v3(-0.05, 0.42, 0.128), v3(-0.15, 0.30, 0.095)], 3.4, 7)
+    k.mark([v3(0.14, 0.61, 0.06), v3(0.05, 0.52, 0.122), v3(-0.08, 0.40, 0.124), v3(-0.16, 0.27, 0.090)], 2.0, 7)
+    // The begging bowl in his lap.
+    k.look = PAINTED
+    k.dye = COBALT
+    k.turned(0.0, 0.215, 0.185, [v2(0.030, 0.0), v2(0.060, 0.030), v2(0.056, 0.052), v2(0.0, 0.045)], 10)
+    k.at = b
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
+
+/// A big bronze bell between two stone pillars, under a small roof.
+pub fn Kit.great_bell(mut k: Kit, s: f32) {
+    let look = k.look
+    let dye = k.dye
+    let back = k.put(scale(s, s, s))
+    k.look = STONE
+    k.dye = 0
+    k.block(0.0, 0.0, 0.0, 2.6, 0.30, 1.5)
+    k.block(0.0, 0.30, 0.0, 2.2, 0.22, 1.1)
+    for m in [1.0f32, -1.0] { k.look = CARVED; k.block(m * 0.86, 0.52, 0.0, 0.26, 2.0, 0.30); k.block(m * 0.86, 0.52, 0.0, 0.36, 0.22, 0.40); k.block(m * 0.86, 2.30, 0.0, 0.38, 0.16, 0.42) }
+    k.look = WOOD
+    k.dye = UMBER
+    k.box(-1.10, 2.46, -0.16, 1.10, 2.64, 0.16)
+    k.look = CASK
+    k.dye = 0
+    k.turned(0.0, 1.02, 0.0, [v2(0.56, 0.0), v2(0.60, 0.05), v2(0.50, 0.18), v2(0.43, 0.55), v2(0.40, 0.95), v2(0.28, 1.15), v2(0.10, 1.24), v2(0.08, 1.44), v2(0.0, 1.44)], 22)
+    k.look = GOLD
+    for y in [1.22f32, 1.60, 1.92] { let r = mix(0.49, 0.42, (y - 1.22) / 0.7); k.turned(0.0, y, 0.0, [v2(r, 0.0), v2(r + 0.025, 0.025), v2(r, 0.05)], 22) }
+    let e = k.put(shift(0.0, 2.62, 0.0).then(scale(1.0, 1.0, 0.72)))
+    k.tier_roof(0.0, 1.45, 0.16, 0.80, JHINGATI, 0)
+    k.at = e
+    k.gajur(0.0, 3.36, 0.0, 0.42)
+    k.at = back
+    k.look = look
+    k.dye = dye
+}
